@@ -574,10 +574,19 @@ export class ClaudeAgentEngine implements Engine {
       this.host.trace({
         kind: 'context',
         title: `Claude Code's context: ${usage.totalTokens} of ${usage.maxTokens} tokens (${Math.round(usage.percentage)}%)`,
-        summary: usage.categories
-          .filter((c) => c.tokens > 0 && c.kind !== 'free')
-          .map((c) => `${c.name} ${c.tokens}`)
-          .join(' · '),
+        // 'used' rows fill the window; 'deferred' tool schemas and the
+        // compaction 'buffer' are listed by Claude Code but not counted.
+        summary:
+          usage.categories
+            .filter((c) => c.tokens > 0 && c.kind === 'used')
+            .map((c) => `${c.name} ${c.tokens}`)
+            .join(' · ') +
+          (usage.categories.some((c) => c.tokens > 0 && (c.kind === 'deferred' || c.kind === 'buffer'))
+            ? ` (not counted: ${usage.categories
+                .filter((c) => c.tokens > 0 && (c.kind === 'deferred' || c.kind === 'buffer'))
+                .map((c) => `${c.name} ${c.tokens}`)
+                .join(' · ')})`
+            : ''),
         data: { categories: usage.categories, memoryFiles: usage.memoryFiles, model: usage.model }
       })
     } catch {

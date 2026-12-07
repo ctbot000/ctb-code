@@ -265,12 +265,24 @@ const TraceRow = memo(function TraceRow({ entry }: { entry: TraceEntry }) {
 function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
   const { meters } = lane
   const latest = [...lane.trace].reverse().find((t) => t.kind === 'context' && t.data)
-  const data = latest?.data as { system?: string; tools?: unknown[]; categories?: { name: string; tokens: number; kind?: string }[] } | undefined
+  const data = latest?.data as
+    | { system?: string; tools?: unknown[]; categories?: { name: string; tokens: number; kind?: 'used' | 'free' | 'buffer' | 'deferred' }[] }
+    | undefined
   const sdk = lane.profile.engine === 'claude-agent-sdk'
 
   let parts: { name: string; tokens: number }[] = []
+  // Rows Claude Code lists but does not count: tool schemas it loads only on
+  // demand, and the room it keeps free for compaction.
+  let aside: { name: string; tokens: number; why: string }[] = []
   if (data?.categories) {
-    parts = data.categories.filter((c) => c.tokens > 0 && c.kind !== 'free').map((c) => ({ name: c.name, tokens: c.tokens }))
+    parts = data.categories.filter((c) => c.tokens > 0 && (c.kind ?? 'used') === 'used').map((c) => ({ name: c.name, tokens: c.tokens }))
+    aside = data.categories
+      .filter((c) => c.tokens > 0 && (c.kind === 'deferred' || c.kind === 'buffer'))
+      .map((c) => ({
+        name: c.name,
+        tokens: c.tokens,
+        why: c.kind === 'deferred' ? 'not loaded until the model searches for one of these tools' : 'kept free so the conversation can be compacted in time'
+      }))
   } else if (data?.system !== undefined) {
     const system = Math.round(data.system.length / 3.5)
     const tools = Math.round(JSON.stringify(data.tools ?? []).length / 3.5)
@@ -308,6 +320,20 @@ function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
           ))}
           {parts.length === 0 && <div className="text-[12px] text-faint">Send a message to see what goes into the window.</div>}
         </div>
+        {aside.length > 0 && (
+          <div className="mt-2 space-y-0.5 border-t border-line pt-2">
+            <div className="text-[11.5px] text-faint">Listed by Claude Code, but not in the window:</div>
+            {aside.map((part) => (
+              <div key={part.name} className="flex items-center gap-2 text-[12px] text-muted" title={part.why}>
+                <span className="h-2 w-2 rounded-sm border border-line-strong" />
+                <span className="flex-1">
+                  {part.name} <span className="text-faint">· {part.why}</span>
+                </span>
+                <span className="font-mono">{formatTokens(part.tokens)}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="mt-2 text-[12px] leading-relaxed text-muted">
           {sdk
             ? 'Measured by Claude Code itself after each turn (its /context command). Note how much is there before you type anything: the system prompt, tool definitions and memory files.'
