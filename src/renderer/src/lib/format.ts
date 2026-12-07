@@ -1,0 +1,57 @@
+import type { LaneStatus } from '@shared/types'
+
+export { formatCost, formatTokens } from '@shared/models'
+
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`
+  const minutes = Math.floor(ms / 60_000)
+  return `${minutes} min ${Math.round((ms % 60_000) / 1000)} s`
+}
+
+export function timeAgo(at: number): string {
+  const s = Math.round((Date.now() - at) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  return new Date(at).toLocaleDateString()
+}
+
+export function clockTime(at: number): string {
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+export function basename(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path
+}
+
+export const STATUS_LABEL: Record<LaneStatus, string> = {
+  idle: 'Idle',
+  starting: 'Starting',
+  requesting: 'Waiting for the model',
+  streaming: 'Writing',
+  running_tool: 'Running a tool',
+  awaiting_permission: 'Needs your approval',
+  paused: 'Paused (step mode)',
+  compacting: 'Compacting',
+  error: 'Error'
+}
+
+export function isBusy(status: LaneStatus): boolean {
+  return status !== 'idle' && status !== 'error'
+}
+
+/** Tailwind classes for a status dot. */
+export function statusDot(status: LaneStatus): string {
+  switch (status) {
+    case 'idle':
+      return 'bg-faint/50'
+    case 'error':
+      return 'bg-bad'
+    case 'awaiting_permission':
+    case 'paused':
+      return 'bg-warn pulse'
+    default:
+      return 'bg-ok pulse'
+  }
+}

@@ -1,0 +1,99 @@
+# The agent loop, step by step
+
+CTB Code's own agent loop is one file: [loop.ts](../src/main/agent/loop.ts).
+The method that runs a turn is [`runTurn`](../src/main/agent/loop.ts#async%20runTurn).
+One *turn* is everything that happens between your message and the agent's
+final answer. Inside a turn the loop goes round as many times as the model
+keeps asking for tools:
+
+```
+ ┌──▶ 1. Compose   system prompt + whole conversation + tool schemas
+ │    2. Request   send it to the model's API
+ │    3. Stream    show the answer as it arrives
+ │    4. Parse     did the model ask for tools?  ── no ──▶ turn ends
+ │    5. Permit    may each call run? (rules, mode, or ask you)
+ │    6. Execute   run the tools
+ └─── 7. Append    add the results to the conversation
+```
+
+The inspector's **Loop** tab lights up the phase each lane is in right now.
+
+## 1. Compose
+
+The request is rebuilt from scratch every time:
+
+- the **system prompt** — standing instructions, the working directory, the
+  date, and the project's `CLAUDE.md` or `AGENTS.md`
+  ([system-prompt.ts](../src/main/agent/system-prompt.ts));
+- the **tool schemas** — name, description and JSON Schema of each tool
+  ([Tools](03-tools.md));
+- the **conversation** — every message so far, in a provider-neutral form
+  ([conversation.ts](../src/main/agent/conversation.ts)).
+
+## 2–3. Request and stream
+
+The loop hands the request to a *provider*, which translates it into one API's
+wire format and streams the answer back
+([Wire formats](06-wire-formats.md)). As pieces arrive, the transcript shows
+them: thinking, text, and tool calls whose JSON arguments grow token by token
+(expand a tool card while it says *writing call…*).
+
+Requests fail sometimes — overloaded servers, dropped connections. The loop
+retries what is worth retrying, with a growing pause
+([`callModel`](../src/main/agent/loop.ts#private%20async%20callModel)).
+
+## 4. Parse
+
+The answer is added to the conversation first, then the loop looks for tool
+calls. **No tool calls means the turn is over.** This is the only way a turn
+ends normally: the model decides it is done.
+
+That decision is the model's, which is why small models stumble here. They
+often write *"I'll fix the file now."* and then stop — words, but no tool
+call, so the loop ends. CTB Code points it out in the transcript, but does not
+paper over it: watching it happen is the lesson.
+
+## 5. Permit
+
+Every call passes the permission gate before it runs. Reading is allowed;
+editing and running commands depend on rules, the lane's mode, and you
+([Permissions](04-permissions.md)). A denial is not an error: the model gets a
+tool result saying it was denied, and why, and adapts.
+
+## 6. Execute
+
+The loop validates the model's arguments against the tool's schema (they are
+untrusted input), then runs the tool. Consecutive read-only calls — say, three
+`Read`s — run in parallel; anything that changes things runs alone, in order
+([`runTools`](../src/main/agent/loop.ts#private%20async%20runTools)).
+
+## 7. Append
+
+The results go into the conversation as the next message, and the loop starts
+over at step 1, with a slightly longer conversation.
+
+## Safety stops
+
+- **Max requests per message** (Settings) stops a turn that never ends.
+- **Interrupt** (the square button) aborts the request or tool in flight. The
+  loop then repairs the conversation: every tool call must have a result, so
+  unfinished ones get "Not run: the turn was interrupted"
+  ([`repairHistory`](../src/main/agent/loop.ts#private%20repairHistory)).
+- **Output limit.** If the answer is cut off mid-call, the truncated call is
+  not run (it might parse as valid but incomplete JSON).
+
+## Try it: step mode
+
+Click the footprints icon on a lane. The loop now pauses:
+
+- **before every request** — the Loop tab shows the exact JSON body about to
+  be sent. Look at `messages`: the whole conversation, again;
+- **before every tool call** — you see the call before it runs.
+
+Press **Step** to continue. A few steps through a task teach more than any
+diagram.
+
+In Claude Code lanes, step mode pauses before tool calls only (through a
+`PreToolUse` hook): Claude Code sends its own requests, so they cannot be held.
+
+Next: [Tools](03-tools.md).

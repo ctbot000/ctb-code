@@ -1,0 +1,204 @@
+import { Ollama, type ChatRequest, type ChatResponse, type Message as OllamaMessage } from 'ollama'
+import type { Usage } from '@shared/types'
+import type { AssistantMessage, Block, Message } from '../agent/conversation'
+import { ContentSplitter, recoverTextToolCalls } from './text-tool-calls'
+import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
+import { ProviderError } from './types'
+
+// A local model through Ollama's native API (POST /api/chat).
+//
+// Ollama also speaks the OpenAI and Anthropic formats, so why a third adapter?
+// The context window. Ollama loads a model with a 4,096-token window unless
+// told otherwise, and only the native API takes `options.num_ctx` per
+// request. An agent's system prompt plus tool schemas alone is ~3,000 tokens;
+// at 4k the server silently drops the start of the prompt, and the model
+// forgets its instructions and tools. (Measured: the OpenAI-compatible
+// endpoint ignores num_ctx and the model ran with context_length 4096.)
+//
+// Wire format: like OpenAI's, but tool-call `arguments` are an object rather
+// than a JSON string, calls have no ids (results name the tool instead), the
+// stream is newline-delimited JSON instead of SSE, and token counts come in
+// the final chunk as prompt_eval_count / eval_count.
+
+export interface OllamaOptions {
+  host: string
+  numCtx: number
+  fetch?: typeof fetch
+}
+
+export interface OllamaModelInfo {
+  capabilities: string[]
+  maxContext: number | null
+}
+
+export class OllamaProvider implements Provider {
+  readonly kind = 'ollama' as const
+  private readonly client: Ollama
+  private info: OllamaModelInfo | null = null
+  numCtx: number
+
+  constructor(
+    readonly model: string,
+    private readonly options: OllamaOptions
+  ) {
+    this.client = new Ollama({ host: options.host, fetch: options.fetch })
+    this.numCtx = options.numCtx
+  }
+
+  get contextWindow(): number {
+    return this.numCtx
+  }
+
+  endpoint(): string {
+    return `POST ${this.options.host.replace(/\/$/, '')}/api/chat`
+  }
+
+  /** Ask Ollama what the model can do, and size the window to fit it. */
+  async prepare(): Promise<string[]> {
+    const notes: string[] = []
+    try {
+      const shown = await this.client.show({ model: this.model })
+      const modelInfo = (shown.model_info ?? {}) as unknown as Record<string, unknown>
+      const contextKey = Object.keys(modelInfo).find((k) => k.endsWith('.context_length'))
+      const maxContext = contextKey ? Number(modelInfo[contextKey]) : null
+      this.info = { capabilities: (shown as { capabilities?: string[] }).capabilities ?? [], maxContext }
+      if (maxContext && this.numCtx > maxContext) this.numCtx = maxContext
+      notes.push(
+        `Ollama: ${this.model} supports up to ${maxContext ?? '?'} tokens; asking for num_ctx=${this.numCtx} (Ollama's default would be 4096).`
+      )
+      if (!this.info.capabilities.includes('tools')) {
+        notes.push(`${this.model} does not support tool calling, so it can only chat: it cannot read or change files.`)
+      }
+    } catch (error) {
+      throw toProviderError(error, this.options.host, this.model)
+    }
+    return notes
+  }
+
+  private get supportsTools(): boolean {
+    return this.info ? this.info.capabilities.includes('tools') : true
+  }
+
+  buildBody(request: Omit<ModelRequest, 'signal'>): ChatRequest {
+    const thinks = this.info?.capabilities.includes('thinking') ?? false
+    return {
+      model: this.model,
+      messages: toOllamaMessages(request.system, request.messages),
+      ...(request.tools.length && this.supportsTools
+        ? {
+            tools: request.tools.map((tool) => ({
+              type: 'function',
+              function: { name: tool.name, description: tool.description, parameters: tool.inputSchema as never }
+            }))
+          }
+        : {}),
+      ...(thinks ? { think: true } : {}),
+      stream: true,
+      keep_alive: '30m',
+      options: { num_ctx: this.numCtx, num_predict: request.maxTokens }
+    }
+  }
+
+  async stream(request: ModelRequest, sink: StreamSink): Promise<ModelResponse> {
+    if (!this.info) await this.prepare()
+    const body = this.buildBody(request)
+    const notes: string[] = []
+    const splitter = new ContentSplitter(sink)
+    const calls: Array<{ name: string; input: Record<string, unknown> }> = []
+    let last: ChatResponse | null = null
+
+    try {
+      const stream = await this.client.chat({ ...body, stream: true })
+      const onAbort = () => stream.abort()
+      request.signal.addEventListener('abort', onAbort, { once: true })
+      try {
+        for await (const part of stream) {
+          last = part
+          if (part.message.thinking) splitter.pushThinking(part.message.thinking)
+          if (part.message.content) splitter.pushContent(part.message.content)
+          for (const call of part.message.tool_calls ?? []) {
+            const index = calls.length
+            const input = (call.function.arguments ?? {}) as Record<string, unknown>
+            calls.push({ name: call.function.name, input })
+            sink.toolCallStart(index, `call_${index}`, call.function.name)
+            sink.toolCallDelta(index, JSON.stringify(input))
+          }
+        }
+      } finally {
+        request.signal.removeEventListener('abort', onAbort)
+      }
+    } catch (error) {
+      if (request.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      throw toProviderError(error, this.options.host, this.model)
+    }
+    splitter.flush()
+
+    const stamp = Date.now()
+    const blocks: Block[] = []
+    if (splitter.thinkingText) blocks.push({ type: 'thinking', text: splitter.thinkingText })
+    let answer = splitter.answerText
+    const toolCalls: Block[] = calls.map((c, i) => ({ type: 'tool_call', id: `call_${stamp}_${i}`, name: c.name, input: c.input }))
+
+    let recovered = false
+    if (toolCalls.length === 0 && request.tools.length > 0) {
+      const found = recoverTextToolCalls(answer, new Set(request.tools.map((t) => t.name)))
+      if (found.calls.length > 0) {
+        recovered = true
+        answer = found.remainingText
+        found.calls.forEach((c, i) => toolCalls.push({ type: 'tool_call', id: `recovered_${stamp}_${i}`, name: c.name, input: c.input, recovered: true }))
+        notes.push(`The model wrote ${found.calls.length} tool call(s) as plain text instead of a structured call; CTB Code recovered them.`)
+      }
+    }
+    if (splitter.heldBack && !recovered && answer) sink.text(answer)
+    if (answer.trim()) blocks.push({ type: 'text', text: answer })
+    blocks.push(...toolCalls)
+
+    const promptTokens = last?.prompt_eval_count ?? 0
+    if (promptTokens >= this.numCtx - 16) {
+      notes.push(`The prompt filled the whole ${this.numCtx}-token window; Ollama may have cut the start of the conversation.`)
+    }
+    const usage: Usage = {
+      inputTokens: promptTokens,
+      outputTokens: last?.eval_count ?? 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: 0
+    }
+    const doneReason = last?.done_reason ?? 'null'
+    const stopReason: StopReason = toolCalls.length > 0 ? 'tool_use' : doneReason === 'length' ? 'max_tokens' : 'end_turn'
+    const message: AssistantMessage = { role: 'assistant', blocks }
+    return { message, stopReason, rawStopReason: doneReason, usage, servedBy: this.model, notes }
+  }
+}
+
+export function toOllamaMessages(system: string, messages: Message[]): OllamaMessage[] {
+  const out: OllamaMessage[] = [{ role: 'system', content: system }]
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      const text = message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
+      const calls = message.blocks.flatMap((b) => (b.type === 'tool_call' ? [{ function: { name: b.name, arguments: b.input } }] : []))
+      out.push({ role: 'assistant', content: text, ...(calls.length ? { tool_calls: calls } : {}) })
+      continue
+    }
+    for (const block of message.blocks) {
+      if (block.type === 'tool_result') out.push({ role: 'tool', content: block.content || '(no output)', tool_name: block.name })
+    }
+    const text = message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+    if (text) out.push({ role: 'user', content: text })
+  }
+  return out
+}
+
+function toProviderError(error: unknown, host: string, model: string): Error {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/ECONNREFUSED|fetch failed|connect/i.test(message)) {
+    return new ProviderError(`Ollama is not running at ${host}.`, 'Start it with `ollama serve` (or open the Ollama app).', true)
+  }
+  if (/not found/i.test(message)) {
+    return new ProviderError(`Ollama does not have the model ${model}.`, `Run \`ollama pull ${model}\`.`)
+  }
+  if (/does not support tools/i.test(message)) {
+    return new ProviderError(`${model} does not support tool calling.`, 'Pick a model with the "tools" capability, such as qwen2.5-coder.')
+  }
+  return new ProviderError(`Ollama error: ${message}`)
+}

@@ -1,0 +1,335 @@
+// Types shared by the main process (Node.js) and the renderer (React).
+//
+// Everything that crosses the IPC bridge is described here, so this file is
+// also the best map of what the app does: a *session* holds one or more
+// *lanes*; each lane is an independent agent (an engine + a model) working
+// on its own copy of the project; lanes report what they do as a stream of
+// *events* the UI turns into a transcript and an inspector trace.
+
+/** Which agent harness drives a lane. */
+export type EngineKind =
+  /** CTB Code's own agent loop (src/main/agent/loop.ts), any provider. */
+  | 'builtin'
+  /** The real Claude Code harness, via @anthropic-ai/claude-agent-sdk. */
+  | 'claude-agent-sdk'
+
+/** Which wire format a lane's model speaks. */
+export type ProviderKind =
+  /** Anthropic Messages API: POST /v1/messages (Claude, or a compatible server). */
+  | 'anthropic'
+  /** OpenAI Chat Completions: POST /chat/completions (GLM on Z.ai, LM Studio, vLLM…). */
+  | 'openai'
+  /** Ollama's native API: POST /api/chat (lets us set the context window). */
+  | 'ollama'
+
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+/** Prices in US dollars per million tokens. */
+export interface Pricing {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+  /** Where and when the numbers were taken from. */
+  source?: string
+}
+
+/**
+ * A model you can put in a lane: which engine runs it, which endpoint serves
+ * it, and the numbers the UI needs (context window, prices).
+ */
+export interface ModelProfile {
+  id: string
+  label: string
+  /** One-line description shown in the picker. */
+  description: string
+  engine: EngineKind
+  provider: ProviderKind
+  model: string
+  /** API base URL. Empty means the SDK's default. */
+  baseUrl?: string
+  /** Name of the environment variable holding the API key (never the key). */
+  apiKeyEnv?: string
+  effort?: Effort
+  /** Tokens the model can attend to. For Ollama this is also sent as num_ctx. */
+  contextWindow: number
+  maxOutputTokens: number
+  pricing?: Pricing
+  /** Free-form badge: "local", "cloud", "harness". */
+  badge?: string
+}
+
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions'
+
+export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
+  { id: 'default', label: 'Ask permissions', hint: 'Reads run freely; edits and commands ask first.' },
+  { id: 'acceptEdits', label: 'Auto-accept edits', hint: 'File edits inside the workspace run without asking.' },
+  { id: 'plan', label: 'Plan mode', hint: 'Read-only: the agent may look, then must propose a plan.' },
+  { id: 'bypassPermissions', label: 'Bypass permissions', hint: 'Everything runs without asking. Use with care.' }
+]
+
+/** How a lane's working directory relates to the project folder. */
+export type Isolation =
+  /** A git worktree on its own branch: lanes cannot see each other's edits. */
+  | 'worktree'
+  /** A plain copy of the folder (for projects that are not git repositories). */
+  | 'copy'
+  /** The project folder itself, shared by every lane. */
+  | 'shared'
+
+export type LaneStatus =
+  | 'idle'
+  | 'starting'
+  | 'requesting'
+  | 'streaming'
+  | 'running_tool'
+  | 'awaiting_permission'
+  | 'paused'
+  | 'compacting'
+  | 'error'
+
+/** The phases of one agent-loop iteration, highlighted in the loop diagram. */
+export type LoopPhase =
+  | 'idle'
+  | 'compose'
+  | 'request'
+  | 'stream'
+  | 'parse'
+  | 'permission'
+  | 'execute'
+  | 'append'
+  | 'done'
+
+export type ToolStatus =
+  | 'streaming'
+  | 'pending'
+  | 'awaiting_permission'
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'denied'
+  | 'interrupted'
+
+export interface TodoItem {
+  content: string
+  status: 'pending' | 'in_progress' | 'completed'
+  activeForm?: string
+}
+
+/** Extra rendering hints a tool attaches to its result. */
+export type ToolDisplay =
+  | { kind: 'diff'; path: string; patch: string; added: number; removed: number }
+  | { kind: 'file'; path: string; lines: number; startLine: number }
+  | { kind: 'command'; exitCode: number | null; durationMs: number }
+  | { kind: 'todos'; todos: TodoItem[] }
+
+export interface TurnStats {
+  /** Model requests made during the turn (the loop's iterations). */
+  steps: number
+  toolCalls: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  reasoningTokens: number
+  costUsd: number
+  durationMs: number
+  stopReason: string
+}
+
+export type TranscriptItem =
+  | { kind: 'user'; id: string; text: string; at: number }
+  | { kind: 'assistant'; id: string; text: string; streaming?: boolean }
+  | { kind: 'thinking'; id: string; text: string; streaming?: boolean }
+  | {
+      kind: 'tool'
+      id: string
+      callId: string
+      name: string
+      input: unknown
+      /** Raw JSON fragments while the model is still writing the call. */
+      inputPreview?: string
+      status: ToolStatus
+      result?: string
+      isError?: boolean
+      durationMs?: number
+      display?: ToolDisplay
+      /** Why the gate decided what it did ("rule", "mode", "you"). */
+      decision?: string
+      /** Set while the lane waits for you to approve this call. */
+      permission?: PermissionPrompt
+      /** True when the call was recovered from text, not a structured call. */
+      recovered?: boolean
+    }
+  | { kind: 'notice'; id: string; level: 'info' | 'warn' | 'error'; text: string }
+  | { kind: 'turn'; id: string; stats: TurnStats }
+
+export interface PermissionPrompt {
+  requestId: string
+  title: string
+  detail?: string
+  /** Text of the "always allow" choice, e.g. "Bash(npm test:*)". */
+  alwaysLabel?: string
+}
+
+export interface PermissionResponse {
+  requestId: string
+  decision: 'allow' | 'allow_always' | 'deny'
+  /** Optional words for the agent when you deny ("use pnpm instead"). */
+  message?: string
+}
+
+/** One entry in the inspector: something that happened inside the agent. */
+export interface TraceEntry {
+  id: string
+  seq: number
+  at: number
+  kind:
+    | 'request'
+    | 'response'
+    | 'stream'
+    | 'tool'
+    | 'permission'
+    | 'gate'
+    | 'context'
+    | 'sdk'
+    | 'protocol'
+    | 'error'
+    | 'note'
+  /** Loop iteration (model request number) this entry belongs to. */
+  step?: number
+  title: string
+  summary?: string
+  /** The payload: a wire request, a raw SDK message, a tool input… */
+  data?: unknown
+  durationMs?: number
+}
+
+export interface Usage {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  reasoningTokens: number
+}
+
+export interface LaneMeters {
+  /** Tokens in the most recent request's prompt: how full the window is. */
+  contextUsed: number
+  contextWindow: number
+  totals: Usage
+  costUsd: number
+  requests: number
+}
+
+/** A pause in step mode: what the loop is about to do. */
+export interface PendingGate {
+  gateId: string
+  kind: 'before_request' | 'before_tool'
+  title: string
+  data?: unknown
+}
+
+export interface LaneSnapshot {
+  id: string
+  profile: ModelProfile
+  workdir: string
+  isolation: Isolation
+  branch?: string
+  status: LaneStatus
+  statusDetail?: string
+  phase: LoopPhase
+  permissionMode: PermissionMode
+  stepMode: boolean
+  items: TranscriptItem[]
+  trace: TraceEntry[]
+  meters: LaneMeters
+  pending: PendingGate | null
+  /** Sequence number of the last event folded into this snapshot. */
+  seq: number
+}
+
+export interface SessionSnapshot {
+  id: string
+  title: string
+  folder: string
+  createdAt: number
+  updatedAt: number
+  lanes: LaneSnapshot[]
+}
+
+export interface SessionSummary {
+  id: string
+  title: string
+  folder: string
+  updatedAt: number
+  lanes: { id: string; label: string; status: LaneStatus }[]
+}
+
+/** Incremental changes to a lane, pushed from main to the renderer. */
+export type LaneEventBody =
+  | { type: 'item_add'; item: TranscriptItem }
+  | { type: 'item_patch'; id: string; patch: Partial<TranscriptItem> }
+  | { type: 'item_append'; id: string; field: 'text' | 'inputPreview'; text: string }
+  | { type: 'status'; status: LaneStatus; detail?: string }
+  | { type: 'phase'; phase: LoopPhase }
+  | { type: 'meters'; meters: LaneMeters }
+  | { type: 'trace'; entry: TraceEntry }
+  | { type: 'pending'; pending: PendingGate | null }
+  | { type: 'settings'; permissionMode: PermissionMode; stepMode: boolean }
+
+export interface LaneEvent {
+  sessionId: string
+  laneId: string
+  seq: number
+  /** When several events were merged into one, the first sequence number it covers. */
+  from?: number
+  body: LaneEventBody
+}
+
+export interface NewSessionRequest {
+  folder: string
+  title?: string
+  profileIds: string[]
+  isolation: Isolation
+  permissionMode: PermissionMode
+}
+
+/** What the app knows about the endpoints it can reach right now. */
+export interface ProviderStatus {
+  id: string
+  label: string
+  ok: boolean
+  detail: string
+}
+
+export interface AppSettings {
+  profiles: ModelProfile[]
+  ollamaUrl: string
+  /** Load ~/.claude settings (CLAUDE.md, hooks…) into Claude Code lanes. */
+  claudeCodeUserSettings: boolean
+  /** Most model requests the built-in loop makes for one message before it stops and asks. */
+  maxStepsPerTurn: number
+}
+
+export interface FolderInfo {
+  path: string
+  isGitRepo: boolean
+  branch?: string
+  dirty?: boolean
+}
+
+export interface LaneDiff {
+  laneId: string
+  label: string
+  workdir: string
+  stat: string
+  patch: string
+}
+
+/** A documentation chapter for the Learn view. */
+export interface DocChapter {
+  slug: string
+  title: string
+  markdown: string
+}

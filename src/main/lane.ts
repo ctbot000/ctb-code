@@ -1,0 +1,257 @@
+import { randomUUID } from 'node:crypto'
+import type {
+  LaneEventBody,
+  LaneSnapshot,
+  LaneStatus,
+  LoopPhase,
+  PendingGate,
+  PermissionMode,
+  PermissionPrompt,
+  PermissionResponse,
+  TraceEntry,
+  TranscriptItem,
+  Usage
+} from '@shared/types'
+import { addUsage } from '@shared/models'
+import { applyLaneEvent } from '@shared/reduce'
+import type { Engine, LaneHost } from './engines/types'
+import { ProviderError } from './providers/types'
+
+// A lane is one agent in a session: a model, an engine, a working directory
+// and everything it has done. The lane owns the state the UI shows; engines
+// change it only through the LaneHost methods below, and every change becomes
+// a numbered event that is applied here and sent to the renderer.
+
+export interface LaneDeps {
+  emit(laneId: string, seq: number, body: LaneEventBody): void
+  /** Something worth saving changed. */
+  changed(): void
+  createEngine(lane: Lane): Promise<Engine>
+}
+
+const abortError = () => new DOMException('Interrupted', 'AbortError')
+
+export class Lane implements LaneHost {
+  private engine: Engine | null = null
+  private abort: AbortController | null = null
+  private readonly permissions = new Map<string, { itemId: string | null; resolve(response: PermissionResponse): void }>()
+  private gateWaiter: { gateId: string; resolve(): void; reject(error: Error): void } | null = null
+  private traceSeq: number
+  busy = false
+
+  constructor(
+    public snapshot: LaneSnapshot,
+    /** What the engine saved last time, to continue the conversation. */
+    public engineState: unknown,
+    private readonly deps: LaneDeps
+  ) {
+    this.traceSeq = snapshot.trace.at(-1)?.seq ?? 0
+  }
+
+  get laneId(): string {
+    return this.snapshot.id
+  }
+  get permissionMode(): PermissionMode {
+    return this.snapshot.permissionMode
+  }
+  get stepMode(): boolean {
+    return this.snapshot.stepMode
+  }
+
+  private emit(body: LaneEventBody): void {
+    const seq = this.snapshot.seq + 1
+    this.snapshot = applyLaneEvent(this.snapshot, body, seq)
+    this.deps.emit(this.snapshot.id, seq, body)
+    this.deps.changed()
+  }
+
+  // ── LaneHost ───────────────────────────────────────────────────────────────
+
+  newId(): string {
+    return randomUUID()
+  }
+  addItem(item: TranscriptItem): void {
+    this.emit({ type: 'item_add', item })
+  }
+  patchItem(id: string, patch: Partial<TranscriptItem>): void {
+    this.emit({ type: 'item_patch', id, patch })
+  }
+  appendText(id: string, field: 'text' | 'inputPreview', text: string): void {
+    if (text) this.emit({ type: 'item_append', id, field, text })
+  }
+  notice(level: 'info' | 'warn' | 'error', text: string): void {
+    this.addItem({ kind: 'notice', id: this.newId(), level, text })
+  }
+  setStatus(status: LaneStatus, detail?: string): void {
+    if (status === this.snapshot.status && detail === this.snapshot.statusDetail) return
+    this.emit({ type: 'status', status, detail })
+  }
+  setPhase(phase: LoopPhase): void {
+    if (phase !== this.snapshot.phase) this.emit({ type: 'phase', phase })
+  }
+  trace(entry: Omit<TraceEntry, 'id' | 'seq' | 'at'>): void {
+    this.emit({ type: 'trace', entry: { ...entry, id: this.newId(), seq: ++this.traceSeq, at: Date.now(), data: shrink(entry.data) } })
+  }
+  addUsage(usage: Usage, contextUsed: number, costUsd: number): void {
+    const m = this.snapshot.meters
+    this.emit({
+      type: 'meters',
+      meters: { ...m, contextUsed, totals: addUsage(m.totals, usage), costUsd: m.costUsd + costUsd, requests: m.requests + 1 }
+    })
+  }
+  setContextWindow(tokens: number): void {
+    if (tokens > 0 && tokens !== this.snapshot.meters.contextWindow) this.emit({ type: 'meters', meters: { ...this.snapshot.meters, contextWindow: tokens } })
+  }
+  setContextUsed(tokens: number): void {
+    if (tokens !== this.snapshot.meters.contextUsed) this.emit({ type: 'meters', meters: { ...this.snapshot.meters, contextUsed: tokens } })
+  }
+
+  askPermission(itemId: string | null, prompt: Omit<PermissionPrompt, 'requestId'>, signal?: AbortSignal): Promise<PermissionResponse> {
+    const requestId = this.newId()
+    const full: PermissionPrompt = { ...prompt, requestId }
+    if (itemId) this.patchItem(itemId, { permission: full, status: 'awaiting_permission' })
+    this.setStatus('awaiting_permission', prompt.title)
+    return new Promise((resolve) => {
+      const finish = (response: PermissionResponse) => {
+        if (!this.permissions.delete(requestId)) return
+        if (itemId) this.patchItem(itemId, { permission: undefined, status: response.decision === 'deny' ? 'denied' : 'pending' })
+        if (this.permissions.size === 0) this.setStatus('running_tool')
+        resolve(response)
+      }
+      this.permissions.set(requestId, { itemId, resolve: finish })
+      signal?.addEventListener('abort', () => finish({ requestId, decision: 'deny', message: 'Interrupted.' }), { once: true })
+    })
+  }
+
+  async gate(kind: PendingGate['kind'], title: string, data: unknown, signal?: AbortSignal): Promise<void> {
+    if (!this.snapshot.stepMode) return
+    const gateId = this.newId()
+    const previous = this.snapshot.status
+    this.emit({ type: 'pending', pending: { gateId, kind, title, data: shrink(data) } })
+    this.setStatus('paused', title)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.gateWaiter = { gateId, resolve, reject }
+        signal?.addEventListener('abort', () => reject(abortError()), { once: true })
+      })
+    } finally {
+      this.gateWaiter = null
+      this.emit({ type: 'pending', pending: null })
+      this.setStatus(previous === 'paused' ? 'requesting' : previous)
+    }
+  }
+
+  // ── commands from the UI ───────────────────────────────────────────────────
+
+  private async ensureEngine(): Promise<Engine> {
+    if (!this.engine) this.engine = await this.deps.createEngine(this)
+    return this.engine
+  }
+
+  async send(text: string): Promise<void> {
+    if (this.busy) {
+      this.notice('warn', 'This lane is still working. Wait for it, or interrupt it first.')
+      return
+    }
+    this.busy = true
+    const abort = new AbortController()
+    this.abort = abort
+    this.addItem({ kind: 'user', id: this.newId(), text, at: Date.now() })
+    try {
+      this.setStatus('starting')
+      const engine = await this.ensureEngine()
+      const stats = await engine.send(text, abort.signal)
+      if (stats) this.addItem({ kind: 'turn', id: this.newId(), stats })
+    } catch (error) {
+      this.reportError(error)
+    } finally {
+      this.finishWork()
+    }
+  }
+
+  async compact(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    const abort = new AbortController()
+    this.abort = abort
+    try {
+      const engine = await this.ensureEngine()
+      await engine.compact(abort.signal)
+    } catch (error) {
+      this.reportError(error)
+    } finally {
+      this.finishWork()
+    }
+  }
+
+  private reportError(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error)
+    if (this.abort?.signal.aborted) return
+    const hint = error instanceof ProviderError && error.hint ? `\n${error.hint}` : ''
+    this.notice('error', message + hint)
+    this.trace({ kind: 'error', title: 'Lane error', summary: message, data: { message, stack: error instanceof Error ? error.stack : undefined } })
+  }
+
+  private finishWork(): void {
+    this.busy = false
+    this.abort = null
+    if (this.engine) this.engineState = this.engine.saveState()
+    this.setStatus('idle')
+    this.setPhase('idle')
+    this.deps.changed()
+  }
+
+  interrupt(): void {
+    this.abort?.abort()
+    for (const [requestId, waiter] of this.permissions) waiter.resolve({ requestId, decision: 'deny', message: 'Interrupted.' })
+    this.gateWaiter?.reject(abortError())
+  }
+
+  respond(response: PermissionResponse): void {
+    this.permissions.get(response.requestId)?.resolve(response)
+  }
+
+  step(gateId: string): void {
+    if (this.gateWaiter?.gateId === gateId) this.gateWaiter.resolve()
+  }
+
+  async setPermissionMode(mode: PermissionMode): Promise<void> {
+    this.emit({ type: 'settings', permissionMode: mode, stepMode: this.snapshot.stepMode })
+    await this.engine?.setPermissionMode(mode)
+  }
+
+  setStepMode(on: boolean): void {
+    this.emit({ type: 'settings', permissionMode: this.snapshot.permissionMode, stepMode: on })
+    if (!on) this.gateWaiter?.resolve()
+  }
+
+  /** The latest engine state, for saving. */
+  saveState(): unknown {
+    if (this.engine) this.engineState = this.engine.saveState()
+    return this.engineState
+  }
+
+  async dispose(): Promise<void> {
+    this.interrupt()
+    await this.engine?.dispose()
+    this.engine = null
+  }
+}
+
+/**
+ * Keep inspector payloads a reasonable size: very long strings (a whole file,
+ * a long conversation) are cut in the middle, structure is kept.
+ */
+export function shrink(value: unknown, maxString = 12_000, depth = 0): unknown {
+  if (typeof value === 'string') {
+    if (value.length <= maxString) return value
+    const head = value.slice(0, Math.floor(maxString * 0.7))
+    const tail = value.slice(-Math.floor(maxString * 0.2))
+    return `${head}\n… [${value.length - head.length - tail.length} characters not shown] …\n${tail}`
+  }
+  if (value === null || typeof value !== 'object' || depth > 40) return value
+  if (Array.isArray(value)) return value.map((v) => shrink(v, maxString, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = shrink(v, maxString, depth + 1)
+  return out
+}

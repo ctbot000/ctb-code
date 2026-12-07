@@ -1,0 +1,752 @@
+import { spawn } from 'node:child_process'
+import { basename } from 'node:path'
+import { PassThrough, Writable } from 'node:stream'
+import {
+  query,
+  type CanUseTool,
+  type HookCallback,
+  type Options,
+  type PermissionMode as SdkPermissionMode,
+  type PermissionUpdate,
+  type Query,
+  type SDKMessage,
+  type SDKUserMessage,
+  type SpawnedProcess,
+  type SpawnOptions
+} from '@anthropic-ai/claude-agent-sdk'
+import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
+import { addUsage, costOf, emptyUsage } from '@shared/models'
+import { harnessEnv } from '../env'
+import { apiKeyFor } from '../providers/registry'
+import { ProviderError } from '../providers/types'
+import type { Engine, LaneHost } from './types'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE CLAUDE CODE ENGINE
+//
+// This lane runs the real Claude Code. The Claude Agent SDK starts the
+// Claude Code program as a child process and talks to it over stdin/stdout
+// in JSON lines:
+//
+//   SDK ──▶ CLI   user messages, control requests (initialize, interrupt,
+//                 set_permission_mode) and answers to the CLI's questions
+//   CLI ──▶ SDK   system/init, stream events (tokens as they arrive),
+//                 assistant and user messages, control requests such as
+//                 can_use_tool ("may I run this?"), and a result per turn
+//
+// Claude Code runs its own agent loop inside that process — the same loop
+// the Code tab of Claude Desktop runs. We only see its outside: the messages
+// above. We start the process ourselves (spawnClaudeCodeProcess) so the
+// inspector can show every line of that conversation.
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface SdkState {
+  sessionId?: string
+}
+
+/** Minimal shapes of the Anthropic stream events we read. */
+interface StreamEvent {
+  type: string
+  index?: number
+  message?: { id: string; model?: string; usage?: RawUsage }
+  content_block?: { type: string; id?: string; name?: string; text?: string; thinking?: string }
+  delta?: { type?: string; text?: string; thinking?: string; partial_json?: string; stop_reason?: string | null }
+  usage?: RawUsage
+}
+
+interface RawUsage {
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cache_read_input_tokens?: number | null
+  cache_creation_input_tokens?: number | null
+}
+
+interface ContentBlock {
+  type: string
+  id?: string
+  name?: string
+  input?: unknown
+  text?: string
+  thinking?: string
+  tool_use_id?: string
+  content?: unknown
+  is_error?: boolean
+}
+
+/** A queue the SDK reads user messages from (streaming input mode). */
+class MessageQueue<T> implements AsyncIterable<T> {
+  private readonly items: T[] = []
+  private waiter: ((result: IteratorResult<T>) => void) | null = null
+  private closed = false
+
+  push(item: T): void {
+    if (this.waiter) {
+      const waiter = this.waiter
+      this.waiter = null
+      waiter({ value: item, done: false })
+    } else this.items.push(item)
+  }
+
+  close(): void {
+    this.closed = true
+    this.waiter?.({ value: undefined, done: true })
+    this.waiter = null
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<T> {
+    return {
+      next: () => {
+        if (this.items.length) return Promise.resolve({ value: this.items.shift()!, done: false })
+        if (this.closed) return Promise.resolve({ value: undefined, done: true })
+        return new Promise((resolve) => (this.waiter = resolve))
+      }
+    }
+  }
+}
+
+interface Turn {
+  resolve(stats: TurnStats | null): void
+  started: number
+  usage: Usage
+  requests: number
+  toolCalls: number
+  interrupted: boolean
+}
+
+/** Claude Code's own permission modes that CTB Code also has. */
+const KNOWN_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions']
+
+export class ClaudeAgentEngine implements Engine {
+  private q: Query | null = null
+  private input: MessageQueue<SDKUserMessage> | null = null
+  private sessionId: string | undefined
+  private turn: Turn | null = null
+  private mode: PermissionMode
+
+  /** tool_use id → transcript item id */
+  private readonly toolItems = new Map<string, string>()
+  private readonly denied = new Set<string>()
+  /** Calls without a result yet. */
+  private readonly openTools = new Set<string>()
+  /** Stream content index → item, for the answer being streamed. */
+  private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
+  private readonly streamedMessages = new Set<string>()
+  private request: { usage: Usage } | null = null
+  private skippedStreamLines = 0
+  private stderrTail = ''
+
+  private constructor(
+    private readonly host: LaneHost,
+    private readonly profile: ModelProfile,
+    private readonly settings: AppSettings,
+    private readonly cwd: string,
+    saved: SdkState | undefined
+  ) {
+    this.sessionId = saved?.sessionId
+    this.mode = host.permissionMode
+  }
+
+  static async create(host: LaneHost, profile: ModelProfile, settings: AppSettings, cwd: string, saved: unknown): Promise<ClaudeAgentEngine> {
+    const engine = new ClaudeAgentEngine(host, profile, settings, cwd, saved as SdkState | undefined)
+    engine.backendEnv() // fail early when a key is missing
+    return engine
+  }
+
+  /** Point Claude Code at another Anthropic-compatible server (Z.ai, Ollama), or leave it on your login. */
+  private backendEnv(): Record<string, string | undefined> {
+    const base = this.profile.baseUrl
+    if (!base) return {}
+    const key = apiKeyFor(this.profile)
+    const local = /localhost|127\.0\.0\.1|\[::1\]/.test(base)
+    if (!key && !local) {
+      throw new ProviderError(
+        `No API key: the environment variable ${this.profile.apiKeyEnv} is not set.`,
+        'Export it in the shell you start CTB Code from, then restart the app.'
+      )
+    }
+    const model = this.profile.model
+    return {
+      ANTHROPIC_BASE_URL: base,
+      // Bearer token for the other server. Setting it also keeps Claude Code
+      // from sending your Claude login to a server that is not Anthropic's.
+      ANTHROPIC_AUTH_TOKEN: key ?? 'ollama',
+      ANTHROPIC_API_KEY: '',
+      ANTHROPIC_MODEL: model,
+      // Claude Code also calls a small "fast" model (titles, summaries) and
+      // subagents; send all of them to the same model.
+      ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+      ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+      CLAUDE_CODE_SUBAGENT_MODEL: model,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      API_TIMEOUT_MS: '600000'
+    }
+  }
+
+  private get isClaudeModel(): boolean {
+    return !this.profile.baseUrl && this.profile.model.startsWith('claude-')
+  }
+
+  private start(): void {
+    const input = new MessageQueue<SDKUserMessage>()
+    const sources: ('user' | 'project' | 'local')[] = this.settings.claudeCodeUserSettings ? ['user', 'project', 'local'] : ['project', 'local']
+    // Step mode for this lane: a PreToolUse hook that waits for your Step.
+    // (Claude Code makes its model requests itself, so we can only pause
+    // before tools, not before requests.)
+    const stepHook: HookCallback = async (hookInput, _toolUseId, { signal }) => {
+      if (hookInput.hook_event_name !== 'PreToolUse' || !this.host.stepMode) return {}
+      try {
+        await this.host.gate('before_tool', `Run ${hookInput.tool_name}`, { tool: hookInput.tool_name, input: hookInput.tool_input }, signal)
+        return {}
+      } catch {
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Interrupted by the user.' } }
+      }
+    }
+    const options: Options = {
+      cwd: this.cwd,
+      model: this.profile.model,
+      permissionMode: this.mode,
+      allowDangerouslySkipPermissions: true,
+      canUseTool: this.canUseTool,
+      includePartialMessages: true,
+      // Without 'user', your own ~/.claude/CLAUDE.md and settings stay out,
+      // so every lane gets the same, project-only instructions.
+      settingSources: sources,
+      systemPrompt: { type: 'preset', preset: 'claude_code' },
+      env: harnessEnv(this.backendEnv()),
+      hooks: { PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }] },
+      spawnClaudeCodeProcess: (spawnOptions) => this.spawnHarness(spawnOptions),
+      ...(this.isClaudeModel ? { effort: this.profile.effort, thinking: { type: 'adaptive', display: 'summarized' } as const } : {}),
+      ...(this.sessionId ? { resume: this.sessionId } : {})
+    }
+    this.host.trace({
+      kind: 'sdk',
+      title: this.sessionId ? `query() — resuming session ${this.sessionId.slice(0, 8)}` : 'query() — starting Claude Code',
+      summary: `model ${this.profile.model} · settings from ${sources.join(', ')} · ${this.profile.baseUrl ? `backend ${this.profile.baseUrl}` : 'your Claude Code login'}`,
+      data: { ...options, env: '(inherited, minus parent-session variables; API keys not shown)', canUseTool: '[function]', hooks: '[PreToolUse step-mode hook]', spawnClaudeCodeProcess: '[function]' }
+    })
+    const q = query({ prompt: input, options })
+    this.q = q
+    this.input = input
+    void this.consume(q)
+  }
+
+  /** Read every message Claude Code sends, for as long as the process lives. */
+  private async consume(q: Query): Promise<void> {
+    try {
+      for await (const message of q) this.handle(message)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const stderr = this.stderrTail.trim()
+      this.host.trace({ kind: 'error', title: 'Claude Code stopped', summary: message, data: { message, stderr } })
+      if (!this.turn?.interrupted) {
+        this.host.notice('error', `Claude Code stopped: ${message}${stderr ? `\n${stderr.slice(-800)}` : ''}`)
+      }
+      if (/no conversation found|session.*not found/i.test(message + stderr)) {
+        this.host.notice('warn', 'The saved Claude Code session could not be resumed; the next message starts a new one.')
+        this.sessionId = undefined
+      }
+    } finally {
+      if (this.q === q) {
+        this.q = null
+        this.input = null
+      }
+      this.finishTurn(null)
+    }
+  }
+
+  async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
+    if (!this.q) this.start()
+    const done = new Promise<TurnStats | null>((resolve) => {
+      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), requests: 0, toolCalls: 0, interrupted: false }
+    })
+    const onAbort = () => {
+      if (this.turn) this.turn.interrupted = true
+      void this.q?.interrupt().catch(() => {})
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    this.host.setPhase('compose')
+    this.host.setStatus('requesting', 'Claude Code is working')
+    this.input!.push({
+      type: 'user',
+      message: { role: 'user', content: prompt },
+      parent_tool_use_id: null,
+      origin: { kind: 'human' }
+    })
+    try {
+      return await done
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      this.host.setPhase('done')
+    }
+  }
+
+  async setPermissionMode(mode: PermissionMode): Promise<void> {
+    this.mode = mode
+    if (this.q) await this.q.setPermissionMode(mode as SdkPermissionMode)
+  }
+
+  async compact(signal: AbortSignal): Promise<void> {
+    // Claude Code's own /compact command, sent like a message.
+    await this.send('/compact', signal)
+  }
+
+  saveState(): SdkState {
+    return { sessionId: this.sessionId }
+  }
+
+  async dispose(): Promise<void> {
+    this.input?.close()
+    this.q?.close()
+    this.q = null
+  }
+
+  // ── permissions ────────────────────────────────────────────────────────────
+
+  /** Claude Code asks this when its own rules say "ask the user". */
+  private canUseTool: CanUseTool = async (toolName, input, options) => {
+    const itemId = this.toolItems.get(options.toolUseID) ?? this.addToolItem(options.toolUseID, toolName, input, 'awaiting_permission')
+    this.host.setPhase('permission')
+    const rules = (options.suggestions ?? []).flatMap((s) => (s.type === 'addRules' ? s.rules.map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)) : []))
+    this.host.trace({
+      kind: 'permission',
+      title: `Claude Code asks: may ${toolName} run?`,
+      summary: options.decisionReason,
+      data: { toolName, input, suggestions: options.suggestions, decisionReason: options.decisionReason, blockedPath: options.blockedPath }
+    })
+    const answer = await this.host.askPermission(
+      itemId,
+      {
+        title: options.title ?? `Allow ${options.displayName ?? toolName}?`,
+        detail: describeInput(toolName, input) ?? options.description,
+        alwaysLabel: rules.length && !options.suppressAlwaysAllowRule ? rules.join(', ') : undefined
+      },
+      options.signal
+    )
+    if (answer.decision === 'deny') {
+      this.denied.add(options.toolUseID)
+      return {
+        behavior: 'deny',
+        message: answer.message ? `The user denied this and said: ${answer.message}` : 'The user denied this tool call.',
+        toolUseID: options.toolUseID
+      }
+    }
+    // "Always" rules are kept for this session only, so nothing is written
+    // into the lane's .claude/settings.local.json (it would show in the diff).
+    const updatedPermissions: PermissionUpdate[] | undefined =
+      answer.decision === 'allow_always' ? options.suggestions?.map((s) => ({ ...s, destination: 'session' }) as PermissionUpdate) : undefined
+    this.host.setPhase('execute')
+    return { behavior: 'allow', updatedInput: input, toolUseID: options.toolUseID, ...(updatedPermissions ? { updatedPermissions } : {}) }
+  }
+
+  // ── messages from Claude Code ──────────────────────────────────────────────
+
+  private handle(m: SDKMessage): void {
+    switch (m.type) {
+      case 'stream_event':
+        if (m.parent_tool_use_id === null) this.onStreamEvent(m.event as unknown as StreamEvent)
+        return
+      case 'assistant':
+        if (m.error === 'authentication_failed' && !this.profile.baseUrl) {
+          this.host.notice(
+            'error',
+            'Claude Code is not logged in on this computer (Claude Desktop keeps its own, separate login). ' +
+              'Run `claude auth login` in a terminal (or start `claude` and type /login), then send again. ' +
+              'The "Claude Code harness · GLM-5.4" profile runs the same harness without an Anthropic login.'
+          )
+        } else if (m.error) this.host.notice('error', `Claude Code reported an error: ${m.error}`)
+        if (m.parent_tool_use_id === null) this.onAssistant(m.message.id, m.message.content as unknown as ContentBlock[])
+        else this.onSubagent(m.parent_tool_use_id, m.message.content as unknown as ContentBlock[])
+        return
+      case 'user':
+        if (m.parent_tool_use_id === null) this.onToolResults(m.message.content as unknown, (m as { tool_use_result?: unknown }).tool_use_result)
+        return
+      case 'result':
+        return this.onResult(m)
+      case 'tool_progress':
+        this.host.setStatus('running_tool', `${m.tool_name} · ${Math.round(m.elapsed_time_seconds)} s`)
+        return
+      case 'system':
+        return this.onSystem(m)
+      default:
+        return
+    }
+  }
+
+  private onSystem(m: Extract<SDKMessage, { type: 'system' }>): void {
+    switch (m.subtype) {
+      case 'init':
+        this.sessionId = m.session_id
+        this.host.notice(
+          'info',
+          `Claude Code ${m.claude_code_version} started: model ${m.model}, ${m.tools.length} tools, permission mode ${m.permissionMode}` +
+            (m.mcp_servers.length ? `, MCP servers: ${m.mcp_servers.map((s) => s.name).join(', ')}` : '') +
+            '.'
+        )
+        return
+      case 'status':
+        if (m.status === 'compacting') this.host.setStatus('compacting')
+        if (m.permissionMode && KNOWN_MODES.includes(m.permissionMode as PermissionMode) && m.permissionMode !== this.mode) {
+          this.mode = m.permissionMode as PermissionMode
+          this.host.notice('info', `Claude Code switched its permission mode to ${m.permissionMode}.`)
+        }
+        return
+      case 'compact_boundary':
+        this.host.notice(
+          'info',
+          `Claude Code compacted the conversation (${m.compact_metadata.trigger}): ${m.compact_metadata.pre_tokens} tokens before` +
+            (m.compact_metadata.post_tokens ? `, ${m.compact_metadata.post_tokens} after.` : '.')
+        )
+        return
+      case 'api_retry':
+        this.host.notice('warn', `API request failed (${m.error_status ?? 'no response'}); Claude Code retries (${m.attempt}/${m.max_retries}) in ${Math.round(m.retry_delay_ms / 1000)} s.`)
+        return
+      case 'model_refusal_fallback':
+        this.host.notice('warn', `${m.original_model} declined; Claude Code ${m.direction === 'retry' ? 'retried with' : 'switched to'} ${m.fallback_model}.`)
+        return
+      default:
+        return
+    }
+  }
+
+  private onStreamEvent(event: StreamEvent): void {
+    switch (event.type) {
+      case 'message_start': {
+        if (this.turn) this.turn.requests++
+        this.blocks.clear()
+        if (event.message?.id) this.streamedMessages.add(event.message.id)
+        this.request = { usage: toUsage(event.message?.usage) }
+        this.host.setPhase('stream')
+        this.host.setStatus('streaming')
+        return
+      }
+      case 'content_block_start': {
+        const block = event.content_block
+        if (!block || event.index === undefined) return
+        if (block.type === 'text') {
+          const id = this.host.newId()
+          this.host.addItem({ kind: 'assistant', id, text: block.text ?? '', streaming: true })
+          this.blocks.set(event.index, { id, kind: 'text' })
+        } else if (block.type === 'thinking' || block.type === 'redacted_thinking') {
+          const id = this.host.newId()
+          this.host.addItem({ kind: 'thinking', id, text: block.thinking ?? (block.type === 'redacted_thinking' ? '[redacted]' : ''), streaming: true })
+          this.blocks.set(event.index, { id, kind: 'thinking' })
+        } else if ((block.type === 'tool_use' || block.type === 'server_tool_use') && block.id) {
+          const id = this.addToolItem(block.id, block.name ?? '?', {}, 'streaming')
+          this.host.patchItem(id, { inputPreview: '' })
+          this.blocks.set(event.index, { id, kind: 'tool' })
+          this.host.setPhase('parse')
+        }
+        return
+      }
+      case 'content_block_delta': {
+        const target = event.index !== undefined ? this.blocks.get(event.index) : undefined
+        const delta = event.delta
+        if (!target || !delta) return
+        if (delta.type === 'text_delta' && delta.text) this.host.appendText(target.id, 'text', delta.text)
+        else if (delta.type === 'thinking_delta' && delta.thinking) this.host.appendText(target.id, 'text', delta.thinking)
+        else if (delta.type === 'input_json_delta' && delta.partial_json) this.host.appendText(target.id, 'inputPreview', delta.partial_json)
+        return
+      }
+      case 'content_block_stop': {
+        const target = event.index !== undefined ? this.blocks.get(event.index) : undefined
+        if (target && target.kind !== 'tool') this.host.patchItem(target.id, { streaming: false })
+        return
+      }
+      case 'message_delta': {
+        if (this.request && event.usage) this.request.usage = mergeUsage(this.request.usage, toUsage(event.usage))
+        return
+      }
+      case 'message_stop': {
+        if (!this.request) return
+        const usage = this.request.usage
+        const contextUsed = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens
+        this.host.addUsage(usage, contextUsed, costOf(this.profile.pricing, usage))
+        if (this.turn) this.turn.usage = addUsage(this.turn.usage, usage)
+        this.request = null
+        return
+      }
+    }
+  }
+
+  /** A complete answer. Usually already streamed; fill in what was not. */
+  private onAssistant(messageId: string, content: ContentBlock[]): void {
+    const streamed = this.streamedMessages.has(messageId)
+    for (const block of content) {
+      if (block.type === 'tool_use' && block.id) {
+        if (this.turn) this.turn.toolCalls++
+        const itemId = this.toolItems.get(block.id) ?? this.addToolItem(block.id, block.name ?? '?', block.input, 'pending')
+        this.host.patchItem(itemId, { input: block.input, inputPreview: undefined, status: 'running' })
+        this.host.setPhase('execute')
+        this.host.setStatus('running_tool', `${block.name}`)
+      } else if (!streamed && block.type === 'text' && block.text) {
+        this.host.addItem({ kind: 'assistant', id: this.host.newId(), text: block.text })
+      } else if (!streamed && block.type === 'thinking' && block.thinking) {
+        this.host.addItem({ kind: 'thinking', id: this.host.newId(), text: block.thinking })
+      }
+    }
+  }
+
+  /** A subagent (the Task tool) is working: show its progress on the parent call. */
+  private onSubagent(parentId: string, content: ContentBlock[]): void {
+    const itemId = this.toolItems.get(parentId)
+    const calls = content.filter((b) => b.type === 'tool_use').map((b) => b.name)
+    if (itemId && calls.length) this.host.setStatus('running_tool', `subagent: ${calls.join(', ')}`)
+  }
+
+  private onToolResults(content: unknown, structured: unknown): void {
+    if (!Array.isArray(content)) return
+    const results = (content as ContentBlock[]).filter((block) => block.type === 'tool_result' && block.tool_use_id)
+    for (const block of results) {
+      const itemId = this.toolItems.get(block.tool_use_id!)
+      if (!itemId) continue
+      this.openTools.delete(block.tool_use_id!)
+      const denied = this.denied.has(block.tool_use_id!)
+      this.host.patchItem(itemId, {
+        status: denied ? 'denied' : block.is_error ? 'error' : 'done',
+        result: resultText(block.content),
+        isError: Boolean(block.is_error),
+        permission: undefined,
+        // The structured result (a diff for edits) belongs to a lone result.
+        display: results.length === 1 ? displayFor(structured) : undefined
+      })
+    }
+    if (results.length === 0) return
+    this.host.setPhase('append')
+    this.host.setStatus('requesting')
+  }
+
+  private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
+    const turn = this.turn
+    if (m.subtype !== 'success' && !turn?.interrupted) {
+      const errors = (m as { errors?: string[] }).errors
+      this.host.notice('error', `Claude Code ended the turn with ${m.subtype}${errors?.length ? `: ${errors.join('; ')}` : ''}.`)
+    } else if (m.subtype === 'success' && m.is_error && m.result) {
+      this.host.notice('error', m.result)
+    }
+    if (turn?.interrupted) this.host.notice('warn', 'Interrupted.')
+    this.host.trace({
+      kind: 'sdk',
+      title: `Result: ${m.subtype}, ${m.num_turns} turns`,
+      summary: `Claude Code's own count: $${m.total_cost_usd.toFixed(4)} · ${m.duration_ms} ms (API ${m.duration_api_ms} ms)`,
+      data: m
+    })
+    const stats: TurnStats | null = turn
+      ? {
+          steps: turn.requests,
+          toolCalls: turn.toolCalls,
+          inputTokens: turn.usage.inputTokens,
+          outputTokens: turn.usage.outputTokens,
+          cacheReadTokens: turn.usage.cacheReadTokens,
+          cacheWriteTokens: turn.usage.cacheWriteTokens,
+          reasoningTokens: 0,
+          costUsd: costOf(this.profile.pricing, turn.usage),
+          durationMs: Date.now() - turn.started,
+          stopReason: turn.interrupted ? 'interrupted' : (m.stop_reason ?? m.subtype)
+        }
+      : null
+    this.finishTurn(stats)
+    void this.refreshContext()
+  }
+
+  private finishTurn(stats: TurnStats | null): void {
+    const turn = this.turn
+    this.turn = null
+    this.blocks.clear()
+    // Calls still open when a turn ends never got a result: interrupted.
+    for (const callId of this.openTools) {
+      const itemId = this.toolItems.get(callId)
+      if (itemId) this.host.patchItem(itemId, { status: 'interrupted', inputPreview: undefined, permission: undefined })
+    }
+    this.openTools.clear()
+    this.toolItems.clear()
+    this.denied.clear()
+    turn?.resolve(stats)
+  }
+
+  /** Ask Claude Code how full its context window is, and with what. */
+  private async refreshContext(): Promise<void> {
+    if (!this.q) return
+    try {
+      const usage = await this.q.getContextUsage()
+      this.host.setContextWindow(usage.maxTokens)
+      this.host.setContextUsed(usage.totalTokens)
+      this.host.trace({
+        kind: 'context',
+        title: `Claude Code's context: ${usage.totalTokens} of ${usage.maxTokens} tokens (${Math.round(usage.percentage)}%)`,
+        summary: usage.categories
+          .filter((c) => c.tokens > 0 && c.kind !== 'free')
+          .map((c) => `${c.name} ${c.tokens}`)
+          .join(' · '),
+        data: { categories: usage.categories, memoryFiles: usage.memoryFiles, model: usage.model }
+      })
+    } catch {
+      /* older CLIs do not answer this request */
+    }
+  }
+
+  private addToolItem(callId: string, name: string, input: unknown, status: 'streaming' | 'pending' | 'awaiting_permission'): string {
+    const id = this.host.newId()
+    this.host.addItem({ kind: 'tool', id, callId, name, input, status })
+    this.toolItems.set(callId, id)
+    this.openTools.add(callId)
+    return id
+  }
+
+  // ── the child process, with a tap on its stdio ─────────────────────────────
+
+  private spawnHarness(options: SpawnOptions): SpawnedProcess {
+    const child = spawn(options.command, options.args, {
+      cwd: options.cwd,
+      env: options.env as NodeJS.ProcessEnv,
+      signal: options.signal,
+      stdio: ['pipe', 'pipe', 'pipe']
+    })
+    this.host.trace({
+      kind: 'protocol',
+      title: `Started ${basename(options.command)} (pid ${child.pid ?? '?'})`,
+      summary: 'The SDK and Claude Code now talk in JSON lines over stdin/stdout.',
+      data: { command: options.command, args: options.args, cwd: options.cwd }
+    })
+
+    const stdout = new PassThrough()
+    let outBuffer = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout.write(chunk)
+      outBuffer += chunk.toString('utf8')
+      let nl: number
+      while ((nl = outBuffer.indexOf('\n')) >= 0) {
+        this.tapLine('in', outBuffer.slice(0, nl))
+        outBuffer = outBuffer.slice(nl + 1)
+      }
+    })
+    child.stdout.on('end', () => stdout.end())
+    child.stdout.on('error', (error) => stdout.destroy(error))
+
+    let inBuffer = ''
+    const stdin = new Writable({
+      write: (chunk: Buffer | string, _encoding, callback) => {
+        inBuffer += chunk.toString()
+        let nl: number
+        while ((nl = inBuffer.indexOf('\n')) >= 0) {
+          this.tapLine('out', inBuffer.slice(0, nl))
+          inBuffer = inBuffer.slice(nl + 1)
+        }
+        if (child.stdin.destroyed) return callback()
+        child.stdin.write(chunk, (error) => callback(error ?? undefined))
+      },
+      final: (callback) => {
+        child.stdin.end()
+        callback()
+      }
+    })
+    child.stdin.on('error', () => {
+      /* the process is gone; the SDK notices through 'exit' */
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-4000)
+    })
+    child.on('exit', (code, signal) => {
+      this.host.trace({ kind: 'protocol', title: `Claude Code exited (${signal ?? `code ${code}`})`, data: { code, signal, stderr: this.stderrTail.slice(-2000) } })
+    })
+
+    return {
+      stdin,
+      stdout,
+      get killed() {
+        return child.killed
+      },
+      get exitCode() {
+        return child.exitCode
+      },
+      get signalCode() {
+        return child.signalCode
+      },
+      kill: (signal: NodeJS.Signals) => child.kill(signal),
+      on: (event: string, listener: (...args: any[]) => void) => void child.on(event, listener),
+      once: (event: string, listener: (...args: any[]) => void) => void child.once(event, listener),
+      off: (event: string, listener: (...args: any[]) => void) => void child.off(event, listener)
+    } as SpawnedProcess
+  }
+
+  /** Record one protocol line. Token-by-token stream events are only counted. */
+  private tapLine(direction: 'in' | 'out', line: string): void {
+    if (!line.trim()) return
+    let message: Record<string, any>
+    try {
+      message = JSON.parse(line)
+    } catch {
+      this.host.trace({ kind: 'protocol', title: direction === 'in' ? '◀ (not JSON)' : '▶ (not JSON)', data: line.slice(0, 2000) })
+      return
+    }
+    if (message['type'] === 'stream_event') {
+      this.skippedStreamLines++
+      return
+    }
+    if (message['type'] === 'keep_alive') return
+    const sub = message['request']?.subtype ?? message['response']?.subtype ?? message['subtype'] ?? ''
+    const skipped = this.skippedStreamLines
+    this.skippedStreamLines = 0
+    this.host.trace({
+      kind: 'protocol',
+      title: `${direction === 'in' ? '◀ Claude Code → SDK' : '▶ SDK → Claude Code'}: ${message['type']}${sub ? ` / ${sub}` : ''}`,
+      summary: skipped ? `after ${skipped} stream_event lines (tokens as they arrived; not shown one by one)` : undefined,
+      data: message
+    })
+  }
+}
+
+function toUsage(raw: RawUsage | undefined): Usage {
+  return {
+    inputTokens: raw?.input_tokens ?? 0,
+    outputTokens: raw?.output_tokens ?? 0,
+    cacheReadTokens: raw?.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: raw?.cache_creation_input_tokens ?? 0,
+    reasoningTokens: 0
+  }
+}
+
+/** message_delta repeats some counts cumulatively: keep the larger value of each. */
+function mergeUsage(a: Usage, b: Usage): Usage {
+  return {
+    inputTokens: Math.max(a.inputTokens, b.inputTokens),
+    outputTokens: Math.max(a.outputTokens, b.outputTokens),
+    cacheReadTokens: Math.max(a.cacheReadTokens, b.cacheReadTokens),
+    cacheWriteTokens: Math.max(a.cacheWriteTokens, b.cacheWriteTokens),
+    reasoningTokens: 0
+  }
+}
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    return content
+      .map((part: { type?: string; text?: string }) => (part.type === 'text' ? (part.text ?? '') : `[${part.type ?? 'content'}]`))
+      .join('\n')
+  }
+  return content == null ? '' : JSON.stringify(content)
+}
+
+function describeInput(toolName: string, input: Record<string, unknown>): string | undefined {
+  if (typeof input['command'] === 'string') return input['command']
+  if (toolName === 'ExitPlanMode' && typeof input['plan'] === 'string') return input['plan']
+  if (typeof input['file_path'] === 'string') return input['file_path']
+  const json = JSON.stringify(input, null, 2)
+  return json.length > 1500 ? json.slice(0, 1500) + '…' : json
+}
+
+/** Claude Code returns edits as structured hunks; turn them into a unified diff. */
+function displayFor(structured: unknown): ToolDisplay | undefined {
+  const s = structured as { filePath?: string; structuredPatch?: { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }[] } | null
+  if (!s || typeof s !== 'object' || !Array.isArray(s.structuredPatch) || !s.filePath) return undefined
+  let added = 0
+  let removed = 0
+  const hunks = s.structuredPatch.map((h) => {
+    for (const line of h.lines) {
+      if (line.startsWith('+')) added++
+      else if (line.startsWith('-')) removed++
+    }
+    return `@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@\n${h.lines.join('\n')}`
+  })
+  return { kind: 'diff', path: s.filePath, patch: hunks.join('\n'), added, removed }
+}

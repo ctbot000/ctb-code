@@ -1,0 +1,123 @@
+# How CTB Code is built
+
+CTB Code uses the same stack as Claude Desktop: **Electron**, with a
+**React** interface written in **TypeScript** and built by **Vite**. This
+chapter is a map of the source, so you can find your way around it.
+
+## Three processes
+
+An Electron app is several processes with different powers:
+
+```
+ main process (Node.js)                 renderer (a web page)
+ ─────────────────────                  ─────────────────────
+ windows, files, child processes        React UI, no Node access
+ agent loops, tools, providers          window.ctb.*  ◀── preload bridge
+ Claude Code subprocesses                     │
+        ▲                                     │
+        └──────────── IPC (invoke + events) ──┘
+```
+
+- **main** ([src/main](../src/main/index.ts)) owns everything that touches
+  the machine: sessions, lanes, the agent loops, tools, providers and the
+  Claude Code subprocesses.
+- **preload** ([src/preload](../src/preload/index.ts)) runs before the page,
+  in a sandbox, and exposes one object, `window.ctb`, with the exact list of
+  things the page may ask for ([api.ts](../src/shared/api.ts)).
+- **renderer** ([src/renderer](../src/renderer/src/components/App.tsx)) is an
+  ordinary React app. It cannot read files or start processes; it asks main.
+
+This split is a security boundary. The page renders text written by models
+and tools, which is untrusted; if a model managed to inject script into it,
+it could still only call the functions on `window.ctb`. The window is
+sandboxed with context isolation, the content security policy allows only the
+app's own scripts, and links open in your browser, never in the app.
+
+## How a token reaches the screen
+
+```
+ provider stream ─▶ AgentLoop / ClaudeAgentEngine
+                     ─▶ Lane (LaneHost): addItem / appendText / patchItem / trace
+                         ─▶ SessionManager: queue, every 33 ms coalesce + send
+                             ─▶ IPC 'lane:events'
+                                 ─▶ store.ts: applyLaneEvent ─▶ React re-render
+```
+
+Both sides apply the same events with the same function,
+[applyLaneEvent](../src/shared/reduce.ts#export%20function%20applyLaneEvent),
+so main's copy of each lane and the page's copy cannot drift apart. Each event
+has a sequence number; if the page notices a gap (say it was reloaded), it
+fetches a fresh snapshot instead of guessing. Streaming text arrives as many
+tiny appends, so main merges consecutive appends to the same item before
+sending ([coalesce](../src/shared/reduce.ts#export%20function%20coalesce)):
+the page re-renders at most about 30 times a second however fast tokens come.
+
+## The engine interface
+
+A lane does not care which harness it runs. It talks to an `Engine`
+([engines/types.ts](../src/main/engines/types.ts)): `send(prompt)`,
+`compact()`, `setPermissionMode()`, `saveState()`. Two implementations:
+
+- [BuiltinEngine](../src/main/engines/builtin.ts): CTB Code's own
+  [AgentLoop](../src/main/agent/loop.ts) with a provider adapter.
+- [ClaudeAgentEngine](../src/main/engines/claude-agent-sdk.ts): Claude Code
+  through the Agent SDK.
+
+And engines report back through a `LaneHost`: add a transcript item, append
+text, ask permission, pause in step mode, record a trace entry. That
+interface is all the UI knows about agents.
+
+## Persistence
+
+Sessions are JSON files in the app's data folder (on macOS,
+`~/Library/Application Support/CTB Code/sessions`), written 1.5 s after the
+last change, atomically (to a temporary file, then renamed). Each lane saves
+its transcript, the last 200 trace entries, and its engine's state: for
+CTB Code's loop, the conversation and allow rules; for Claude Code, just the
+session id, because Claude Code keeps the conversation itself and resumes it.
+
+## Source map
+
+| Where | What |
+|---|---|
+| [main/agent/loop.ts](../src/main/agent/loop.ts) | the agent loop |
+| [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
+| [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
+| [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
+| [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, TodoWrite |
+| [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
+| [main/engines/](../src/main/engines/types.ts) | the two harnesses |
+| [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
+| [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
+| [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
+| [shared/](../src/shared/types.ts) | types, model profiles, the event reducer |
+| [renderer/](../src/renderer/src/components/App.tsx) | the interface |
+| [docs/](01-what-is-a-coding-agent.md) | these chapters |
+
+## Libraries
+
+| Job | Library |
+|---|---|
+| Desktop shell | Electron |
+| Build | electron-vite (Vite), TypeScript |
+| UI | React, Tailwind CSS, lucide-react icons, zustand for state |
+| Markdown and code | react-markdown, remark-gfm, rehype-highlight (highlight.js) |
+| Model APIs | `@anthropic-ai/sdk`, `openai`, `ollama` |
+| Claude Code | `@anthropic-ai/claude-agent-sdk` |
+| Tool input schemas | zod |
+| Diffs | diff (jsdiff) |
+| Grep | ripgrep, via `@vscode/ripgrep` |
+| Tests | vitest; Playwright driving the real Electron app |
+
+## Tests
+
+- `npm test`: unit tests of the loop (against a scripted mock model) and the
+  permission gate.
+- `npm run e2e`: Playwright starts the built app with a mock
+  OpenAI-compatible server, creates a session, approves a command, and checks
+  the transcript and the inspector.
+- `CTB_LIVE=1 npx playwright test e2e/live.spec.ts`: the same with real
+  models (costs a little; needs the keys and Ollama).
+
+That is the whole app. Change something, run `npm run dev`, and watch your
+change in the inspector.

@@ -1,0 +1,123 @@
+# Inside Claude Code
+
+The Code tab of Claude Desktop does not contain an agent loop of its own. It
+runs **Claude Code**, the same program as the `claude` command in a terminal,
+and talks to it through the **Claude Agent SDK**. CTB Code's Claude Code
+lanes do exactly the same ([claude-agent-sdk.ts](../src/main/engines/claude-agent-sdk.ts)),
+so what you see in them is what the Code tab does.
+
+```
+ CTB Code (Electron main process)
+   └─ query()  ── Claude Agent SDK
+        │  stdin / stdout: one JSON message per line
+        ▼
+      claude  (a child process: the real Claude Code, with its own loop,
+        │      tools, permission rules, hooks, compaction…)
+        ▼  HTTPS
+      Anthropic API   — or any Anthropic-compatible server (Z.ai, Ollama)
+```
+
+The loop has the shape from [chapter 2](02-the-agent-loop.md), with much
+more around it: about 25 tools, subagents, skills, memory files, plan mode,
+background shells. We cannot see inside the process, but we can read every
+message it exchanges with the SDK.
+
+## The protocol
+
+CTB Code starts the process itself (the SDK's `spawnClaudeCodeProcess`
+option) and copies every line both ways into the Trace tab, filter
+**protocol**. A turn looks like this (▶ to Claude Code, ◀ from it):
+
+```
+▶ control_request / initialize      hooks to call back, the system prompt preset…
+◀ control_response / success
+▶ user                              your message
+◀ system / init                     version, model, tools, permission mode
+◀ stream_event × many               the answer, token by token
+◀ assistant                         the complete answer: text + tool_use blocks
+◀ control_request / hook_callback   PreToolUse: CTB Code's step-mode hook
+▶ control_response / success
+◀ control_request / can_use_tool    "may Bash run?"  → the permission card
+▶ control_response / success        allow (or deny, with a message)
+◀ user                              the tool_result Claude Code sends the model
+   … more stream events, assistant, user …
+◀ result / success                  the turn is over: cost, turns, duration
+▶ control_request / get_context_usage
+◀ control_response / success        the breakdown shown in the Context tab
+```
+
+`stream_event` lines are counted, not listed: there is one per token or so.
+They carry the same Anthropic streaming events you met in
+[Wire formats](06-wire-formats.md), which is how the transcript shows the
+answer as it is written.
+
+## Who decides what
+
+| Concern | Claude Code lanes | CTB Code lanes |
+|---|---|---|
+| The loop | inside the `claude` process | [loop.ts](../src/main/agent/loop.ts) |
+| Tools | Claude Code's ~25 | CTB Code's 7 |
+| System prompt | Claude Code's (`preset: "claude_code"`) | [system-prompt.ts](../src/main/agent/system-prompt.ts) |
+| Permission rules | Claude Code's settings and rules; it asks CTB Code only when they say *ask* | [permissions.ts](../src/main/agent/permissions.ts) |
+| Step mode | before tools only, through a `PreToolUse` hook | before requests and tools |
+| Context | Claude Code compacts on its own | trimming and compaction in the loop |
+| HTTP to the model | made by Claude Code, not visible to CTB Code | recorded in the Trace tab |
+
+That last row is the main limit: CTB Code sees the protocol, not Claude
+Code's own HTTP requests, so it cannot pause before them or show their
+bodies. The stream events and the `result` message still give the tokens,
+cost and timing.
+
+## Settings the lane sets
+
+From `start()` in the engine:
+
+- `systemPrompt: {type: "preset", preset: "claude_code"}`: Claude Code's own
+  prompt, as in the terminal.
+- `settingSources: ["project", "local"]`: the project's `CLAUDE.md` and
+  `.claude/settings.json` apply, your personal `~/.claude` does not, so all
+  lanes get the same instructions. Settings can turn your own on.
+- `includePartialMessages: true`: send the stream events.
+- `canUseTool`: called when Claude Code's rules say *ask*.
+- `resume`: the saved session id, so a lane picks up its conversation after
+  CTB Code restarts.
+
+## Claude Code with another model
+
+Claude Code speaks the Anthropic Messages format, and some other servers do
+too. Point it at one with environment variables and the whole harness runs on
+a different model:
+
+```
+ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
+ANTHROPIC_AUTH_TOKEN=<your Z.ai key>
+ANTHROPIC_MODEL=glm-5.4             # plus the opus/sonnet/haiku defaults
+CLAUDE_CODE_SUBAGENT_MODEL=glm-5.4  # subagents too
+```
+
+That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
+"GLM-5.4 · Z.ai" lane, the same model in CTB Code's loop: what differs is the
+harness alone. (Claude Code's own cost figure comes from its built-in price
+table, which does not know GLM's prices; trust the lane's meter instead.)
+
+## A clean environment
+
+A Claude Code started from *inside* another Claude Code session inherits
+variables such as `CLAUDECODE=1` that change how it behaves. If you launch CTB
+Code from a terminal in Claude Code, that is exactly what would happen. So the
+lane removes those variables before starting the process, keeping only the
+ones a person sets on purpose ([env.ts](../src/main/env.ts)).
+
+## Logging in
+
+Claude Code lanes on Claude models use Claude Code's own login, which is
+separate from Claude Desktop's. If the lane says it is not logged in, run
+`claude auth login` in a terminal once.
+
+## Try it
+
+Send the same task to "Claude Code · Opus 5.5" and to "Claude Opus 5.5 · API"
+(Claude in CTB Code's loop). Same model, different harness: compare the tool
+calls each makes, the tokens, and the context before the first message.
+
+Next: [Comparing models](08-comparing-models.md).

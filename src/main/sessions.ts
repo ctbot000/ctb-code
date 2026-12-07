@@ -1,0 +1,372 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import type {
+  LaneDiff,
+  LaneEvent,
+  LaneSnapshot,
+  ModelProfile,
+  NewSessionRequest,
+  PermissionMode,
+  PermissionResponse,
+  SessionSnapshot,
+  SessionSummary,
+  TranscriptItem
+} from '@shared/types'
+import { emptyUsage } from '@shared/models'
+import { coalesce } from '@shared/reduce'
+import { BuiltinEngine } from './engines/builtin'
+import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
+import type { Engine } from './engines/types'
+import { Lane } from './lane'
+import type { SettingsStore } from './settings'
+import { createWorkdir, removeWorkdir, workdirDiff, type Workdir } from './workspace'
+
+// Sessions: a folder, a few lanes side by side, and everything they did.
+// Each session is saved as one JSON file. Live changes reach the renderer as
+// batched lane events (about 30 batches a second at most).
+
+interface SavedLane {
+  snapshot: LaneSnapshot
+  workdir: Workdir
+  engineState: unknown
+}
+
+interface SavedSession {
+  version: 1
+  id: string
+  title: string
+  folder: string
+  createdAt: number
+  updatedAt: number
+  lanes: SavedLane[]
+}
+
+interface LiveSession {
+  meta: Omit<SavedSession, 'lanes' | 'version'>
+  lanes: Map<string, { lane: Lane; workdir: Workdir }>
+  order: string[]
+}
+
+/** Trace entries kept on disk per lane (the newest ones). */
+const SAVED_TRACE = 200
+
+export class SessionManager {
+  private readonly live = new Map<string, LiveSession>()
+  private readonly index = new Map<string, SessionSummary>()
+  private outbox: LaneEvent[] = []
+  private flushTimer: NodeJS.Timeout | null = null
+  private readonly dirty = new Set<string>()
+  private saveTimer: NodeJS.Timeout | null = null
+
+  constructor(
+    private readonly dir: string,
+    private readonly settings: SettingsStore,
+    private readonly send: (channel: string, payload: unknown) => void
+  ) {
+    mkdirSync(dir, { recursive: true })
+    for (const file of readdirSync(dir)) {
+      if (!file.endsWith('.json')) continue
+      try {
+        const saved = JSON.parse(readFileSync(join(dir, file), 'utf8')) as SavedSession
+        this.index.set(saved.id, summaryOf(saved.id, saved.title, saved.folder, saved.updatedAt, saved.lanes.map((l) => l.snapshot)))
+      } catch {
+        /* unreadable file: skip */
+      }
+    }
+  }
+
+  list(): SessionSummary[] {
+    return [...this.index.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
+  // ── lifecycle ──────────────────────────────────────────────────────────────
+
+  async create(request: NewSessionRequest): Promise<SessionSnapshot> {
+    const id = randomUUID()
+    const now = Date.now()
+    const session: LiveSession = {
+      meta: { id, title: request.title?.trim() || basename(request.folder), folder: request.folder, createdAt: now, updatedAt: now },
+      lanes: new Map(),
+      order: []
+    }
+    this.live.set(id, session)
+    try {
+      for (const profileId of request.profileIds) await this.addLaneTo(session, profileId, request.isolation, request.permissionMode)
+    } catch (error) {
+      await this.delete(id)
+      throw error
+    }
+    this.markDirty(id)
+    this.refreshIndex(session)
+    return this.snapshotOf(session)
+  }
+
+  open(id: string): SessionSnapshot {
+    return this.snapshotOf(this.load(id))
+  }
+
+  private load(id: string): LiveSession {
+    const existing = this.live.get(id)
+    if (existing) return existing
+    const file = join(this.dir, `${id}.json`)
+    if (!existsSync(file)) throw new Error(`No session ${id}`)
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as SavedSession
+    const session: LiveSession = {
+      meta: { id: saved.id, title: saved.title, folder: saved.folder, createdAt: saved.createdAt, updatedAt: saved.updatedAt },
+      lanes: new Map(),
+      order: []
+    }
+    for (const savedLane of saved.lanes) {
+      const lane = this.makeLane(session, restore(savedLane.snapshot), savedLane.engineState, savedLane.workdir)
+      session.lanes.set(lane.laneId, { lane, workdir: savedLane.workdir })
+      session.order.push(lane.laneId)
+    }
+    this.live.set(id, session)
+    return session
+  }
+
+  async delete(id: string): Promise<string[]> {
+    const notes: string[] = []
+    let session = this.live.get(id)
+    if (!session && existsSync(join(this.dir, `${id}.json`))) session = this.load(id)
+    if (session) {
+      for (const { lane, workdir } of session.lanes.values()) {
+        await lane.dispose()
+        const note = await removeWorkdir(workdir).catch((error: Error) => `Could not remove ${workdir.path}: ${error.message}`)
+        if (note) notes.push(note)
+      }
+    }
+    this.live.delete(id)
+    this.index.delete(id)
+    this.dirty.delete(id)
+    rmSync(join(this.dir, `${id}.json`), { force: true })
+    this.send('sessions:changed', this.list())
+    return notes
+  }
+
+  rename(id: string, title: string): void {
+    const session = this.load(id)
+    session.meta.title = title.trim() || session.meta.title
+    this.markDirty(id)
+    this.refreshIndex(session)
+  }
+
+  async addLane(sessionId: string, profileId: string): Promise<LaneSnapshot> {
+    const session = this.load(sessionId)
+    const first = session.lanes.values().next().value
+    const isolation = first?.workdir.isolation ?? 'worktree'
+    const mode = first?.lane.permissionMode ?? 'default'
+    const lane = await this.addLaneTo(session, profileId, isolation, mode)
+    this.markDirty(sessionId)
+    this.refreshIndex(session)
+    return lane.snapshot
+  }
+
+  async removeLane(sessionId: string, laneId: string): Promise<string | null> {
+    const session = this.load(sessionId)
+    const entry = session.lanes.get(laneId)
+    if (!entry) return null
+    await entry.lane.dispose()
+    session.lanes.delete(laneId)
+    session.order = session.order.filter((id) => id !== laneId)
+    const note = await removeWorkdir(entry.workdir).catch(() => null)
+    this.markDirty(sessionId)
+    this.refreshIndex(session)
+    return note
+  }
+
+  private async addLaneTo(session: LiveSession, profileId: string, isolation: Workdir['isolation'], mode: PermissionMode): Promise<Lane> {
+    const profile = this.settings.profile(profileId)
+    if (!profile) throw new Error(`Unknown model profile ${profileId}`)
+    const laneId = randomUUID()
+    const workdir = await createWorkdir({ folder: session.meta.folder, isolation, sessionId: session.meta.id, laneId, label: profile.label })
+    const snapshot: LaneSnapshot = {
+      id: laneId,
+      profile: structuredClone(profile),
+      workdir: workdir.path,
+      isolation: workdir.isolation,
+      branch: workdir.branch,
+      status: 'idle',
+      phase: 'idle',
+      permissionMode: mode,
+      stepMode: false,
+      items: [],
+      trace: [],
+      meters: { contextUsed: 0, contextWindow: profile.contextWindow, totals: emptyUsage(), costUsd: 0, requests: 0 },
+      pending: null,
+      seq: 0
+    }
+    const lane = this.makeLane(session, snapshot, undefined, workdir)
+    session.lanes.set(laneId, { lane, workdir })
+    session.order.push(laneId)
+    lane.trace({
+      kind: 'note',
+      title: `Lane created: ${profile.label}`,
+      summary: `${workdir.isolation === 'worktree' ? `git worktree on branch ${workdir.branch}` : workdir.isolation === 'copy' ? 'a copy of the folder (git baseline commit)' : 'the shared project folder'} · ${workdir.path}`,
+      data: { profile, workdir }
+    })
+    return lane
+  }
+
+  private makeLane(session: LiveSession, snapshot: LaneSnapshot, engineState: unknown, workdir: Workdir): Lane {
+    const sessionId = session.meta.id
+    return new Lane(snapshot, engineState, {
+      emit: (laneId, seq, body) => this.queue({ sessionId, laneId, seq, body }),
+      changed: () => this.markDirty(sessionId),
+      createEngine: (lane) => this.createEngine(lane, lane.snapshot.profile, workdir)
+    })
+  }
+
+  private async createEngine(lane: Lane, profile: ModelProfile, workdir: Workdir): Promise<Engine> {
+    const settings = this.settings.get()
+    if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, settings, workdir.path, lane.engineState)
+    return BuiltinEngine.create(lane, profile, settings, { path: workdir.path, isGitRepo: workdir.isGitRepo, branch: workdir.branch }, lane.engineState)
+  }
+
+  // ── commands ───────────────────────────────────────────────────────────────
+
+  private lane(sessionId: string, laneId: string): Lane {
+    const lane = this.load(sessionId).lanes.get(laneId)?.lane
+    if (!lane) throw new Error(`No lane ${laneId}`)
+    return lane
+  }
+
+  /** Send one message to several lanes at once; they work in parallel. */
+  sendPrompt(sessionId: string, laneIds: string[], text: string): void {
+    const session = this.load(sessionId)
+    session.meta.updatedAt = Date.now()
+    if (session.meta.title === basename(session.meta.folder) && !session.lanes.values().next().value?.lane.snapshot.items.length) {
+      session.meta.title = text.split('\n')[0]!.slice(0, 60)
+    }
+    for (const laneId of laneIds) void this.lane(sessionId, laneId).send(text)
+    this.refreshIndex(session)
+  }
+
+  interrupt(sessionId: string, laneId: string): void {
+    this.lane(sessionId, laneId).interrupt()
+  }
+
+  respond(sessionId: string, laneId: string, response: PermissionResponse): void {
+    this.lane(sessionId, laneId).respond(response)
+  }
+
+  async setPermissionMode(sessionId: string, laneId: string, mode: PermissionMode): Promise<void> {
+    await this.lane(sessionId, laneId).setPermissionMode(mode)
+  }
+
+  setStepMode(sessionId: string, laneId: string, on: boolean): void {
+    this.lane(sessionId, laneId).setStepMode(on)
+  }
+
+  step(sessionId: string, laneId: string, gateId: string): void {
+    this.lane(sessionId, laneId).step(gateId)
+  }
+
+  compact(sessionId: string, laneId: string): void {
+    void this.lane(sessionId, laneId).compact()
+  }
+
+  async diff(sessionId: string, laneId: string): Promise<LaneDiff> {
+    const session = this.load(sessionId)
+    const entry = session.lanes.get(laneId)
+    if (!entry) throw new Error(`No lane ${laneId}`)
+    const { stat, patch } = await workdirDiff(entry.workdir)
+    return { laneId, label: entry.lane.snapshot.profile.label, workdir: entry.workdir.path, stat, patch }
+  }
+
+  workdirOf(sessionId: string, laneId: string): string {
+    const entry = this.load(sessionId).lanes.get(laneId)
+    if (!entry) throw new Error(`No lane ${laneId}`)
+    return entry.workdir.path
+  }
+
+  // ── events and saving ──────────────────────────────────────────────────────
+
+  private queue(event: LaneEvent): void {
+    this.outbox.push(event)
+    if (event.body.type === 'status') {
+      const session = this.live.get(event.sessionId)
+      if (session) this.refreshIndex(session, false)
+    }
+    this.flushTimer ??= setTimeout(() => this.flush(), 33)
+  }
+
+  private flush(): void {
+    this.flushTimer = null
+    if (!this.outbox.length) return
+    const batch = coalesce(this.outbox)
+    this.outbox = []
+    this.send('lane:events', batch)
+  }
+
+  private markDirty(sessionId: string): void {
+    this.dirty.add(sessionId)
+    this.saveTimer ??= setTimeout(() => this.saveDirty(), 1500)
+  }
+
+  private saveDirty(): void {
+    this.saveTimer = null
+    for (const id of this.dirty) {
+      const session = this.live.get(id)
+      if (session) this.save(session)
+    }
+    this.dirty.clear()
+  }
+
+  private save(session: LiveSession): void {
+    const saved: SavedSession = {
+      version: 1,
+      ...session.meta,
+      lanes: session.order.map((laneId) => {
+        const { lane, workdir } = session.lanes.get(laneId)!
+        return { snapshot: { ...lane.snapshot, trace: lane.snapshot.trace.slice(-SAVED_TRACE) }, workdir, engineState: lane.saveState() }
+      })
+    }
+    const file = join(this.dir, `${session.meta.id}.json`)
+    // Write to a temporary file, then rename: a crash mid-write cannot leave half a file.
+    writeFileSync(file + '.tmp', JSON.stringify(saved))
+    renameSync(file + '.tmp', file)
+  }
+
+  /** Save everything now (on quit). */
+  flushAll(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveDirty()
+  }
+
+  async disposeAll(): Promise<void> {
+    for (const session of this.live.values()) {
+      for (const { lane } of session.lanes.values()) await lane.dispose().catch(() => undefined)
+    }
+  }
+
+  private refreshIndex(session: LiveSession, notify = true): void {
+    const lanes = session.order.map((id) => session.lanes.get(id)!.lane.snapshot)
+    const before = JSON.stringify(this.index.get(session.meta.id)?.lanes)
+    const summary = summaryOf(session.meta.id, session.meta.title, session.meta.folder, session.meta.updatedAt, lanes)
+    this.index.set(session.meta.id, summary)
+    if (notify || JSON.stringify(summary.lanes) !== before) this.send('sessions:changed', this.list())
+  }
+
+  private snapshotOf(session: LiveSession): SessionSnapshot {
+    return { ...session.meta, lanes: session.order.map((id) => session.lanes.get(id)!.lane.snapshot) }
+  }
+}
+
+function summaryOf(id: string, title: string, folder: string, updatedAt: number, lanes: LaneSnapshot[]): SessionSummary {
+  return { id, title, folder, updatedAt, lanes: lanes.map((l) => ({ id: l.id, label: l.profile.label, status: l.status })) }
+}
+
+/** A lane saved mid-turn (the app quit or crashed) comes back idle, its open calls interrupted. */
+function restore(snapshot: LaneSnapshot): LaneSnapshot {
+  const items = snapshot.items.map((item): TranscriptItem => {
+    if (item.kind === 'tool' && ['streaming', 'pending', 'running', 'awaiting_permission'].includes(item.status)) {
+      return { ...item, status: 'interrupted', permission: undefined, inputPreview: undefined }
+    }
+    if ((item.kind === 'assistant' || item.kind === 'thinking') && item.streaming) return { ...item, streaming: false }
+    return item
+  })
+  return { ...snapshot, items, status: 'idle', statusDetail: undefined, phase: 'idle', pending: null, stepMode: false }
+}
+

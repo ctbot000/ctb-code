@@ -1,0 +1,292 @@
+import OpenAI from 'openai'
+import type { Effort, Usage } from '@shared/types'
+import type { AssistantMessage, Block, Message } from '../agent/conversation'
+import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
+import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
+import { ProviderError } from './types'
+
+// Any server that speaks OpenAI Chat Completions (POST /chat/completions):
+// GLM on Z.ai, LM Studio, vLLM, llama.cpp's server, OpenRouter…
+//
+// Wire format in one paragraph: `messages` is a flat list of {role, content}.
+// The system prompt is just the first message (role "system"). Tools are
+// {type: "function", function: {name, description, parameters}}. The model's
+// calls arrive in a separate `tool_calls` field of the assistant message, with
+// `arguments` as a JSON *string*; you answer each with its own message
+// {role: "tool", tool_call_id, content}. Streaming sends `choices[0].delta`
+// chunks over SSE, ending with `data: [DONE]`; a tool call's arguments arrive
+// in pieces keyed by `index`.
+
+export type OpenAIFlavor = 'zai' | 'generic'
+
+export interface OpenAIOptions {
+  baseURL: string
+  apiKey: string
+  flavor: OpenAIFlavor
+  fetch?: typeof fetch
+}
+
+/** GLM-5.4 accepts only low, high and max; map our five levels onto them. */
+const ZAI_EFFORT: Record<Effort, string> = { low: 'low', medium: 'high', high: 'high', xhigh: 'max', max: 'max' }
+
+interface StreamingCall {
+  id: string
+  name: string
+  args: string
+}
+
+export class OpenAIProvider implements Provider {
+  readonly kind = 'openai' as const
+  private readonly client: OpenAI
+  private includeUsage = true
+
+  constructor(
+    readonly model: string,
+    private readonly options: OpenAIOptions
+  ) {
+    this.client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey || 'none', fetch: options.fetch, maxRetries: 2 })
+  }
+
+  endpoint(): string {
+    return `POST ${this.options.baseURL.replace(/\/$/, '')}/chat/completions`
+  }
+
+  buildBody(request: Omit<ModelRequest, 'signal'>): Record<string, unknown> {
+    const zai = this.options.flavor === 'zai'
+    return {
+      model: this.model,
+      stream: true,
+      ...(this.includeUsage ? { stream_options: { include_usage: true } } : {}),
+      max_tokens: request.maxTokens,
+      messages: toOpenAIMessages(request.system, request.messages, zai),
+      ...(request.tools.length
+        ? {
+            tools: request.tools.map((tool) => ({
+              type: 'function',
+              function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
+            })),
+            tool_choice: 'auto'
+          }
+        : {}),
+      ...(zai
+        ? {
+            // GLM-5.4 always thinks. Keep earlier turns' reasoning in context
+            // (we send it back as reasoning_content), stream tool-call
+            // arguments as they are written, and choose how hard to think.
+            thinking: { type: 'enabled', clear_thinking: false },
+            tool_stream: true,
+            reasoning_effort: ZAI_EFFORT[request.effort ?? 'low']
+          }
+        : {})
+    }
+  }
+
+  async stream(request: ModelRequest, sink: StreamSink): Promise<ModelResponse> {
+    try {
+      return await this.streamOnce(request, sink)
+    } catch (error) {
+      // `stream_options` is standard but not universal: retry once without it.
+      if (this.includeUsage && error instanceof OpenAI.BadRequestError && /stream_options/i.test(error.message)) {
+        this.includeUsage = false
+        return this.streamOnce(request, sink)
+      }
+      throw toProviderError(error, this.options.baseURL)
+    }
+  }
+
+  private async streamOnce(request: ModelRequest, sink: StreamSink): Promise<ModelResponse> {
+    const body = this.buildBody(request)
+    const notes: string[] = []
+    const splitter = new ContentSplitter(sink)
+    const calls: StreamingCall[] = []
+    let finishReason: string | null = null
+    let usage: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
+    let servedBy = this.model
+
+    const stream = (await this.client.chat.completions.create(body as unknown as OpenAI.ChatCompletionCreateParamsStreaming, {
+      signal: request.signal
+    })) as AsyncIterable<OpenAI.ChatCompletionChunk>
+
+    for await (const chunk of stream) {
+      if (chunk.model) servedBy = chunk.model
+      if (chunk.usage) usage = toUsage(chunk.usage)
+      const choice = chunk.choices?.[0]
+      if (!choice) continue
+      const delta = choice.delta as OpenAI.ChatCompletionChunk.Choice.Delta & {
+        reasoning_content?: string
+        reasoning?: string
+      }
+      const reasoning = delta.reasoning_content ?? delta.reasoning
+      if (typeof reasoning === 'string' && reasoning) splitter.pushThinking(reasoning)
+      if (typeof delta.content === 'string' && delta.content) splitter.pushContent(delta.content)
+      for (const call of delta.tool_calls ?? []) {
+        const index = slotFor(calls, call)
+        const slot = calls[index]!
+        const hadName = slot.name !== ''
+        if (call.id) slot.id = call.id
+        if (call.function?.name) slot.name = hadName && slot.name.endsWith(call.function.name) ? slot.name : slot.name + call.function.name
+        if (!hadName && slot.name) sink.toolCallStart(index, slot.id || `call_${index}`, slot.name)
+        const args: unknown = call.function?.arguments
+        const text = typeof args === 'string' ? args : args && typeof args === 'object' ? JSON.stringify(args) : ''
+        if (text) {
+          slot.args += text
+          sink.toolCallDelta(index, text)
+        }
+      }
+      if (choice.finish_reason) finishReason = choice.finish_reason
+    }
+    splitter.flush()
+
+    const blocks: Block[] = []
+    if (splitter.thinkingText) blocks.push({ type: 'thinking', text: splitter.thinkingText })
+
+    let answer = splitter.answerText
+    const toolCalls: Block[] = calls
+      .filter((c) => c.name)
+      .map((c, i) => {
+        const parsed = parseArguments(c.args)
+        return 'error' in parsed
+          ? { type: 'tool_call', id: c.id || `call_${i}`, name: c.name, input: {}, parseError: `${parsed.error}: ${c.args.slice(0, 500)}` }
+          : { type: 'tool_call', id: c.id || `call_${i}`, name: c.name, input: parsed.input }
+      })
+
+    let recovered = false
+    if (toolCalls.length === 0 && request.tools.length > 0) {
+      const found = recoverTextToolCalls(answer, new Set(request.tools.map((t) => t.name)))
+      if (found.calls.length > 0) {
+        recovered = true
+        answer = found.remainingText
+        found.calls.forEach((c, i) => toolCalls.push({ type: 'tool_call', id: `recovered_${Date.now()}_${i}`, name: c.name, input: c.input, recovered: true }))
+        notes.push(
+          `The model wrote ${found.calls.length} tool call(s) as plain text instead of a structured call; CTB Code recovered them.`
+        )
+      }
+    }
+    // Text held back because it looked like a call, but was not one: show it now.
+    if (splitter.heldBack && !recovered && answer) sink.text(answer)
+    if (answer.trim()) blocks.push({ type: 'text', text: answer })
+    blocks.push(...toolCalls)
+
+    const stopReason = mapFinishReason(finishReason, toolCalls.length > 0)
+    if (stopReason === 'max_tokens' && !answer.trim() && toolCalls.length === 0) {
+      notes.push(
+        'The answer stopped at the token limit with no text and no tool call: the model spent the whole budget thinking. Lower the effort or raise max tokens.'
+      )
+    }
+    if (finishReason === 'sensitive') notes.push('Z.ai stopped the answer: its content filter flagged it ("sensitive").')
+
+    const zai = this.options.flavor === 'zai'
+    // The native copy is what we send back next time. Recovered calls never
+    // existed as structured calls, so we rebuild that turn from the blocks.
+    const native = recovered
+      ? undefined
+      : {
+          provider: 'openai' as const,
+          model: servedBy,
+          message: {
+            role: 'assistant',
+            content: answer || null,
+            ...(zai && splitter.thinkingText ? { reasoning_content: splitter.thinkingText } : {}),
+            ...(calls.length
+              ? {
+                  tool_calls: calls
+                    .filter((c) => c.name)
+                    .map((c, i) => ({ id: c.id || `call_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' } }))
+                }
+              : {})
+          }
+        }
+    const message: AssistantMessage = { role: 'assistant', blocks, ...(native ? { native } : {}) }
+    return { message, stopReason, rawStopReason: finishReason ?? 'null', usage, servedBy, notes }
+  }
+}
+
+function slotFor(calls: StreamingCall[], call: { index?: number; id?: string }): number {
+  if (typeof call.index === 'number') {
+    while (calls.length <= call.index) calls.push({ id: '', name: '', args: '' })
+    return call.index
+  }
+  // Some servers omit `index`: match by id, or start a new call when a new id appears.
+  const byId = call.id ? calls.findIndex((c) => c.id === call.id) : -1
+  if (byId !== -1) return byId
+  if (call.id || calls.length === 0) {
+    calls.push({ id: '', name: '', args: '' })
+    return calls.length - 1
+  }
+  return calls.length - 1
+}
+
+function toUsage(u: OpenAI.CompletionUsage): Usage {
+  const cached = u.prompt_tokens_details?.cached_tokens ?? 0
+  return {
+    inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cached),
+    outputTokens: u.completion_tokens ?? 0,
+    cacheReadTokens: cached,
+    cacheWriteTokens: 0,
+    reasoningTokens: u.completion_tokens_details?.reasoning_tokens ?? 0
+  }
+}
+
+function mapFinishReason(reason: string | null, hasCalls: boolean): StopReason {
+  switch (reason) {
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool_use'
+    case 'stop':
+      return hasCalls ? 'tool_use' : 'end_turn'
+    case 'length':
+      return 'max_tokens'
+    case 'sensitive':
+    case 'content_filter':
+      return 'refusal'
+    case null:
+      return hasCalls ? 'tool_use' : 'end_turn'
+    default:
+      return hasCalls ? 'tool_use' : 'other'
+  }
+}
+
+export function toOpenAIMessages(system: string, messages: Message[], keepReasoning: boolean): unknown[] {
+  const out: unknown[] = [{ role: 'system', content: system }]
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      if (message.native?.provider === 'openai') {
+        const native = message.native.message as Record<string, unknown>
+        out.push(keepReasoning ? native : { ...native, reasoning_content: undefined })
+        continue
+      }
+      const text = message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
+      const calls = message.blocks.flatMap((b) =>
+        b.type === 'tool_call' ? [{ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } }] : []
+      )
+      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) })
+      continue
+    }
+    for (const block of message.blocks) {
+      if (block.type === 'tool_result') out.push({ role: 'tool', tool_call_id: block.callId, content: block.content || '(no output)' })
+    }
+    const text = message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+    if (text) out.push({ role: 'user', content: text })
+  }
+  return out
+}
+
+function toProviderError(error: unknown, baseURL: string): Error {
+  if (error instanceof OpenAI.APIUserAbortError) return error
+  if (error instanceof OpenAI.APIConnectionError) {
+    return new ProviderError(`Could not reach ${baseURL}.`, 'Check the URL and your network connection.', true)
+  }
+  if (error instanceof OpenAI.AuthenticationError) {
+    return new ProviderError(`The server at ${baseURL} rejected the API key (401).`, 'Check the key in the environment variable this model uses.')
+  }
+  if (error instanceof OpenAI.RateLimitError) {
+    const code = String((error.error as { code?: unknown } | undefined)?.code ?? '')
+    // Z.ai: code 1113 means the account is out of credit, not busy.
+    if (code === '1113') return new ProviderError('Z.ai says the account has no credit left (code 1113).', 'Top up at z.ai, or use a GLM Coding Plan key.')
+    return new ProviderError(`Rate limited (429): ${error.message}`, 'Wait a moment and send again.', true)
+  }
+  if (error instanceof OpenAI.APIError) {
+    return new ProviderError(`API error ${error.status ?? ''}: ${error.message}`, undefined, (error.status ?? 0) >= 500)
+  }
+  return error instanceof Error ? error : new Error(String(error))
+}

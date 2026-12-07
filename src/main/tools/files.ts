@@ -1,0 +1,184 @@
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { createTwoFilesPatch } from 'diff'
+import { z } from 'zod'
+import type { ToolDisplay } from '@shared/types'
+import { displayPath, resolveInside } from './paths'
+import { clip, ToolError, type Tool, type ToolContext } from './types'
+
+// Read, Write and Edit: the three file tools, modelled on Claude Code's.
+//
+// Two rules keep the agent from clobbering work:
+//  1. Write and Edit refuse to touch an existing file the agent has not Read
+//     in this session (it would be overwriting text it never saw).
+//  2. They also refuse if the file changed on disk since that Read (you, or
+//     another process, edited it meanwhile).
+
+const MAX_LINES = 2000
+const MAX_LINE_LENGTH = 2000
+
+function diffDisplay(path: string, before: string, after: string): ToolDisplay {
+  const patch = createTwoFilesPatch(path, path, before, after, '', '', { context: 3 })
+  let added = 0
+  let removed = 0
+  for (const line of patch.split('\n').slice(2)) {
+    if (line.startsWith('+') && !line.startsWith('+++')) added++
+    else if (line.startsWith('-') && !line.startsWith('---')) removed++
+  }
+  return { kind: 'diff', path, patch, added, removed }
+}
+
+async function mtimeOf(path: string): Promise<number | null> {
+  try {
+    return (await stat(path)).mtimeMs
+  } catch {
+    return null
+  }
+}
+
+async function requireFreshRead(ctx: ToolContext, path: string, shown: string): Promise<void> {
+  const mtime = await mtimeOf(path)
+  if (mtime === null) return
+  const state = ctx.fileState.check(path, mtime)
+  if (state === 'never-read') throw new ToolError(`${shown} already exists. Read it first, then edit it.`)
+  if (state === 'changed') throw new ToolError(`${shown} changed on disk since you read it. Read it again before editing.`)
+}
+
+/** Lines numbered like `cat -n`, so the model can cite and target lines. */
+function numbered(lines: string[], startLine: number): string {
+  return lines
+    .map((line, i) => {
+      const text = line.length > MAX_LINE_LENGTH ? line.slice(0, MAX_LINE_LENGTH) + ' … [line truncated]' : line
+      return `${String(startLine + i).padStart(6)}\t${text}`
+    })
+    .join('\n')
+}
+
+const ReadInput = z.object({
+  file_path: z.string().describe('Path of the file to read, absolute or relative to the working directory.'),
+  offset: z.number().int().min(1).optional().describe('Line number to start from (1-based). Only for large files.'),
+  limit: z.number().int().min(1).optional().describe(`How many lines to read (default ${MAX_LINES}).`)
+})
+
+export const readTool: Tool<z.infer<typeof ReadInput>> = {
+  name: 'Read',
+  kind: 'read',
+  description:
+    'Read a text file from the working directory. Returns its lines numbered like `cat -n`. ' +
+    'Call this before editing a file, and whenever you need to see code instead of guessing. ' +
+    `Reads up to ${MAX_LINES} lines; use offset and limit for longer files.`,
+  schema: ReadInput,
+  summarize: (input) => input.file_path,
+  async run(input, ctx) {
+    const path = resolveInside(ctx.cwd, input.file_path)
+    const shown = displayPath(ctx.cwd, path)
+    let info
+    try {
+      info = await stat(path)
+    } catch {
+      throw new ToolError(`${shown} does not exist. Use Glob to find files.`)
+    }
+    if (info.isDirectory()) throw new ToolError(`${shown} is a directory. Use Glob or Bash (ls) to list it.`)
+    const buffer = await readFile(path)
+    if (buffer.subarray(0, 8000).includes(0)) throw new ToolError(`${shown} is a binary file and cannot be shown as text.`)
+    ctx.fileState.record(path, info.mtimeMs)
+    const text = buffer.toString('utf8')
+    if (text.length === 0) return { content: `${shown} is empty.`, display: { kind: 'file', path: shown, lines: 0, startLine: 1 } }
+    const all = text.split('\n')
+    if (all.at(-1) === '') all.pop()
+    const start = (input.offset ?? 1) - 1
+    const slice = all.slice(start, start + (input.limit ?? MAX_LINES))
+    let content = numbered(slice, start + 1)
+    if (start + slice.length < all.length) {
+      content += `\n\n(${all.length} lines in total; showing ${start + 1}-${start + slice.length}. Use offset/limit to read more.)`
+    }
+    return {
+      content: clip(content, ctx.maxResultChars),
+      display: { kind: 'file', path: shown, lines: slice.length, startLine: start + 1 }
+    }
+  }
+}
+
+const WriteInput = z.object({
+  file_path: z.string().describe('Path of the file to write, absolute or relative to the working directory.'),
+  content: z.string().describe('The complete new contents of the file.')
+})
+
+export const writeTool: Tool<z.infer<typeof WriteInput>> = {
+  name: 'Write',
+  kind: 'edit',
+  description:
+    'Create a new file, or replace a whole file. For an existing file you must Read it first. ' +
+    'Prefer Edit for changing part of a file: it is safer and cheaper.',
+  schema: WriteInput,
+  summarize: (input) => input.file_path,
+  permissionTarget: (input) => input.file_path,
+  async run(input, ctx) {
+    const path = resolveInside(ctx.cwd, input.file_path)
+    const shown = displayPath(ctx.cwd, path)
+    await requireFreshRead(ctx, path, shown)
+    let before = ''
+    try {
+      before = await readFile(path, 'utf8')
+    } catch {
+      /* a new file */
+    }
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, input.content, 'utf8')
+    ctx.fileState.record(path, (await stat(path)).mtimeMs)
+    const lines = input.content.split('\n').length
+    return {
+      content: `${before ? 'Updated' : 'Created'} ${shown} (${lines} lines).`,
+      display: diffDisplay(shown, before, input.content)
+    }
+  }
+}
+
+const EditInput = z.object({
+  file_path: z.string().describe('Path of the file to change.'),
+  old_string: z.string().describe('The exact text to replace, copied from the file (including indentation).'),
+  new_string: z.string().describe('The text to put in its place.'),
+  replace_all: z.boolean().optional().describe('Replace every occurrence instead of exactly one.')
+})
+
+export const editTool: Tool<z.infer<typeof EditInput>> = {
+  name: 'Edit',
+  kind: 'edit',
+  description:
+    'Replace exact text in a file you have Read. old_string must match the file exactly (whitespace too) ' +
+    'and be unique, unless replace_all is true. Include enough surrounding lines to make it unique.',
+  schema: EditInput,
+  summarize: (input) => input.file_path,
+  permissionTarget: (input) => input.file_path,
+  async run(input, ctx) {
+    const path = resolveInside(ctx.cwd, input.file_path)
+    const shown = displayPath(ctx.cwd, path)
+    if ((await mtimeOf(path)) === null) throw new ToolError(`${shown} does not exist. Use Write to create it.`)
+    await requireFreshRead(ctx, path, shown)
+    if (input.old_string === input.new_string) throw new ToolError('old_string and new_string are the same; nothing to change.')
+    if (input.old_string === '') throw new ToolError('old_string is empty. Use Write to create or replace a whole file.')
+    const before = await readFile(path, 'utf8')
+    const count = before.split(input.old_string).length - 1
+    if (count === 0) throw new ToolError(`old_string was not found in ${shown}. Read the file again and copy the text exactly.`)
+    if (count > 1 && !input.replace_all) {
+      throw new ToolError(`old_string occurs ${count} times in ${shown}. Add surrounding lines to make it unique, or set replace_all.`)
+    }
+    const after = input.replace_all
+      ? before.split(input.old_string).join(input.new_string)
+      : before.replace(input.old_string, () => input.new_string)
+    await writeFile(path, after, 'utf8')
+    ctx.fileState.record(path, (await stat(path)).mtimeMs)
+
+    // Show the model the edited region, so it can check the result without a Read.
+    const at = after.indexOf(input.new_string)
+    const firstLine = after.slice(0, Math.max(0, at)).split('\n').length
+    const lines = after.split('\n')
+    const from = Math.max(1, firstLine - 3)
+    const to = Math.min(lines.length, firstLine + input.new_string.split('\n').length + 2)
+    const snippet = numbered(lines.slice(from - 1, to), from)
+    return {
+      content: `Edited ${shown} (${count > 1 ? `${count} occurrences` : '1 occurrence'}). The changed region now reads:\n${snippet}`,
+      display: diffDisplay(shown, before, after)
+    }
+  }
+}

@@ -1,0 +1,131 @@
+# Wire formats
+
+"Calling a model" is an HTTP POST with a JSON body, answered by a stream of
+small events. Every provider agrees on that much and disagrees on the rest.
+CTB Code speaks three formats; the agent loop sees none of them. It works with
+a provider-neutral conversation ([conversation.ts](../src/main/agent/conversation.ts)),
+and one adapter per format translates.
+
+To see the real thing, open a lane's **Trace** tab: every request is recorded
+exactly as it left the machine (API keys masked), and every response as the
+raw bytes the server streamed back ([wire.ts](../src/main/providers/wire.ts)).
+The trick is small: all three SDKs accept a custom `fetch`, and CTB Code's
+copies the response stream with `tee()`, one branch for the SDK, one for the
+inspector.
+
+## One exchange, three ways
+
+The model asks to read `math.js`; the agent answers with the file.
+
+**Anthropic Messages** — `POST /v1/messages` ([anthropic.ts](../src/main/providers/anthropic.ts))
+
+```json
+{ "system": "You are CTB Code…",
+  "tools": [{ "name": "Read", "input_schema": { … } }],
+  "messages": [
+    { "role": "user", "content": [{ "type": "text", "text": "Fix the bug in math.js" }] },
+    { "role": "assistant", "content": [
+        { "type": "thinking", "thinking": "…", "signature": "…" },
+        { "type": "tool_use", "id": "toolu_01", "name": "Read", "input": { "file_path": "math.js" } } ] },
+    { "role": "user", "content": [
+        { "type": "tool_result", "tool_use_id": "toolu_01", "content": "     1\tfunction add(a, b) {…" } ] } ] }
+```
+
+Everything is a typed block in a `content` array. The tool call lives in the
+assistant's content; its result goes back in the next *user* message.
+
+**OpenAI Chat Completions** — `POST /chat/completions`, used for GLM on Z.ai
+and any OpenAI-compatible server ([openai.ts](../src/main/providers/openai.ts))
+
+```json
+{ "messages": [
+    { "role": "system", "content": "You are CTB Code…" },
+    { "role": "user", "content": "Fix the bug in math.js" },
+    { "role": "assistant", "content": null, "reasoning_content": "…",
+      "tool_calls": [{ "id": "call_1", "type": "function",
+        "function": { "name": "Read", "arguments": "{\"file_path\":\"math.js\"}" } }] },
+    { "role": "tool", "tool_call_id": "call_1", "content": "     1\tfunction add(a, b) {…" } ],
+  "tools": [{ "type": "function", "function": { "name": "Read", "parameters": { … } } }] }
+```
+
+The system prompt is just the first message. Tool calls sit in a separate
+field, with `arguments` as a JSON *string*, and each result is its own
+`role: "tool"` message.
+
+**Ollama native** — `POST /api/chat` ([ollama.ts](../src/main/providers/ollama.ts))
+
+```json
+{ "messages": [
+    { "role": "system", "content": "You are CTB Code…" },
+    { "role": "user", "content": "Fix the bug in math.js" },
+    { "role": "assistant", "content": "",
+      "tool_calls": [{ "function": { "name": "Read", "arguments": { "file_path": "math.js" } } }] },
+    { "role": "tool", "tool_name": "Read", "content": "     1\tfunction add(a, b) {…" } ],
+  "options": { "num_ctx": 16384, "num_predict": 4096 }, "keep_alive": "30m" }
+```
+
+Like OpenAI's, but `arguments` is an object, calls have no ids (a result
+names its tool instead), and `options` sets the context window.
+
+## Streaming
+
+| | Transport | Shape |
+|---|---|---|
+| Anthropic | Server-Sent Events | `message_start`, then `content_block_start` / `content_block_delta` / `content_block_stop` per block, `message_delta` (stop reason, usage), `message_stop` |
+| OpenAI | Server-Sent Events | `choices[0].delta` chunks; a tool call's arguments arrive in pieces keyed by `index`; ends with `data: [DONE]` |
+| Ollama | newline-delimited JSON | one object per line; the last one has `done: true` and the token counts |
+
+A tool call's arguments stream in as fragments of JSON (`{"file_` …
+`path": "ma` …). The transcript shows them as they arrive, but nothing runs
+until the call is complete and validated.
+
+## Usage and stop reasons
+
+| | Tokens in | Tokens out | Cache | Why it stopped |
+|---|---|---|---|---|
+| Anthropic | `input_tokens` | `output_tokens` | `cache_read_input_tokens`, `cache_creation_input_tokens` | `stop_reason`: `tool_use`, `end_turn`, `max_tokens`, `refusal` |
+| OpenAI | `prompt_tokens` | `completion_tokens` | `prompt_tokens_details.cached_tokens` | `finish_reason`: `tool_calls`, `stop`, `length`, (Z.ai) `sensitive` |
+| Ollama | `prompt_eval_count` | `eval_count` | — | `done_reason`: `stop`, `length` |
+
+Each adapter maps these onto one neutral form, so the loop asks one question:
+did the model call a tool?
+
+## Thinking
+
+Models that reason before answering return that reasoning too, each in its own
+way: Anthropic as `thinking` blocks with a cryptographic `signature`, GLM as
+`reasoning_content`, some local models as `<think>…</think>` inside the text
+([ContentSplitter](../src/main/providers/text-tool-calls.ts#export%20class%20ContentSplitter)
+separates it, even when a tag is split across chunks).
+
+Reasoning has to go back unchanged in later requests: Claude verifies the
+signature, and GLM is told to keep earlier reasoning in context
+(`clear_thinking: false`). So each assistant message keeps the provider's
+*native* copy, and the adapter replays it byte for byte when the next request
+goes to the same provider.
+
+## What each lane adds to the request
+
+- **Claude**: `thinking: {type: "adaptive"}` (the model decides how much to
+  think), `output_config.effort`, `cache_control` for prompt caching,
+  `eager_input_streaming` on each tool, and server-side fallbacks for models
+  that support them.
+- **GLM on Z.ai**: `thinking: {type: "enabled", clear_thinking: false}`,
+  `tool_stream: true` (stream tool arguments), `reasoning_effort`.
+- **Any OpenAI-compatible server**: `stream_options.include_usage`, so the
+  last chunk carries token counts (retried without it if a server refuses).
+- **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think: true` for
+  models that can.
+
+Z.ai has two OpenAI-compatible endpoints, pay-as-you-go and the GLM Coding
+Plan, and a key works on only one. CTB Code tries each with a one-token
+request and remembers which answered
+([findZaiEndpoint](../src/main/providers/registry.ts#export%20async%20function%20findZaiEndpoint)).
+
+## Try it
+
+Run the same prompt on a Claude lane and a GLM lane, then compare the first
+request of each in the Trace tab: same conversation, two shapes. Then open the
+response: the SSE events are there exactly as the server sent them.
+
+Next: [Inside Claude Code](07-claude-code-inside.md).

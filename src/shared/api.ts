@@ -1,0 +1,87 @@
+import type {
+  AppSettings,
+  FolderInfo,
+  LaneDiff,
+  LaneEvent,
+  LaneSnapshot,
+  NewSessionRequest,
+  PermissionMode,
+  PermissionResponse,
+  ProviderStatus,
+  SessionSnapshot,
+  SessionSummary
+} from './types'
+
+// The bridge between the UI and the main process. The preload script exposes
+// exactly these functions as `window.ctb`; the page can do nothing else with
+// Node.js or the file system (context isolation and the sandbox see to that).
+
+export interface AppInfo {
+  version: string
+  platform: string
+  workspacesRoot: string
+  electron: string
+  node: string
+  claudeCodeVersion: string
+}
+
+export interface CtbApi {
+  appInfo(): Promise<AppInfo>
+  getSettings(): Promise<AppSettings>
+  setSettings(settings: AppSettings): Promise<AppSettings>
+  resetProfiles(): Promise<AppSettings>
+  providerStatus(): Promise<{ statuses: ProviderStatus[]; ollamaModels: string[] }>
+
+  pickFolder(): Promise<FolderInfo | null>
+  folderInfo(path: string): Promise<FolderInfo>
+
+  listSessions(): Promise<SessionSummary[]>
+  createSession(request: NewSessionRequest): Promise<SessionSnapshot>
+  openSession(id: string): Promise<SessionSnapshot>
+  deleteSession(id: string): Promise<string[]>
+  renameSession(id: string, title: string): Promise<void>
+
+  addLane(sessionId: string, profileId: string): Promise<LaneSnapshot>
+  removeLane(sessionId: string, laneId: string): Promise<string | null>
+  sendPrompt(sessionId: string, laneIds: string[], text: string): Promise<void>
+  interrupt(sessionId: string, laneId: string): Promise<void>
+  respond(sessionId: string, laneId: string, response: PermissionResponse): Promise<void>
+  setPermissionMode(sessionId: string, laneId: string, mode: PermissionMode): Promise<void>
+  setStepMode(sessionId: string, laneId: string, on: boolean): Promise<void>
+  step(sessionId: string, laneId: string, gateId: string): Promise<void>
+  compact(sessionId: string, laneId: string): Promise<void>
+  diff(sessionId: string, laneId: string): Promise<LaneDiff>
+  revealLane(sessionId: string, laneId: string): Promise<void>
+  openExternal(url: string): Promise<void>
+
+  onLaneEvents(listener: (events: LaneEvent[]) => void): () => void
+  onSessionsChanged(listener: (sessions: SessionSummary[]) => void): () => void
+}
+
+/** Method name → IPC channel. Events are not in this map. */
+export const CHANNELS = {
+  appInfo: 'app:info',
+  getSettings: 'settings:get',
+  setSettings: 'settings:set',
+  resetProfiles: 'settings:reset-profiles',
+  providerStatus: 'settings:status',
+  pickFolder: 'folder:pick',
+  folderInfo: 'folder:info',
+  listSessions: 'sessions:list',
+  createSession: 'session:create',
+  openSession: 'session:open',
+  deleteSession: 'session:delete',
+  renameSession: 'session:rename',
+  addLane: 'lane:add',
+  removeLane: 'lane:remove',
+  sendPrompt: 'prompt:send',
+  interrupt: 'lane:interrupt',
+  respond: 'lane:respond',
+  setPermissionMode: 'lane:mode',
+  setStepMode: 'lane:step-mode',
+  step: 'lane:step',
+  compact: 'lane:compact',
+  diff: 'lane:diff',
+  revealLane: 'lane:reveal',
+  openExternal: 'shell:open-external'
+} as const satisfies Record<Exclude<keyof CtbApi, 'onLaneEvents' | 'onSessionsChanged'>, string>

@@ -1,0 +1,65 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+// A tiny OpenAI-compatible server for tests. It streams Chat Completions
+// chunks like a real provider, and plays a fixed script:
+//   - when the last message is a tool result: answer with text, done
+//   - when the user asks to "run" something: call Bash
+//   - otherwise: call Read on README.md
+// so tests exercise the whole agent loop without a real model.
+
+export interface MockServer {
+  url: string
+  requests: Array<Record<string, any>>
+  close(): Promise<void>
+}
+
+function chunk(delta: Record<string, unknown>, finish: string | null = null): string {
+  return `data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+}
+
+export async function startMockOpenAI(): Promise<MockServer> {
+  const requests: Array<Record<string, any>> = []
+  const server: Server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (d) => (raw += d))
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}') as { messages?: Array<{ role: string; content?: unknown }> }
+      requests.push(body)
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      const messages = body.messages ?? []
+      const last = messages.at(-1)
+      const lastUser = [...messages].reverse().find((m) => m.role === 'user')
+      const out: string[] = [chunk({ role: 'assistant', content: '' })]
+      if (last?.role === 'tool') {
+        for (const word of ['All ', 'done: ', 'the tool ', 'worked.']) out.push(chunk({ content: word }))
+        out.push(chunk({}, 'stop'))
+      } else {
+        const run = typeof lastUser?.content === 'string' && /\brun\b/i.test(lastUser.content)
+        const name = run ? 'Bash' : 'Read'
+        const args = run ? JSON.stringify({ command: 'echo mock-ran && echo ok', description: 'Print two words' }) : JSON.stringify({ file_path: 'README.md' })
+        out.push(chunk({ content: run ? 'I will run a command.' : 'Let me read the README.' }))
+        out.push(chunk({ tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name, arguments: '' } }] }))
+        for (let i = 0; i < args.length; i += 8) out.push(chunk({ tool_calls: [{ index: 0, function: { arguments: args.slice(i, i + 8) } }] }))
+        out.push(chunk({}, 'tool_calls'))
+      }
+      out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240 } })}\n\n`)
+      out.push('data: [DONE]\n\n')
+      let i = 0
+      const timer = setInterval(() => {
+        if (i < out.length) res.write(out[i++])
+        else {
+          clearInterval(timer)
+          res.end()
+        }
+      }, 15)
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    requests,
+    close: () => new Promise((resolve) => server.close(() => resolve()))
+  }
+}

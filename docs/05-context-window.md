@@ -1,0 +1,119 @@
+# The context window
+
+A model has no memory between requests. Everything it knows about your task
+arrives in the request: the system prompt, the tool schemas, and the whole
+conversation so far, every tool call and every result. The **context window**
+is the most tokens one request (plus its answer) may hold.
+
+The thin bar under each lane's name is that window, and the Context tab of the
+inspector breaks it down.
+
+## What fills it
+
+For a lane on CTB Code's own loop, three things, all re-sent with every
+request:
+
+| Part | Size | Changes? |
+|---|---|---|
+| System prompt ([system-prompt.ts](../src/main/agent/system-prompt.ts)) | ~400 tokens, plus the project's CLAUDE.md or AGENTS.md | no |
+| Tool schemas (7 tools) | ~1,500 tokens | no |
+| Conversation | grows | with every call and result |
+
+Claude Code carries much more before you type a word. Measured in one run
+(Claude Code on GLM-5.4, after a short bug-fix task):
+
+| Category | Tokens | In the window? |
+|---|---|---|
+| System prompt | 1,620 | yes |
+| System tools | 6,649 | yes |
+| Skills | 2,072 | yes |
+| Messages (the conversation) | 3,247 | yes |
+| **Total** | **13,588** | |
+| System tools (deferred) | 5,199 | no: loaded only when the model looks one up |
+| Autocompact buffer | 33,000 | no: kept free |
+
+About three quarters of those tokens were there before the task began.
+The numbers move with each version and setup; open a Claude Code lane's
+Context tab to see yours. *Deferred* tools are listed by name only, and their
+full definitions are fetched when the model searches for one, which keeps
+rarely used tools from costing tokens on every request. The *autocompact
+buffer* is room Claude Code keeps free so it can summarize the conversation
+before the window overflows.
+
+## Why it fills up
+
+Each loop iteration sends the previous request again, plus the model's last
+answer and the tool results. A turn that reads ten files sends the first file
+ten times. Tool results are by far the biggest part: a test log or a large
+file is thousands of tokens, and once in the conversation it stays.
+
+## What CTB Code does about it
+
+Three mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
+
+1. **Cap each result.** No tool result may exceed about 15% of the window
+   (between 3,000 and 60,000 characters). A longer one is cut in the
+   middle, keeping its start and end, where errors and summaries usually are
+   ([clip](../src/main/tools/types.ts#export%20function%20clip)).
+2. **Shorten old results.** When the conversation passes 70% of the window,
+   the oldest bulky tool results become one-line stubs ("Earlier output of
+   Read removed… run it again if you need it") until it is back under 50%.
+   The latest exchanges are never touched
+   ([trimOldToolResults](../src/main/agent/loop.ts#private%20trimOldToolResults)).
+   This is done only for providers where history may be edited: GLM's
+   preserved reasoning and Claude's signed thinking need the conversation
+   exactly as it was.
+3. **Compact.** Between turns, when the last request used more than 80% of
+   the window, the model is asked to summarize the conversation, and the
+   summary replaces it ([compact](../src/main/agent/loop.ts#async%20compact)).
+   Type `/compact`, or use the lane's menu, to do it yourself. Claude Code
+   does the same on its own; a notice shows when it happens.
+
+Compaction loses detail. The summary keeps the goal, decisions, files and
+what is left, but not the exact code the model read; it will read it again
+if it needs to.
+
+## Local models: the 4,096-token trap
+
+Ollama loads a model with a 4,096-token window unless told otherwise. An
+agent's system prompt and tool schemas alone take a few thousand tokens once
+the model's chat template has formatted them, so after one file the start of
+the prompt — the instructions and the tools — is silently cut,
+and the model forgets it is an agent.
+
+Only Ollama's native API takes the window size (`num_ctx`) per request; its
+OpenAI-compatible endpoint ignores it. That is why the local lane uses the
+native API ([ollama.ts](../src/main/providers/ollama.ts)). It also asks
+Ollama for the model's maximum and never requests more, and warns you when a
+prompt filled the whole window.
+
+Claude Code on a local model talks to Ollama's Anthropic-compatible endpoint,
+which cannot set `num_ctx` either. Its prompt alone is ~20k tokens, so start
+Ollama with a larger default: `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`.
+
+## Prompt caching: why re-sending is affordable
+
+Since every request starts with the previous one, providers cache that
+prefix:
+
+- **Claude**: the request asks for caching (`cache_control`); reading the
+  cached prefix costs a small fraction of fresh input. The lane meters show
+  *from cache* tokens.
+- **GLM on Z.ai** caches automatically and reports
+  `prompt_tokens_details.cached_tokens`.
+- **Ollama** keeps the model and the processed prompt in memory
+  (`keep_alive: 30m`), so only new tokens are evaluated. It reports only
+  those, which is why CTB Code also estimates the full size itself.
+
+Compare the *in* and *from cache* numbers at the end of a turn: most of a
+long turn's input usually comes from the cache.
+
+## Try it
+
+- Ask a lane to read a large file, and watch the bar grow.
+- Open the Context tab before and after a turn. In a Claude Code lane, note
+  how much is used before the first message.
+- In step mode, look at `messages` in the paused request: it holds the whole
+  conversation, every time.
+
+Next: [Wire formats](06-wire-formats.md).
