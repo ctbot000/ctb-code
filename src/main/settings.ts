@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES } from '@shared/models'
 
@@ -92,15 +93,7 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
     ok: has('ZAI_API_KEY'),
     detail: has('ZAI_API_KEY') ? 'ZAI_API_KEY is set.' : 'Set ZAI_API_KEY (a GLM Coding Plan key works) in the shell you start CTB Code from.'
   })
-  statuses.push({
-    id: 'anthropic',
-    label: 'Claude API (built-in loop)',
-    ok: has('ANTHROPIC_API_KEY') || has('ANTHROPIC_AUTH_TOKEN'),
-    detail:
-      has('ANTHROPIC_API_KEY') || has('ANTHROPIC_AUTH_TOKEN')
-        ? 'An Anthropic API key is set.'
-        : 'No ANTHROPIC_API_KEY. Run `ant auth login` (or set ANTHROPIC_API_KEY) for the "Claude … · API" profiles; if neither is found, those lanes say so when you send.'
-  })
+  statuses.push({ id: 'anthropic', label: 'Claude API (built-in loop)', ...(await anthropicStatus()) })
   statuses.push({
     id: 'claude-code',
     label: 'Claude Code (Agent SDK)',
@@ -108,6 +101,35 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
     detail: `Bundled Claude Code ${claudeCodeVersion()}. Uses your Claude Code login (run \`claude\` once and /login if it asks).`
   })
   return { statuses, ollamaModels }
+}
+
+/**
+ * Whether the Anthropic SDK will find credentials on its own, as it does for
+ * the "Claude … · API" profiles: an API key in the environment, or a profile
+ * saved by `ant auth login`. The SDK's own lookup reads the profile's config;
+ * the file holding the token is only checked for, never opened.
+ */
+export async function anthropicStatus(): Promise<{ ok: boolean; detail: string }> {
+  const has = (name: string) => Boolean(process.env[name]?.trim())
+  if (has('ANTHROPIC_API_KEY') || has('ANTHROPIC_AUTH_TOKEN')) return { ok: true, detail: 'An Anthropic API key is set.' }
+  try {
+    const loaded = await loadConfigWithSource()
+    if (loaded?.config.authentication.type === 'oidc_federation') {
+      return { ok: true, detail: 'Workload identity federation is set up.' }
+    }
+    if (loaded) {
+      const tokenFile = await getCredentialsPath(loaded.config)
+      return tokenFile && existsSync(tokenFile)
+        ? { ok: true, detail: 'Signed in with `ant auth login`.' }
+        : { ok: false, detail: 'An `ant` profile exists, but nobody is signed in. Run `ant auth login`.' }
+    }
+  } catch (error) {
+    return { ok: false, detail: `Could not read the \`ant\` profile: ${error instanceof Error ? error.message : String(error)}` }
+  }
+  return {
+    ok: false,
+    detail: 'Not signed in. Run `ant auth login` (or set ANTHROPIC_API_KEY) for the "Claude … · API" profiles; until then those lanes say so when you send.'
+  }
 }
 
 function claudeCodeVersion(): string {

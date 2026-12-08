@@ -54,7 +54,7 @@ variables in the shell you start CTB Code from; the app never asks for them.
 | Local · qwen2.5-coder:7b | Install [Ollama](https://ollama.com), then `ollama pull qwen2.5-coder:7b` |
 | GLM-5.4 · Z.ai, Claude Code harness · GLM-5.4 | `export ZAI_API_KEY=…` (pay-as-you-go or GLM Coding Plan key; CTB Code finds the right endpoint) |
 | Claude Code · Opus 5.5 / Sonnet 5.5 | `claude auth login` once. Claude Code's login is separate from Claude Desktop's. |
-| Claude Opus 5.5 · API, Claude Haiku 5.5 · API | `ant auth login   # or set ANTHROPIC_API_KEY` |
+| Claude Opus 5.5 · API, Claude Haiku 5.5 · API | Install Anthropic's CLI (`brew install anthropics/tap/ant`), then `ant auth login`, or set `ANTHROPIC_API_KEY`. Either way it uses a Claude Console account, billed apart from any claude.ai plan. |
 | Claude Code harness · local qwen2.5-coder | Start Ollama with a larger window: `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` |
 
 If you use `ant auth login`, keep Claude Code's own login current too: when
