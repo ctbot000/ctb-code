@@ -28,7 +28,8 @@ Anthropic.
 - **Step mode.** Pause before every model request (and see the exact body
   about to be sent) and before every tool call.
 - **Learn.** Nine chapters on how coding agents work, linked into the real
-  source code, which the app can show you ([docs/](docs/01-what-is-a-coding-agent.md)).
+  source code, which the app can show you ([docs/](docs/01-what-is-a-coding-agent.md);
+  also on the web at <https://ctbot000.github.io/ctb-code/>).
 
 ## Run it
 
