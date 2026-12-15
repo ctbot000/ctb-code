@@ -121,3 +121,6 @@ session id, because Claude Code keeps the conversation itself and resumes it.
 
 That is the whole app. Change something, run `npm run dev`, and watch your
 change in the inspector.
+
+Next: [Scorecard](10-scorecard.md), how each model and harness did on real
+tasks.

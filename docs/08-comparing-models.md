@@ -69,7 +69,9 @@ Same model, two harnesses, and the Claude Code harness used more tokens: its
 prompt and tools are larger (see [The context window](05-context-window.md)).
 On a task this small that is overhead; on large tasks its extra tools and
 skills earn their keep. One run proves little, since models are not
-deterministic: run a task a few times before drawing conclusions.
+deterministic: run a task a few times before drawing conclusions. The
+[Scorecard](10-scorecard.md) keeps the runs since, with each lane's model
+and harness scored.
 
 ## A fair race
 

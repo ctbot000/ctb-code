@@ -99,7 +99,7 @@ test('a lane runs the loop: streams, reads a file, asks before running a command
 test('Learn shows every chapter and opens the real source behind a link', async () => {
   await page.getByText('Learn how it works').click()
   const nav = page.locator('nav').last()
-  for (const title of ['What a coding agent is', 'The agent loop, step by step', 'Tools', 'Permissions', 'The context window', 'Wire formats', 'Inside Claude Code', 'Comparing models', 'How CTB Code is built']) {
+  for (const title of ['What a coding agent is', 'The agent loop, step by step', 'Tools', 'Permissions', 'The context window', 'Wire formats', 'Inside Claude Code', 'Comparing models', 'How CTB Code is built', 'Scorecard']) {
     await expect(nav.getByRole('button', { name: title, exact: false }).first()).toBeVisible()
   }
 
