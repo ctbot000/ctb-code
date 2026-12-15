@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import type { PermissionResponse } from '../src/shared/types'
+import { permits } from './live-permits'
 
 // A live run with real models: the default trio fixes a small bug side by
 // side. It costs money (GLM, Claude) and needs Ollama, so it only runs with
@@ -33,16 +35,31 @@ test('three lanes fix the same bug', async () => {
   await composer.fill('The add() function in math.js is wrong. Fix it, then run `node test.js` to check.')
   await composer.press('Enter')
 
-  // Approve commands as they come, until every lane has finished its turn.
+  // Answer permission prompts as they come, until every lane has finished its
+  // turn: allow what stays inside the temp folder, deny the rest (live-permits.ts).
+  const roots = [root, realpathSync(root)]
+  const answered = new Set<string>()
+  const denied: string[] = []
   const deadline = Date.now() + 12 * 60_000
   for (;;) {
-    const allow = page.getByRole('button', { name: 'Allow once' })
-    if (await allow.count()) await allow.first().click().catch(() => {})
     const snapshot = await page.evaluate((id) => window.ctb.openSession(id), session.id)
+    for (const lane of snapshot.lanes) {
+      for (const item of lane.items) {
+        if (item.kind !== 'tool' || !item.permission || answered.has(item.permission.requestId)) continue
+        const { requestId } = item.permission
+        answered.add(requestId)
+        const response: PermissionResponse = permits(item.name, item.input, roots)
+          ? { requestId, decision: 'allow' }
+          : { requestId, decision: 'deny', message: `This test only allows work inside ${lane.workdir}.` }
+        if (response.decision === 'deny') denied.push(`${lane.profile.label}: ${item.name} ${JSON.stringify(item.input).slice(0, 200)}`)
+        await page.evaluate(([sid, lid, r]) => window.ctb.respond(sid, lid, r), [session.id, lane.id, response] as const)
+      }
+    }
     const done = snapshot.lanes.every((lane) => lane.status === 'idle' && lane.items.some((item) => item.kind === 'turn'))
     if (done || Date.now() > deadline) break
     await page.waitForTimeout(1000)
   }
+  if (denied.length) console.log(`denied ${denied.length} permission prompt(s):\n  ${denied.join('\n  ')}`)
   // Claude Code lanes measure their context after each turn; give that a moment.
   for (let i = 0; i < 30; i++) {
     const snapshot = await page.evaluate((id) => window.ctb.openSession(id), session.id)

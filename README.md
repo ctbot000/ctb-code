@@ -107,6 +107,11 @@ real models (costs a little):
 CTB_LIVE=1 CTB_LIVE_PROFILES=local-ornith-1.5,glm-5.4,claude-code-glm npx playwright test e2e/live.spec.ts
 ```
 
+The test answers the lanes' permission prompts itself. It allows only what
+stays inside its temp folder and denies the rest
+([live-permits.ts](e2e/live-permits.ts)), so a model that wanders cannot change
+files elsewhere on your machine.
+
 ## Libraries
 
 Electron, electron-vite, React, Tailwind CSS, zustand, lucide-react,
