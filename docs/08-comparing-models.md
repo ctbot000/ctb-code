@@ -49,7 +49,7 @@ time:
 |---|---|---|
 | Claude Opus 5.5 | Claude Opus 5.5 · API | Claude Code · Opus 5.5 |
 | GLM-5.4 | GLM-5.4 · Z.ai | Claude Code harness · GLM-5.4 |
-| qwen2.5-coder 7B (local) | Local · qwen2.5-coder:7b | Claude Code harness · local qwen2.5-coder |
+| Ornith 1.5 9B (local) | Local · ornith-1.5:9b | Claude Code harness · local ornith-1.5 |
 
 Across a row the model is the same and only the harness differs; down a
 column, the other way round.
@@ -61,7 +61,7 @@ test.js` to check."* (from CTB Code's live test, December 2026):
 
 | Lane | Outcome |
 |---|---|
-| Local · qwen2.5-coder:7b | Wrote its first tool call as text (recovered), read the file, then said it would fix it — without a tool call, so the turn ended |
+| Local · ornith-1.5:9b | Fixed it and ran the test: 4 requests, 4 tool calls, 9.6k tokens in, 307 out, free, 27 s |
 | GLM-5.4 · Z.ai | Fixed it and ran the test; under $0.01 |
 | Claude Code harness · GLM-5.4 | Fixed it and ran the test: 3 requests, 4 tool calls, 40k tokens in (29k from cache), 314 out, $0.025, 18 s |
 

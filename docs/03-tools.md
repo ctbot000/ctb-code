@@ -92,8 +92,8 @@ neither does a symlink inside the project that points elsewhere.
 
 A tool's result is text the model will read, so it is shaped for that: line
 numbers on file contents (so the model can cite and target lines), a cap on
-length scaled to the model's context window (a 7B model with a 16k window
-cannot take a 60 kB file), and errors written as instructions ("…does not
+length scaled to the model's context window (a model with a 16k window cannot
+take a 60 kB file), and errors written as instructions ("…does not
 exist. Use Glob to find files.").
 
 ## When a model writes a tool call as text
@@ -113,9 +113,10 @@ valid — and runs them, marking the card **from text**
 ([text-tool-calls.ts](../src/main/providers/text-tool-calls.ts)). It refuses to
 guess at broken JSON: a half-repaired call could edit the wrong file.
 
-Watch the local lane: you will see this often. GLM and Claude practically
-never do it; reliable structured tool calls are one of the biggest practical
-differences between models.
+Older and smaller local models do this often. The default local model,
+Ornith 1.5 9B, rarely does, and GLM and Claude practically never do: reliable
+structured tool calls are one of the biggest practical differences between
+models.
 
 ## Try it
 

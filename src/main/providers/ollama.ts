@@ -198,7 +198,7 @@ function toProviderError(error: unknown, host: string, model: string): Error {
     return new ProviderError(`Ollama does not have the model ${model}.`, `Run \`ollama pull ${model}\`.`)
   }
   if (/does not support tools/i.test(message)) {
-    return new ProviderError(`${model} does not support tool calling.`, 'Pick a model with the "tools" capability, such as qwen2.5-coder.')
+    return new ProviderError(`${model} does not support tool calling.`, 'Pick a model with the "tools" capability, such as ornith-1.5.')
   }
   return new ProviderError(`Ollama error: ${message}`)
 }

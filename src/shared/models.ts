@@ -18,15 +18,16 @@ export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
 export const DEFAULT_PROFILES: ModelProfile[] = [
   {
-    id: 'local-qwen2.5-coder',
-    label: 'Local · qwen2.5-coder:7b',
-    description: 'A 7B model on your Mac through Ollama. Free and private, but small: watch it struggle with tool calls.',
+    id: 'local-ornith-1.5',
+    label: 'Local · ornith-1.5:9b',
+    description: 'A 9B model on your Mac through Ollama: free, private and small enough for a 16 GB Mac. It thinks briefly before each step.',
     engine: 'builtin',
     provider: 'ollama',
-    model: 'qwen2.5-coder:7b',
+    model: 'ornith-1.5:9b',
     baseUrl: DEFAULT_OLLAMA_URL,
-    contextWindow: 16384,
-    maxOutputTokens: 4096,
+    contextWindow: 32768,
+    // Its thinking counts against this cap too: leave room for the answer.
+    maxOutputTokens: 16384,
     pricing: { input: 0, output: 0, source: 'runs locally' },
     badge: 'local'
   },
@@ -117,11 +118,11 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
   },
   {
     id: 'claude-code-local',
-    label: 'Claude Code harness · local qwen2.5-coder',
-    description: "Claude Code's harness on a 7B local model via Ollama's Anthropic-compatible API. Its ~20k-token prompt needs OLLAMA_CONTEXT_LENGTH raised.",
+    label: 'Claude Code harness · local ornith-1.5',
+    description: "Claude Code's harness on a 9B local model via Ollama's Anthropic-compatible API. Its ~20k-token prompt needs OLLAMA_CONTEXT_LENGTH raised.",
     engine: 'claude-agent-sdk',
     provider: 'anthropic',
-    model: 'qwen2.5-coder:7b',
+    model: 'ornith-1.5:9b',
     baseUrl: DEFAULT_OLLAMA_URL,
     apiKeyEnv: '',
     contextWindow: 32768,
@@ -132,7 +133,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
 ]
 
 /** The trio a new session starts with: a local model, GLM-5.4 and Claude Code. */
-export const DEFAULT_SESSION_PROFILES = ['local-qwen2.5-coder', 'glm-5.4', 'claude-code-opus']
+export const DEFAULT_SESSION_PROFILES = ['local-ornith-1.5', 'glm-5.4', 'claude-code-opus']
 
 /** Accent colours for lanes, in order. */
 export const LANE_COLORS = ['#c96442', '#5b7fd6', '#3f9e72', '#b5658f', '#c49a2c']

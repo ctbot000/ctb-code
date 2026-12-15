@@ -80,7 +80,7 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
       id: 'ollama',
       label: 'Ollama (local models)',
       ok: true,
-      detail: ollamaModels.length ? `${ollamaModels.length} model(s): ${ollamaModels.join(', ')}` : 'Running, but no models are installed (try: ollama pull qwen2.5-coder:7b).'
+      detail: ollamaModels.length ? `${ollamaModels.length} model(s): ${ollamaModels.join(', ')}` : 'Running, but no models are installed (try: ollama pull ornith-1.5:9b).'
     })
   } catch {
     statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })

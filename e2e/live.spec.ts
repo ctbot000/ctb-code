@@ -23,7 +23,7 @@ test('three lanes fix the same bug', async () => {
   const app = await electron.launch({ args: ['.'], env: { ...process.env, CTB_CODE_USER_DATA: join(root, 'user-data'), CTB_CODE_HOME: join(root, 'home') } })
   const page = await app.firstWindow()
   await page.setViewportSize({ width: 1700, height: 1000 })
-  const profileIds = (process.env['CTB_LIVE_PROFILES'] ?? 'local-qwen2.5-coder,glm-5.4,claude-code-opus').split(',')
+  const profileIds = (process.env['CTB_LIVE_PROFILES'] ?? 'local-ornith-1.5,glm-5.4,claude-code-opus').split(',')
   const session = await page.evaluate(
     ([folder, ids]) => window.ctb.createSession({ folder: folder as string, title: 'Fix add()', profileIds: ids as string[], isolation: 'worktree', permissionMode: 'acceptEdits' }),
     [repo, profileIds] as const
