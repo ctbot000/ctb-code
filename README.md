@@ -31,7 +31,8 @@ Anthropic.
   source code, which the app can show you ([docs/](docs/01-what-is-a-coding-agent.md);
   also on the web at <https://ctbot000.github.io/ctb-code/>), and a
   [scorecard](docs/10-scorecard.md) of real runs, each lane's model and
-  harness scored.
+  harness scored, with the specs of each model and each run's session
+  published read-only, as the app shows it.
 
 ## Run it
 
