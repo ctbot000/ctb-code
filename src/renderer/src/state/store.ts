@@ -21,6 +21,8 @@ interface State {
   targets: string[]
   learnChapter: string | null
   error: string | null
+  /** A recorded session on the web (the session viewer): look, never run. */
+  readOnly: boolean
 
   init(): Promise<void>
   setView(view: View): void
@@ -50,6 +52,7 @@ export const useStore = create<State>((set, get) => ({
   targets: [],
   learnChapter: null,
   error: null,
+  readOnly: false,
 
   async init() {
     const [info, settings, sessions] = await Promise.all([window.ctb.appInfo(), window.ctb.getSettings(), window.ctb.listSessions()])

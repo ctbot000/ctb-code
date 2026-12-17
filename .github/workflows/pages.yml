@@ -3,7 +3,9 @@ name: Tutorials site
 on:
   push:
     branches: [main]
-    paths: [docs/**, scripts/build-pages.mjs, .github/workflows/pages.yml]
+    # docs/ holds the chapters and the recorded sessions; the session viewer
+    # is built from the renderer's code, so a change there republishes it.
+    paths: [docs/**, scripts/build-pages.mjs, vite.viewer.config.ts, src/renderer/**, src/shared/**, package-lock.json, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +25,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      # Only Vite and the UI libraries are needed: skip install scripts, so
+      # Electron and ripgrep are not downloaded.
+      - run: npm ci --ignore-scripts
       - run: node scripts/build-pages.mjs _pages
       - uses: actions/configure-pages@v5
       - uses: actions/jekyll-build-pages@v1

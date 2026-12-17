@@ -18,6 +18,7 @@ export function SessionView() {
   const inspector = useStore((s) => s.inspector)
   const setError = useStore((s) => s.setError)
   const reloadSession = useStore((s) => s.reloadSession)
+  const readOnly = useStore((s) => s.readOnly)
   const [comparing, setComparing] = useState(false)
 
   if (!session) return null
@@ -50,7 +51,7 @@ export function SessionView() {
           ))}
           {session.lanes.length === 0 && <div className="m-auto text-[13px] text-muted">No lanes. Add one with “Add lane”.</div>}
         </div>
-        <Composer session={session} />
+        {readOnly ? <RecordingNote session={session} /> : <Composer session={session} />}
       </div>
       {inspector && <Inspector />}
       {comparing && <CompareDialog session={session} onClose={() => setComparing(false)} />}
@@ -62,10 +63,12 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
   const settings = useStore((s) => s.settings)
   const setError = useStore((s) => s.setError)
   const reloadSession = useStore((s) => s.reloadSession)
+  const readOnly = useStore((s) => s.readOnly)
   const [adding, setAdding] = useState(false)
   const isolation = session.lanes[0]?.isolation
 
   const rename = async () => {
+    if (readOnly) return
     const title = window.prompt('Session title', session.title)
     if (title === null) return
     await window.ctb.renameSession(session.id, title)
@@ -86,7 +89,7 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
 
   return (
     <div className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-      <button onDoubleClick={() => void rename()} title="Double-click to rename" className="max-w-[45%] shrink-0 truncate text-[14px] font-semibold">
+      <button onDoubleClick={() => void rename()} title={readOnly ? undefined : 'Double-click to rename'} className="max-w-[45%] shrink-0 truncate text-[14px] font-semibold">
         {session.title}
       </button>
       <span className="flex min-w-0 items-center gap-1 truncate text-[12px] text-faint" title={session.folder}>
@@ -98,29 +101,42 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
         <Button size="sm" variant="ghost" onClick={onCompare} disabled={session.lanes.length === 0}>
           <GitCompareArrows size={14} /> Compare changes
         </Button>
-        <Menu
-          trigger={(toggle) => (
-            <Button size="sm" variant="ghost" onClick={toggle} disabled={adding || session.lanes.length >= 5}>
-              {adding ? <Spinner /> : <Plus size={14} />} Add lane
-            </Button>
-          )}
-        >
-          {(close) =>
-            (settings?.profiles ?? []).map((profile) => (
-              <MenuItem
-                key={profile.id}
-                hint={profile.engine === 'claude-agent-sdk' ? 'Claude Code harness' : 'CTB loop'}
-                onClick={() => {
-                  close()
-                  void addLane(profile.id)
-                }}
-              >
-                {profile.label}
-              </MenuItem>
-            ))
-          }
-        </Menu>
+        {!readOnly && (
+          <Menu
+            trigger={(toggle) => (
+              <Button size="sm" variant="ghost" onClick={toggle} disabled={adding || session.lanes.length >= 5}>
+                {adding ? <Spinner /> : <Plus size={14} />} Add lane
+              </Button>
+            )}
+          >
+            {(close) =>
+              (settings?.profiles ?? []).map((profile) => (
+                <MenuItem
+                  key={profile.id}
+                  hint={profile.engine === 'claude-agent-sdk' ? 'Claude Code harness' : 'CTB loop'}
+                  onClick={() => {
+                    close()
+                    void addLane(profile.id)
+                  }}
+                >
+                  {profile.label}
+                </MenuItem>
+              ))
+            }
+          </Menu>
+        )}
       </div>
+    </div>
+  )
+}
+
+/** In place of the composer when the session is a recording. */
+function RecordingNote({ session }: { session: SessionSnapshot }) {
+  const when = new Date(session.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <div className="shrink-0 border-t border-line px-6 py-3 text-[12.5px] leading-relaxed text-muted">
+      Recorded {when} and shown here read-only. Open a tool call to see what went back to the model, and a lane’s inspector (the microscope) for its
+      trace, context window and changes.
     </div>
   )
 }

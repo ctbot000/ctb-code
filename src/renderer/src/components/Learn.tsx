@@ -14,10 +14,13 @@ import { IconButton, Spinner } from './ui'
 hljs.registerLanguage('typescript', typescript)
 
 const CHAPTERS = import.meta.glob('../../../../docs/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-const SOURCES = import.meta.glob(['../../../main/**/*.ts', '../../../shared/*.ts', '../../../preload/*.ts', '../state/*.ts', './*.tsx', '../../../../test/*.ts'], {
-  query: '?raw',
-  import: 'default'
-}) as Record<string, () => Promise<string>>
+const SOURCES = import.meta.glob(
+  ['../../../main/**/*.ts', '../../../shared/*.ts', '../../../preload/*.ts', '../*.tsx', '../state/*.ts', '../lib/*.ts', './*.tsx', '../../../../test/*.ts', '../../../../scripts/*.mjs'],
+  {
+    query: '?raw',
+    import: 'default'
+  }
+) as Record<string, () => Promise<string>>
 
 interface Chapter {
   slug: string
@@ -40,10 +43,10 @@ function sourceKey(repoPath: string): string | undefined {
     const asRepo = key.startsWith('../../../../')
       ? key.slice('../../../../'.length)
       : key.startsWith('../../../')
-      ? 'src/' + key.slice('../../../'.length)
-      : key.startsWith('../state/')
-        ? 'src/renderer/src/state/' + key.slice('../state/'.length)
-        : 'src/renderer/src/components/' + key.slice(2)
+        ? 'src/' + key.slice('../../../'.length)
+        : key.startsWith('../')
+          ? 'src/renderer/src/' + key.slice('../'.length)
+          : 'src/renderer/src/components/' + key.slice(2)
     return asRepo === clean
   })
 }
@@ -70,7 +73,7 @@ export function Learn() {
         return true
       }
     }
-    if (/\.(ts|tsx)$/.test(path) && sourceKey(path)) {
+    if (/\.(ts|tsx|mjs)$/.test(path) && sourceKey(path)) {
       setSource({ path: path.replace(/^(\.\.\/)+/, ''), anchor: anchor ? decodeURIComponent(anchor) : undefined })
       return true
     }

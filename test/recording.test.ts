@@ -1,0 +1,143 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir, userInfo } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { LaneSnapshot } from '@shared/types'
+import { DEFAULT_PROFILES, emptyUsage } from '@shared/models'
+import { recordingApi, type Recording } from '../src/renderer/src/lib/recording'
+
+// Publishing a session: scripts/export-session.mjs turns a saved session into
+// a recording with personal details taken out, and the session viewer serves
+// it to the app's components through recordingApi.
+
+const home = homedir()
+const user = userInfo().username
+let root: string
+let repo: string
+let laneDir: string
+
+function lane(id: string, workdir: string, extra: Partial<LaneSnapshot> = {}): LaneSnapshot {
+  return {
+    id,
+    profile: DEFAULT_PROFILES[1]!,
+    workdir,
+    isolation: 'worktree',
+    branch: `ctb/${id}`,
+    status: 'idle',
+    phase: 'done',
+    permissionMode: 'bypassPermissions',
+    stepMode: false,
+    items: [],
+    trace: [],
+    meters: { contextUsed: 0, contextWindow: 1000, totals: emptyUsage(), costUsd: 0, requests: 0 },
+    pending: null,
+    seq: 0,
+    ...extra
+  }
+}
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), 'ctb-export-test-'))
+  repo = join(root, 'project')
+  mkdirSync(repo)
+  writeFileSync(join(repo, 'a.txt'), 'one\n')
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  git(repo, 'init', '-q', '-b', 'main')
+  git(repo, 'add', '-A')
+  git(repo, 'commit', '-q', '-m', 'init')
+  laneDir = join(root, 'lane')
+  git(repo, 'worktree', 'add', '-q', '-b', 'ctb/lane', laneDir)
+  writeFileSync(join(laneDir, 'a.txt'), 'one\ntwo\n')
+  writeFileSync(join(laneDir, 'new.txt'), 'new file\n')
+})
+
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+describe('export-session.mjs', () => {
+  it('writes the session as the app shows it, with its diff, and nothing personal', () => {
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
+    const said = `I looked in ${home}/project as ${user}.`
+    const saved = {
+      version: 1,
+      id: 's1',
+      title: 'A test session',
+      folder: join(home, 'project'),
+      createdAt: 1,
+      updatedAt: 2,
+      lanes: [
+        {
+          snapshot: lane('l1', laneDir, {
+            items: [{ kind: 'assistant', id: 'i1', text: said }],
+            trace: [
+              {
+                id: 't1',
+                seq: 1,
+                at: 1,
+                kind: 'request',
+                title: 'POST',
+                data: { headers: { authorization: 'Bearer ••••••••abcd', 'content-type': 'application/json' }, body: { system: `cwd: ${home}/x` } }
+              },
+              { id: 't2', seq: 2, at: 2, kind: 'response', title: 'HTTP 200', data: { headers: { 'set-cookie': 'acw_tc=secret; path=/' } } }
+            ]
+          }),
+          workdir: { path: laneDir, isolation: 'worktree', isGitRepo: true, branch: 'ctb/lane', baseCommit: base },
+          engineState: { history: ['not published'] }
+        },
+        { snapshot: lane('l2', join(root, 'gone')), workdir: { path: join(root, 'gone'), isGitRepo: true, baseCommit: base }, engineState: null }
+      ]
+    }
+    const source = join(root, 's1.json')
+    writeFileSync(source, JSON.stringify(saved))
+    const out = join(root, 'out')
+    execFileSync('node', ['scripts/export-session.mjs', source, 'test-run', '--out', out], { encoding: 'utf8', stdio: 'pipe' })
+
+    const text = readFileSync(join(out, 'test-run.json'), 'utf8')
+    expect(text).not.toContain(home)
+    expect(text).not.toContain('abcd')
+    expect(text).not.toContain('acw_tc')
+    expect(text).not.toContain('not published')
+    if (user.length > 2) expect(text).not.toMatch(new RegExp(`\\b${user}\\b`))
+
+    const recording = JSON.parse(text) as Recording
+    expect(recording.version).toBe(1)
+    expect(recording.session.folder).toBe('~/project')
+    expect(recording.session.lanes.map((l) => l.id)).toEqual(['l1', 'l2'])
+    const item = recording.session.lanes[0]!.items[0] as { text: string }
+    expect(item.text).toBe('I looked in ~/project as user.')
+    const headers = (recording.session.lanes[0]!.trace[0]!.data as { headers: Record<string, string> }).headers
+    expect(headers).toEqual({ authorization: 'Bearer [removed]', 'content-type': 'application/json' })
+    expect(recording.diffs['l1']!.stat).toContain('2 files changed')
+    expect(recording.diffs['l1']!.patch).toContain('+two')
+    expect(recording.diffs['l1']!.patch).toContain('new.txt')
+    expect(recording.diffs['l2']!.stat).toContain('workspace was gone')
+  })
+})
+
+describe('recordingApi', () => {
+  const label = DEFAULT_PROFILES[1]!.label
+  const recording: Recording = {
+    version: 1,
+    session: { id: 's1', title: 'Recorded', folder: '~/p', createdAt: 1, updatedAt: 2, lanes: [lane('l1', '~/w')] },
+    diffs: { l1: { stat: ' a.txt | 1 +', patch: '+two' } },
+    app: { version: '0.1.0', maxStepsPerTurn: 40 }
+  }
+  const opened: string[] = []
+  const api = recordingApi(recording, (url) => opened.push(url))
+
+  it('serves the session, its summary and its diffs', async () => {
+    expect(await api.openSession('s1')).toBe(recording.session)
+    expect(await api.listSessions()).toEqual([{ id: 's1', title: 'Recorded', folder: '~/p', updatedAt: 2, lanes: [{ id: 'l1', label, status: 'idle' }] }])
+    expect(await api.diff('s1', 'l1')).toEqual({ laneId: 'l1', label, workdir: '~/w', stat: ' a.txt | 1 +', patch: '+two' })
+    expect((await api.getSettings()).maxStepsPerTurn).toBe(40)
+    await api.openExternal('https://example.com/')
+    expect(opened).toEqual(['https://example.com/'])
+  })
+
+  it('runs nothing', async () => {
+    await expect(api.sendPrompt('s1', ['l1'], 'hi')).rejects.toThrow('can be read, not run')
+    await expect(api.removeLane('s1', 'l1')).rejects.toThrow('can be read, not run')
+    await expect(api.openSession('other')).rejects.toThrow('No session other')
+  })
+})

@@ -78,6 +78,7 @@ const PHASES: { id: LoopPhase; name: string; what: string }[] = [
 
 function LoopTab({ sessionId, lane, color }: { sessionId: string; lane: LaneSnapshot; color: string }) {
   const openLearn = useStore((s) => s.openLearn)
+  const readOnly = useStore((s) => s.readOnly)
   const sdk = lane.profile.engine === 'claude-agent-sdk'
   const active = lane.phase
   return (
@@ -120,7 +121,13 @@ function LoopTab({ sessionId, lane, color }: { sessionId: string; lane: LaneSnap
         <div className="flex items-center gap-2">
           <Footprints size={15} className="text-muted" />
           <span className="text-[13px] font-medium">Step mode</span>
-          <Button size="sm" variant={lane.stepMode ? 'primary' : 'default'} className="ml-auto" onClick={() => void window.ctb.setStepMode(sessionId, lane.id, !lane.stepMode)}>
+          <Button
+            size="sm"
+            variant={lane.stepMode ? 'primary' : 'default'}
+            className="ml-auto"
+            disabled={readOnly}
+            onClick={() => void window.ctb.setStepMode(sessionId, lane.id, !lane.stepMode)}
+          >
             {lane.stepMode ? 'On' : 'Off'}
           </Button>
         </div>
@@ -380,6 +387,7 @@ function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
 // ── Changes ──────────────────────────────────────────────────────────────────
 
 function ChangesTab({ sessionId, lane }: { sessionId: string; lane: LaneSnapshot }) {
+  const readOnly = useStore((s) => s.readOnly)
   const [diff, setDiff] = useState<LaneDiff | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -401,9 +409,11 @@ function ChangesTab({ sessionId, lane }: { sessionId: string; lane: LaneSnapshot
         <div className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted" title={lane.workdir}>
           {lane.workdir}
         </div>
-        <IconButton title="Open the folder" onClick={() => void window.ctb.revealLane(sessionId, lane.id)}>
-          <FolderOpen size={14} />
-        </IconButton>
+        {!readOnly && (
+          <IconButton title="Open the folder" onClick={() => void window.ctb.revealLane(sessionId, lane.id)}>
+            <FolderOpen size={14} />
+          </IconButton>
+        )}
         <IconButton title="Refresh" onClick={load}>
           {loading ? <Spinner /> : <RefreshCw size={14} />}
         </IconButton>

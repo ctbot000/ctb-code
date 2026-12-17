@@ -1,0 +1,164 @@
+// Publishes a CTB Code session for reading on the web: writes
+// docs/sessions/<slug>.json, which the tutorials site shows with the session
+// viewer (the app's own components, read-only; see scripts/build-pages.mjs).
+//
+//   node scripts/export-session.mjs <session id | path to its .json> <slug> [--out <dir>]
+//
+// What goes in: the session as the app shows it (lanes, transcripts, meters,
+// and the newest 200 trace entries per lane) and each lane's changes, taken
+// from its workspace, so run this before removing the lanes. What stays out:
+// the engines' saved state, and personal details. Your home folder becomes
+// ~, your user name, host name and git email are replaced, and API keys and
+// cookies in recorded HTTP headers are removed. A tool result can still hold
+// anything a command printed, so read the file before you publish it.
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, hostname, tmpdir, userInfo } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const SECRET_HEADERS = /^(authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i
+
+/** Where the app keeps its data: Electron's userData for "CTB Code", or CTB_CODE_USER_DATA. */
+function userDataDir() {
+  if (process.env.CTB_CODE_USER_DATA) return process.env.CTB_CODE_USER_DATA
+  const home = homedir()
+  if (process.platform === 'darwin') return join(home, 'Library', 'Application Support', 'CTB Code')
+  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'CTB Code')
+  return join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'CTB Code')
+}
+
+function git(cwd, args, env = {}) {
+  return execFileSync('git', args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 })
+}
+
+/** A lane's changes since it started, computed as the app's Changes tab does (workdirDiff in workspace.ts). */
+function laneDiff(workdir) {
+  if (!workdir?.isGitRepo || !workdir.baseCommit || !existsSync(workdir.path)) return null
+  const top = git(workdir.path, ['rev-parse', '--show-toplevel']).trim()
+  const scratch = mkdtempSync(join(tmpdir(), 'ctb-export-'))
+  const env = { GIT_INDEX_FILE: join(scratch, 'index') }
+  try {
+    git(top, ['read-tree', 'HEAD'], env)
+    git(top, ['add', '-A'], env)
+    return {
+      stat: git(top, ['diff', '--cached', '--stat', workdir.baseCommit], env),
+      patch: git(top, ['diff', '--cached', workdir.baseCommit], env)
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * What to take out of every string: `replacements` ([text or pattern,
+ * replacement], most specific first), and the plain `needles` that must not
+ * be left anywhere afterwards.
+ */
+export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email } = {}) {
+  if (email === undefined) {
+    try {
+      email = execFileSync('git', ['config', '--global', 'user.email'], { encoding: 'utf8' }).trim()
+    } catch {
+      email = ''
+    }
+  }
+  const replacements = [[home, '~']]
+  const needles = [home]
+  if (email) {
+    replacements.push([email, 'you@example.com'])
+    needles.push(email)
+  }
+  const shortHost = host.replace(/\.local$/, '')
+  if (shortHost.length > 3 && shortHost !== 'localhost') {
+    replacements.push([new RegExp(`\\b${escapeRegExp(shortHost)}(\\.local)?\\b`, 'g'), 'host'])
+    needles.push(shortHost)
+  }
+  if (user.length > 2 && user !== 'user') {
+    replacements.push([new RegExp(`\\b${escapeRegExp(user)}\\b`, 'g'), 'user'])
+    needles.push(user)
+  }
+  return { replacements, needles }
+}
+
+/** The first needle still in `text` (case ignored, slashes escaped or not), with some context, or null. */
+export function leftover(text, needles) {
+  const lower = text.toLowerCase()
+  for (const needle of needles) {
+    for (const form of new Set([needle, needle.replaceAll('/', '\\/')])) {
+      const at = lower.indexOf(form.toLowerCase())
+      if (at >= 0) return `${needle} in "…${text.slice(Math.max(0, at - 40), at + form.length + 40)}…"`
+    }
+  }
+  return null
+}
+
+/** A deep copy of `value` with personal details replaced and secret headers removed. */
+export function scrub(value, replacements, key = '') {
+  if (typeof value === 'string') {
+    if (SECRET_HEADERS.test(key)) return /^bearer /i.test(value) ? 'Bearer [removed]' : '[removed]'
+    let text = value
+    for (const [pattern, replacement] of replacements) {
+      text = typeof pattern === 'string' ? text.split(pattern).join(replacement) : text.replace(pattern, replacement)
+    }
+    return text
+  }
+  if (Array.isArray(value)) return value.map((item) => scrub(item, replacements, key))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrub(k, replacements), scrub(v, replacements, k)]))
+  }
+  return value
+}
+
+/** The recording the viewer reads: the session as the app shows it, and each lane's diff. */
+export function recordingOf(saved, diffs, app) {
+  const { id, title, folder, createdAt, updatedAt } = saved
+  return { version: 1, session: { id, title, folder, createdAt, updatedAt, lanes: saved.lanes.map((lane) => lane.snapshot) }, diffs, app }
+}
+
+function main() {
+  const args = process.argv.slice(2)
+  const outAt = args.indexOf('--out')
+  const outDir = outAt >= 0 ? args.splice(outAt, 2)[1] : 'docs/sessions'
+  const [source, slug] = args
+  if (!source || !slug || !/^[a-z0-9][a-z0-9-]*$/.test(slug) || !outDir) {
+    console.error('Usage: node scripts/export-session.mjs <session id | path to its .json> <slug> [--out <dir>]\nThe slug names the page, e.g. 2026-12-16-daily-reward.')
+    process.exit(1)
+  }
+  const data = userDataDir()
+  const file = source.endsWith('.json') ? resolve(source) : join(data, 'sessions', `${source}.json`)
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+
+  const diffs = {}
+  for (const lane of saved.lanes) {
+    const diff = laneDiff(lane.workdir)
+    if (!diff) console.warn(`No changes recorded for ${lane.snapshot.profile.label}: its workspace no longer exists.`)
+    diffs[lane.snapshot.id] = diff ?? { stat: "(This lane's workspace was gone when the session was recorded, so its changes are not included.)", patch: '' }
+  }
+
+  let maxStepsPerTurn = 40 // the app's default (settings.ts)
+  try {
+    maxStepsPerTurn = JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')).maxStepsPerTurn ?? maxStepsPerTurn
+  } catch {
+    /* no settings saved: defaults */
+  }
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
+  const { replacements, needles } = personalDetails()
+  const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }), replacements))
+  // Belt and braces: nothing personal may survive, not even inside a word.
+  const left = leftover(text, needles)
+  if (left) throw new Error(`A personal detail survived scrubbing: ${left}. Not writing the file.`)
+
+  mkdirSync(outDir, { recursive: true })
+  const target = join(outDir, `${slug}.json`)
+  writeFileSync(target, text + '\n')
+  const lanes = saved.lanes.map((lane) => lane.snapshot.profile.label).join(', ')
+  console.log(`Wrote ${target}: "${saved.title}", ${saved.lanes.length} lane(s) (${lanes}), ${(text.length / 1024 / 1024).toFixed(1)} MB.`)
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

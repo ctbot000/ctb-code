@@ -92,6 +92,8 @@ session id, because Claude Code keeps the conversation itself and resumes it.
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
 | [shared/](../src/shared/types.ts) | types, model profiles, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
+| [renderer/src/viewer.tsx](../src/renderer/src/viewer.tsx) | the session viewer: the same interface on a web page, showing a recorded session read-only |
+| [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, and the tutorials site |
 | [docs/](01-what-is-a-coding-agent.md) | these chapters |
 
 ## Libraries

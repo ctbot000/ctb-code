@@ -14,6 +14,7 @@ export function LaneColumn({ sessionId, lane, color, onRemove }: { sessionId: st
   const openInspector = useStore((s) => s.openInspector)
   const closeInspector = useStore((s) => s.closeInspector)
   const setError = useStore((s) => s.setError)
+  const readOnly = useStore((s) => s.readOnly)
   const busy = isBusy(lane.status)
   const inspecting = inspector?.laneId === lane.id
   const { meters } = lane
@@ -30,18 +31,20 @@ export function LaneColumn({ sessionId, lane, color, onRemove }: { sessionId: st
             {lane.profile.label}
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            {busy && (
+            {busy && !readOnly && (
               <IconButton title="Stop this lane" onClick={() => call(window.ctb.interrupt(sessionId, lane.id))} className="text-bad">
                 <Square size={13} fill="currentColor" />
               </IconButton>
             )}
-            <IconButton
-              title={lane.stepMode ? 'Step mode on: the agent pauses before each request and tool call' : 'Step mode: pause before each request and tool call'}
-              active={lane.stepMode}
-              onClick={() => call(window.ctb.setStepMode(sessionId, lane.id, !lane.stepMode))}
-            >
-              <Footprints size={14} />
-            </IconButton>
+            {!readOnly && (
+              <IconButton
+                title={lane.stepMode ? 'Step mode on: the agent pauses before each request and tool call' : 'Step mode: pause before each request and tool call'}
+                active={lane.stepMode}
+                onClick={() => call(window.ctb.setStepMode(sessionId, lane.id, !lane.stepMode))}
+              >
+                <Footprints size={14} />
+              </IconButton>
+            )}
             <IconButton title="Inspector: see inside this agent" active={inspecting} onClick={() => (inspecting ? closeInspector() : openInspector(lane.id))}>
               <Microscope size={14} />
             </IconButton>
@@ -54,16 +57,18 @@ export function LaneColumn({ sessionId, lane, color, onRemove }: { sessionId: st
             >
               {(close) => (
                 <>
-                  <MenuItem
-                    icon={<Layers size={14} />}
-                    hint="Replace the conversation with a summary to free context"
-                    onClick={() => {
-                      close()
-                      void call(window.ctb.compact(sessionId, lane.id))
-                    }}
-                  >
-                    Compact conversation
-                  </MenuItem>
+                  {!readOnly && (
+                    <MenuItem
+                      icon={<Layers size={14} />}
+                      hint="Replace the conversation with a summary to free context"
+                      onClick={() => {
+                        close()
+                        void call(window.ctb.compact(sessionId, lane.id))
+                      }}
+                    >
+                      Compact conversation
+                    </MenuItem>
+                  )}
                   <MenuItem
                     icon={<Eye size={14} />}
                     hint="What this lane changed in its workspace"
@@ -74,26 +79,30 @@ export function LaneColumn({ sessionId, lane, color, onRemove }: { sessionId: st
                   >
                     Show changes
                   </MenuItem>
-                  <MenuItem
-                    icon={<FolderOpen size={14} />}
-                    hint={lane.workdir}
-                    onClick={() => {
-                      close()
-                      void call(window.ctb.revealLane(sessionId, lane.id))
-                    }}
-                  >
-                    Open workspace folder
-                  </MenuItem>
-                  <MenuItem
-                    icon={<Trash size={14} />}
-                    danger
-                    onClick={() => {
-                      close()
-                      onRemove()
-                    }}
-                  >
-                    Remove lane
-                  </MenuItem>
+                  {!readOnly && (
+                    <>
+                      <MenuItem
+                        icon={<FolderOpen size={14} />}
+                        hint={lane.workdir}
+                        onClick={() => {
+                          close()
+                          void call(window.ctb.revealLane(sessionId, lane.id))
+                        }}
+                      >
+                        Open workspace folder
+                      </MenuItem>
+                      <MenuItem
+                        icon={<Trash size={14} />}
+                        danger
+                        onClick={() => {
+                          close()
+                          onRemove()
+                        }}
+                      >
+                        Remove lane
+                      </MenuItem>
+                    </>
+                  )}
                 </>
               )}
             </Menu>
@@ -119,6 +128,7 @@ export function LaneColumn({ sessionId, lane, color, onRemove }: { sessionId: st
           <select
             value={lane.permissionMode}
             onChange={(e) => void call(window.ctb.setPermissionMode(sessionId, lane.id, e.target.value as PermissionMode))}
+            disabled={readOnly}
             title="Permission mode for this lane"
             className="ml-auto h-6 shrink-0 rounded-md border border-line bg-panel px-1 text-[11.5px] text-ink"
           >
