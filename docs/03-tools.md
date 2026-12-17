@@ -8,7 +8,7 @@ CTB lane to see all of them):
 ```json
 {
   "name": "Read",
-  "description": "Read a text file from the working directory. Returns its lines numbered like `cat -n`. Call this before editing a file, and whenever you need to see code instead of guessing. Reads up to 2000 lines; use offset and limit for longer files.",
+  "description": "Read a text file from the working directory. Returns its lines numbered like `cat -n`. Call this before editing a file, and whenever you need to see code instead of guessing. Reads up to 2000 lines, fewer when the context window is small (the result then says where to go on); use offset and limit for longer files.",
   "input_schema": {
     "type": "object",
     "properties": {

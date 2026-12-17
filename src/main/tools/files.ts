@@ -60,13 +60,31 @@ const ReadInput = z.object({
   limit: z.number().int().min(1).optional().describe(`How many lines to read (default ${MAX_LINES}).`)
 })
 
+/**
+ * How many of `lines` fit in `budget` characters once numbered (at least
+ * one, so a single long line still shows).
+ */
+export function linesThatFit(lines: string[], budget: number): number {
+  let used = 0
+  let count = 0
+  for (const line of lines) {
+    // A line costs its text (cut at MAX_LINE_LENGTH), its number and a tab, and a newline.
+    const cost = Math.min(line.length, MAX_LINE_LENGTH + 20) + 8
+    if (count > 0 && used + cost > budget) break
+    used += cost
+    count++
+  }
+  return count
+}
+
 export const readTool: Tool<z.infer<typeof ReadInput>> = {
   name: 'Read',
   kind: 'read',
   description:
     'Read a text file from the working directory. Returns its lines numbered like `cat -n`. ' +
     'Call this before editing a file, and whenever you need to see code instead of guessing. ' +
-    `Reads up to ${MAX_LINES} lines; use offset and limit for longer files.`,
+    `Reads up to ${MAX_LINES} lines, fewer when the context window is small (the result then says where to go on); ` +
+    'use offset and limit for longer files.',
   schema: ReadInput,
   summarize: (input) => input.file_path,
   async run(input, ctx) {
@@ -87,10 +105,16 @@ export const readTool: Tool<z.infer<typeof ReadInput>> = {
     const all = text.split('\n')
     if (all.at(-1) === '') all.pop()
     const start = (input.offset ?? 1) - 1
-    const slice = all.slice(start, start + (input.limit ?? MAX_LINES))
+    // Whole lines, as many as the window allows: a small window gets a short
+    // read it can continue, rather than a long one cut in the middle.
+    const wanted = all.slice(start, start + (input.limit ?? MAX_LINES))
+    const slice = wanted.slice(0, linesThatFit(wanted, ctx.readChars))
     let content = numbered(slice, start + 1)
-    if (start + slice.length < all.length) {
-      content += `\n\n(${all.length} lines in total; showing ${start + 1}-${start + slice.length}. Use offset/limit to read more.)`
+    const end = start + slice.length
+    if (slice.length < wanted.length) {
+      content += `\n\n(${all.length} lines in total; showing ${start + 1}-${end}, as many as fit in one read here. Read on with offset ${end + 1}.)`
+    } else if (end < all.length) {
+      content += `\n\n(${all.length} lines in total; showing ${start + 1}-${end}. Use offset/limit to read more.)`
     }
     return {
       content: clip(content, ctx.maxResultChars),

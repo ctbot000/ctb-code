@@ -7,6 +7,7 @@ import type {
   PermissionResponse,
   Pricing,
   TodoItem,
+  ToolDisplay,
   TraceEntry,
   TranscriptItem,
   TurnStats,
@@ -97,6 +98,21 @@ const SUMMARY_PROMPT =
   'key decisions, files read or changed (with paths), commands run and their results, what is done, and what ' +
   'is left. Be specific and concise. Reply with the summary only; do not call any tool.'
 
+// Keeping a turn on track. A model cannot see the loop's limits, so the loop
+// tells it about them before it runs into them (docs/10-scorecard.md has the
+// run that showed why).
+
+/** When this many requests are left in a turn, the model is asked to wrap up. */
+export const WRAP_UP_LEFT = 5
+/** Requests without a Write or Edit after which the model is asked to start, or to answer. */
+export const IDLE_REQUESTS = 20
+/** Reading the same lines this many times in one turn earns a remark. */
+export const REREAD_TIMES = 3
+/** Old tool results are trimmed when the conversation passes this share of the window… */
+export const TRIM_AT = 0.7
+/** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */
+export const TRIM_TO = 0.3
+
 export class AgentLoop {
   history: Message[] = []
   private readonly fileState = new FileState()
@@ -106,6 +122,13 @@ export class AgentLoop {
   private lastSystemPrompt = ''
   /** Tool items the current answer created while it streamed, in order. */
   private streamedToolItems: string[] = []
+  /** This turn's Reads: the line ranges each file returned, to notice the same lines read again. */
+  private reads = new Map<string, Array<[number, number]>>()
+  /** Files whose re-reading the transcript has already mentioned this turn. */
+  private rereadNoticed = new Set<string>()
+  /** The request of this turn that last changed a file with Write or Edit (0: none yet). */
+  private lastEditStep = 0
+  private idleNudged = false
 
   constructor(
     private readonly config: LoopConfig,
@@ -117,6 +140,11 @@ export class AgentLoop {
   /** The longest tool result we hand back, scaled to the model's window. */
   get maxResultChars(): number {
     return Math.max(3000, Math.min(60_000, Math.floor(this.config.contextWindow * 3.5 * 0.15)))
+  }
+
+  /** The most one Read returns: about 8% of the window, so a small window holds several files. */
+  get maxReadChars(): number {
+    return Math.min(this.maxResultChars, Math.max(3000, Math.floor(this.config.contextWindow * 3.5 * 0.08)))
   }
 
   /** Run one user turn to completion: as many model requests as it takes. */
@@ -135,6 +163,10 @@ export class AgentLoop {
       stopReason: ''
     }
     let turnUsage = emptyUsage()
+    this.reads.clear()
+    this.rereadNoticed.clear()
+    this.lastEditStep = 0
+    this.idleNudged = false
 
     try {
       await this.prepare()
@@ -155,6 +187,7 @@ export class AgentLoop {
         this.host.setPhase('compose')
         const system = this.config.system()
         this.traceSystemPrompt(system)
+        if (step > 1) this.addReminders(step)
         if (this.config.canTrimHistory) this.trimOldToolResults(system)
         const request = {
           system,
@@ -378,11 +411,17 @@ export class AgentLoop {
         signal,
         fileState: this.fileState,
         maxResultChars: this.maxResultChars,
+        readChars: this.maxReadChars,
         env: this.config.env,
         setTodos: (todos) => this.host.setTodos(todos)
       })
       const durationMs = Date.now() - started
-      const content = clip(result.content, this.maxResultChars)
+      let content = clip(result.content, this.maxResultChars)
+      if (!result.isError) {
+        if (tool.kind === 'edit') this.lastEditStep = step
+        const remark = this.rereadRemark(result.display)
+        if (remark) content += `\n\n[CTB Code: ${remark}]`
+      }
       this.host.patchItem(itemId, {
         status: result.isError ? 'error' : 'done',
         result: content,
@@ -417,30 +456,69 @@ export class AgentLoop {
       return id
     })
   }
+
   /**
-   * Shrink the oldest tool results when the conversation nears the window.
-   * The calls and their order stay intact; only bulky outputs become stubs.
+   * Notes for the model, added to the message about to be sent (the one that
+   * carries the last tool results): the turn's end is near, or many requests
+   * went by without a change.
    */
+  private addReminders(step: number): void {
+    const left = this.config.maxSteps - step + 1
+    if (left === 1) {
+      this.remind(
+        step,
+        'This is the last model request in this turn. Do not call any more tools: reply with a short summary of what you changed, what works, and what is left.',
+        'Last request of this turn: asked the model for its summary.'
+      )
+    } else if (left === WRAP_UP_LEFT) {
+      this.remind(
+        step,
+        `${left} model requests are left in this turn; then the loop stops until the user says to continue. Use them to check your work (run the tests, if there are any) and end with a short summary: what you changed, what works, and what is left.`,
+        `${left} requests left in this turn: asked the model to check its work and sum up.`
+      )
+    } else if (!this.idleNudged && left > WRAP_UP_LEFT && step - 1 - this.lastEditStep >= IDLE_REQUESTS && this.config.gate.mode !== 'plan') {
+      this.idleNudged = true
+      const idle = step - 1 - this.lastEditStep
+      this.remind(
+        step,
+        `${idle} requests in this turn without a Write or Edit. If the task needs changes and you know enough to begin, start making them now, a part at a time; if it needs none, give your answer.`,
+        `${idle} requests without a Write or Edit: asked the model to start on the change, or to answer.`
+      )
+    }
+  }
+
+  private remind(step: number, text: string, notice: string): void {
+    const last = this.history.at(-1)
+    if (last?.role !== 'user') return
+    last.blocks.push({ type: 'text', text: `[CTB Code: ${text}]` })
+    this.notice('info', notice)
+    this.host.trace({ kind: 'note', step, title: `Reminder added to request #${step}`, summary: text, data: { text } })
+  }
+
+  /** A remark for a Read that returns lines this turn has read twice already, else null. */
+  private rereadRemark(display: ToolDisplay | undefined): string | null {
+    if (display?.kind !== 'file' || display.lines === 0) return null
+    const from = display.startLine
+    const to = from + display.lines - 1
+    const earlier = this.reads.get(display.path) ?? []
+    // An earlier read counts when it covered at least half of these lines.
+    const times = 1 + earlier.filter(([a, b]) => Math.min(b, to) - Math.max(a, from) + 1 >= (to - from + 1) / 2).length
+    this.reads.set(display.path, [...earlier, [from, to]])
+    if (times < REREAD_TIMES) return null
+    if (!this.rereadNoticed.has(display.path)) {
+      this.rereadNoticed.add(display.path)
+      this.notice('info', `The model has now read lines ${from}-${to} of ${display.path} ${times} times in this turn; the loop pointed that out to it.`)
+    }
+    return `You have now read these lines of ${display.path} ${times} times in this turn. If you already know enough, go on with the task instead of reading them again.`
+  }
+
+  /** Shrink the oldest tool results when the conversation nears the window (see trimToolResults). */
   private trimOldToolResults(system: string): void {
     const budget = this.config.contextWindow
     const fixed = estimateTokens(system) + estimateTokens(JSON.stringify(this.specs))
-    let total = fixed + estimateMessageTokens(this.history)
-    if (total < budget * 0.7) return
-    const protect = this.history.length - 4 // leave the latest exchanges alone
-    let trimmed = 0
-    for (let m = 0; m < protect && total > budget * 0.5; m++) {
-      const message = this.history[m]!
-      if (message.role !== 'user') continue
-      message.blocks = message.blocks.map((block): Block => {
-        if (block.type !== 'tool_result' || block.content.length < 400 || total <= budget * 0.5) return block
-        const stub = `[Earlier output of ${block.name} removed to save context (${block.content.length} characters). Run it again if you need it.]`
-        total -= estimateTokens(block.content) - estimateTokens(stub)
-        trimmed++
-        return { ...block, content: stub }
-      })
-    }
+    const { trimmed, total } = trimToolResults(this.history, budget, fixed, this.config.tools)
     if (trimmed) {
-      this.notice('info', `Context nearly full: replaced ${trimmed} old tool result(s) with short stubs.`)
+      this.notice('info', `Context nearly full: replaced ${trimmed} old tool result(s) with short stubs that say what each held.`)
       this.host.trace({ kind: 'context', title: `Trimmed ${trimmed} old tool results`, summary: `~${total} tokens now, window ${budget}` })
     }
   }
@@ -572,6 +650,57 @@ class StreamView implements StreamSink {
 }
 
 const SILENT_SINK: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
+
+/**
+ * Shrink the oldest tool results when the conversation nears the window:
+ * past TRIM_AT of it, bulky results become one-line stubs, oldest first,
+ * until it is under TRIM_TO. The calls and their order stay intact, the last
+ * four messages are never touched, and each stub says what it replaced, so
+ * the model knows what it had seen. `budget` is the window and `fixed` the
+ * system prompt and tool schemas, both in tokens.
+ */
+export function trimToolResults(history: Message[], budget: number, fixed: number, tools: Tool<any>[]): { trimmed: number; total: number } {
+  let total = fixed + estimateMessageTokens(history)
+  if (total < budget * TRIM_AT) return { trimmed: 0, total }
+  const calls = new Map<string, ToolCallBlock>()
+  for (const message of history) {
+    if (message.role === 'assistant') for (const call of toolCallsOf(message)) calls.set(call.id, call)
+  }
+  const protect = history.length - 4 // leave the latest exchanges alone
+  let trimmed = 0
+  for (let m = 0; m < protect && total > budget * TRIM_TO; m++) {
+    const message = history[m]!
+    if (message.role !== 'user') continue
+    message.blocks = message.blocks.map((block): Block => {
+      if (block.type !== 'tool_result' || block.content.length < 400 || total <= budget * TRIM_TO) return block
+      const stub = stubFor(block, calls.get(block.callId), tools)
+      total -= estimateTokens(block.content) - estimateTokens(stub)
+      trimmed++
+      return { ...block, content: stub }
+    })
+  }
+  return { trimmed, total }
+}
+
+/** "[Earlier output of Read src/app.ts, lines 1-240, removed …]": what the stub replaced. */
+function stubFor(block: ToolResultBlock, call: ToolCallBlock | undefined, tools: Tool<any>[]): string {
+  const size = `${block.content.length.toLocaleString('en-US')} characters`
+  const tool = call && tools.find((t) => t.name === call.name)
+  let what = block.name
+  if (tool && call) {
+    try {
+      const label = tool.summarize(call.input).replace(/\s+/g, ' ').trim()
+      if (label) what += ` ${label.length > 100 ? `${label.slice(0, 99)}…` : label}`
+    } catch {
+      /* input the tool could not label: name only */
+    }
+  }
+  const lines = block.name === 'Read' ? [...block.content.matchAll(/^ *(\d+)\t/gm)].map((m) => Number(m[1])) : []
+  if (lines.length) {
+    return `[Earlier output of ${what}, lines ${lines[0]}-${lines.at(-1)}, removed to save context (${size}). Read those lines again only if you still need them.]`
+  }
+  return `[Earlier output of ${what} removed to save context (${size}). Run it again only if you still need it.]`
+}
 
 function isReadOnly(tools: Tool<any>[], call: ToolCallBlock): boolean {
   const tool = tools.find((t) => t.name === call.name)

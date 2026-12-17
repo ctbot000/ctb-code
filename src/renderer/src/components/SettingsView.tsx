@@ -118,7 +118,7 @@ export function SettingsView() {
                   onBlur={(e) => void save({ ...settings, maxStepsPerTurn: Math.max(1, Number(e.target.value) || 40) })}
                   className="h-8 w-24 rounded-lg border border-line bg-canvas px-2.5 text-[13px]"
                 />
-                <span className="text-[12px] text-muted">For the CTB loop: a safety stop against agents that never finish.</span>
+                <span className="text-[12px] text-muted">For the CTB loop: a safety stop against agents that never finish. Five requests before it, the model is asked to wrap up.</span>
               </label>
             </div>
           </section>

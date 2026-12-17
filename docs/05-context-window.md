@@ -54,13 +54,25 @@ Three mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 1. **Cap each result.** No tool result may exceed about 15% of the window
    (between 3,000 and 60,000 characters). A longer one is cut in the
    middle, keeping its start and end, where errors and summaries usually are
-   ([clip](../src/main/tools/types.ts#export%20function%20clip)).
+   ([clip](../src/main/tools/types.ts#export%20function%20clip)). A `Read`
+   gets less, about 8% of the window, in whole lines: in a 32K window that
+   is some 9,000 characters, so several files fit at once, and a read that
+   stops early says which `offset` to go on from
+   ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)).
 2. **Shorten old results.** When the conversation passes 70% of the window,
-   the oldest bulky tool results become one-line stubs ("Earlier output of
-   Read removed… run it again if you need it") until it is back under 50%.
-   The latest exchanges are never touched
-   ([trimOldToolResults](../src/main/agent/loop.ts#private%20trimOldToolResults)).
-   This is done only for providers where history may be edited: GLM's
+   the oldest bulky tool results become one-line stubs until it is under 30%.
+   Each stub says what it replaced ("Earlier output of Read src/app.ts,
+   lines 1-240, removed to save context… Read those lines again only if you
+   still need them"), so the model knows what it has seen. The latest
+   exchanges are never touched
+   ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
+   A model that reads the same lines a third time in a turn is told so
+   ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)): a
+   small model may otherwise go round reading what it already had.
+   Why trim so far at once: a trim rewrites the start of the conversation,
+   and a local model then has to process its whole prompt again, which takes
+   a small machine most of a minute; fewer, deeper trims cost that less
+   often. This is done only for providers where history may be edited: GLM's
    preserved reasoning and Claude's signed thinking need the conversation
    exactly as it was.
 3. **Compact.** Between turns, when the last request used more than 80% of

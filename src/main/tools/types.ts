@@ -23,6 +23,12 @@ export interface ToolContext {
   fileState: FileState
   /** Longest result the model gets back; longer output is cut in the middle. */
   maxResultChars: number
+  /**
+   * Most text one Read returns, in whole lines. Smaller than maxResultChars,
+   * so that a small window holds several files at once; a read that stops
+   * early says where to go on.
+   */
+  readChars: number
   /** Environment for commands, with API keys removed. */
   env: NodeJS.ProcessEnv
   setTodos(todos: TodoItem[]): void

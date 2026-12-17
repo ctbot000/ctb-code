@@ -74,7 +74,13 @@ over at step 1, with a slightly longer conversation.
 
 ## Safety stops
 
-- **Max requests per message** (Settings) stops a turn that never ends.
+- **Max requests per message** (Settings) stops a turn that never ends. A
+  model cannot see that limit, so the loop tells it: five requests before the
+  end it asks the model to check its work and sum up, and on the last request
+  to reply with its summary instead of calling tools
+  ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). The
+  same method asks a model that has gone 20 requests without a Write or Edit
+  to start on the change, or to answer.
 - **Interrupt** (the square button) aborts the request or tool in flight. The
   loop then repairs the conversation: every tool call must have a result, so
   unfinished ones get "Not run: the turn was interrupted"
