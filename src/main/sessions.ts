@@ -15,6 +15,7 @@ import type {
 } from '@shared/types'
 import { emptyUsage } from '@shared/models'
 import { coalesce } from '@shared/reduce'
+import { withStepMarkers } from './agent/steps'
 import { BuiltinEngine } from './engines/builtin'
 import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
 import type { Engine } from './engines/types'
@@ -118,7 +119,8 @@ export class SessionManager {
       order: []
     }
     for (const savedLane of saved.lanes) {
-      const lane = this.makeLane(session, restore(savedLane.snapshot), savedLane.engineState, savedLane.workdir)
+      const snapshot = restore(withStepMarkers(savedLane.snapshot, savedLane.engineState))
+      const lane = this.makeLane(session, snapshot, savedLane.engineState, savedLane.workdir)
       session.lanes.set(lane.laneId, { lane, workdir: savedLane.workdir })
       session.order.push(lane.laneId)
     }

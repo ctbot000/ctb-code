@@ -6,7 +6,10 @@
 //
 // What goes in: the session as the app shows it (lanes, transcripts, meters,
 // and the newest 200 trace entries per lane) and each lane's changes, taken
-// from its workspace, so run this before removing the lanes. What stays out:
+// from its workspace, so run this before removing the lanes. A session saved
+// before transcripts marked each model request gets its markers back here, as
+// the app does when it opens one. Node strips the types of the TypeScript it
+// imports for that (Node 22.18 or later). What stays out:
 // the engines' saved state, and personal details. Your home folder becomes
 // ~, your user name, host name and git email are replaced, and API keys and
 // cookies in recorded HTTP headers are removed. A tool result can still hold
@@ -16,6 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, hostname, tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withStepMarkers } from '../src/main/agent/steps.ts'
 
 const SECRET_HEADERS = /^(authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i
 
@@ -117,7 +121,8 @@ export function scrub(value, replacements, key = '') {
 /** The recording the viewer reads: the session as the app shows it, and each lane's diff. */
 export function recordingOf(saved, diffs, app) {
   const { id, title, folder, createdAt, updatedAt } = saved
-  return { version: 1, session: { id, title, folder, createdAt, updatedAt, lanes: saved.lanes.map((lane) => lane.snapshot) }, diffs, app }
+  const lanes = saved.lanes.map((lane) => withStepMarkers(lane.snapshot, lane.engineState))
+  return { version: 1, session: { id, title, folder, createdAt, updatedAt, lanes }, diffs, app }
 }
 
 function main() {

@@ -38,6 +38,12 @@ wire format and streams the answer back
 them: thinking, text, and tool calls whose JSON arguments grow token by token
 (expand a tool card while it says *writing call…*).
 
+Each request starts the transcript with a divider, *Request #3*, and once
+the answer is in, the divider shows the input tokens counted for it, the
+tokens written and how long it took. Everything up to the next divider came
+with that one answer, including the results of its tool calls; the Trace
+tab is divided the same way.
+
 Requests fail sometimes — overloaded servers, dropped connections. The loop
 retries what is worth retrying, with a growing pause
 ([`callModel`](../src/main/agent/loop.ts#private%20async%20callModel)).

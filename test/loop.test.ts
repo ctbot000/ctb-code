@@ -57,6 +57,18 @@ describe('AgentLoop', () => {
     expect(tool.status).toBe('done')
     expect(stats.steps).toBe(2)
     expect(stats.toolCalls).toBe(1)
+    // Each request starts with a divider, which gets the answer's numbers.
+    const order = [...items.values()].map((i) => (i.kind === 'step' ? `step ${i.step}` : i.kind))
+    expect(order.filter((k) => k.startsWith('step'))).toEqual(['step 1', 'step 2'])
+    expect(order.indexOf('step 1')).toBeLessThan(order.indexOf('tool'))
+    expect(order.indexOf('step 2')).toBeGreaterThan(order.indexOf('tool'))
+    for (const step of [...items.values()].filter((i) => i.kind === 'step')) {
+      expect(step).toMatchObject({ promptTokens: 1200, outputTokens: 40 })
+      expect((step as { durationMs?: number }).durationMs).toBeGreaterThanOrEqual(0)
+    }
+    // The tool item names the call as the conversation does.
+    const call = loop.history.flatMap((m) => m.blocks).find((b) => b.type === 'tool_call') as { id: string }
+    expect(tool.callId).toBe(call.id)
     // The second request carried the tool result back.
     const second = mock.requests.at(-1)!
     expect(JSON.stringify(second['messages'])).toContain('hello')

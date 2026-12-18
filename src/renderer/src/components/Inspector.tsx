@@ -218,13 +218,34 @@ function TraceTab({ lane }: { lane: LaneSnapshot }) {
       </div>
       {shown.length === 0 && <div className="p-4 text-center text-[12.5px] text-faint">Nothing yet. Send a message and watch.</div>}
       <div className="space-y-1">
-        {shown.map((entry) => (
-          <TraceRow key={entry.id} entry={entry} />
-        ))}
+        {withStepDividers(shown).map((row) =>
+          'divider' in row ? (
+            <div key={row.key} className="flex items-center gap-2 pt-2 pb-0.5 text-[11px] font-medium text-muted">
+              Request #{row.divider}
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          ) : (
+            <TraceRow key={row.id} entry={row} />
+          )
+        )}
       </div>
       <div ref={bottom} />
     </div>
   )
+}
+
+/** The entries, with a divider before the first entry of each model request. */
+function withStepDividers(entries: TraceEntry[]): Array<TraceEntry | { divider: number; key: string }> {
+  const rows: Array<TraceEntry | { divider: number; key: string }> = []
+  let last: number | undefined
+  for (const entry of entries) {
+    if (entry.step !== undefined && entry.step !== last) {
+      rows.push({ divider: entry.step, key: `step-${entry.id}` })
+      last = entry.step
+    }
+    rows.push(entry)
+  }
+  return rows
 }
 
 const TraceRow = memo(function TraceRow({ entry }: { entry: TraceEntry }) {

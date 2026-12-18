@@ -9,11 +9,13 @@ import { JsonView } from './JsonView'
 import { Markdown } from './Markdown'
 import { Badge, Button, Clipped, Spinner } from './ui'
 
-// One lane's conversation, in the order things happened: your message, the
-// model's thinking and text, its tool calls (with their results and any
-// permission question), notices, and a summary line per turn.
+// One lane's conversation, in the order things happened: your message, then
+// for each model request a divider and what came with its answer (thinking,
+// text, tool calls with their results and any permission question), notices,
+// and a summary line per turn.
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
+type StepItem = Extract<TranscriptItem, { kind: 'step' }>
 
 export function Transcript({ items, sessionId, laneId, color, workdir }: { items: TranscriptItem[]; sessionId: string; laneId: string; color: string; workdir: string }) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -62,6 +64,8 @@ const Item = memo(function Item({ item, sessionId, laneId, color, workdir }: { i
       return <Thinking text={item.text} streaming={Boolean(item.streaming)} />
     case 'tool':
       return <ToolCard item={item} sessionId={sessionId} laneId={laneId} workdir={workdir} />
+    case 'step':
+      return <StepLine item={item} />
     case 'notice':
       return <Notice level={item.level} text={item.text} />
     case 'turn':
@@ -247,6 +251,25 @@ function Notice({ level, text }: { level: 'info' | 'warn' | 'error'; text: strin
     >
       <Icon size={14} className="mt-px shrink-0" />
       <div className="min-w-0 whitespace-pre-wrap break-words">{text}</div>
+    </div>
+  )
+}
+
+/** Where one model request begins: everything up to the next divider came with its answer. */
+function StepLine({ item }: { item: StepItem }) {
+  const parts = [
+    item.promptTokens !== undefined ? `${formatTokens(item.promptTokens)} in` : null,
+    item.outputTokens !== undefined ? `${formatTokens(item.outputTokens)} out` : null,
+    item.durationMs !== undefined ? formatDuration(item.durationMs) : null
+  ].filter(Boolean)
+  return (
+    <div
+      className="flex items-center gap-2 pt-1.5 text-[11px]"
+      title={`Model request #${item.step} of this turn. What follows, up to the next divider, came with its answer: thinking, text and tool calls, then the results of those calls.`}
+    >
+      <span className="shrink-0 font-medium text-muted">Request #{item.step}</span>
+      <span className="h-px flex-1 bg-line" />
+      {parts.length > 0 && <span className="shrink-0 text-faint">{parts.join(' · ')}</span>}
     </div>
   )
 }

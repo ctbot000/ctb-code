@@ -131,7 +131,8 @@ export class ClaudeAgentEngine implements Engine {
   /** Stream content index → item, for the answer being streamed. */
   private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
   private readonly streamedMessages = new Set<string>()
-  private request: { usage: Usage } | null = null
+  /** The model request being streamed, and its divider in the transcript. */
+  private request: { usage: Usage; marker?: string; started: number } | null = null
   private skippedStreamLines = 0
   private stderrTail = ''
 
@@ -412,10 +413,15 @@ export class ClaudeAgentEngine implements Engine {
   private onStreamEvent(event: StreamEvent): void {
     switch (event.type) {
       case 'message_start': {
-        if (this.turn) this.turn.requests++
+        let marker: string | undefined
+        if (this.turn) {
+          this.turn.requests++
+          marker = this.host.newId()
+          this.host.addItem({ kind: 'step', id: marker, step: this.turn.requests })
+        }
         this.blocks.clear()
         if (event.message?.id) this.streamedMessages.add(event.message.id)
-        this.request = { usage: toUsage(event.message?.usage) }
+        this.request = { usage: toUsage(event.message?.usage), marker, started: Date.now() }
         this.host.setPhase('stream')
         this.host.setStatus('streaming')
         return
@@ -460,8 +466,11 @@ export class ClaudeAgentEngine implements Engine {
       case 'message_stop': {
         if (!this.request) return
         const usage = this.request.usage
-        const contextUsed = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens
+        const promptTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
+        const contextUsed = promptTokens + usage.outputTokens
         this.host.addUsage(usage, contextUsed, costOf(this.profile.pricing, usage))
+        // Claude Code streams once the answer starts, so this is the answer's own time.
+        if (this.request.marker) this.host.patchItem(this.request.marker, { promptTokens, outputTokens: usage.outputTokens, durationMs: Date.now() - this.request.started })
         if (this.turn) this.turn.usage = addUsage(this.turn.usage, usage)
         this.request = null
         return

@@ -161,6 +161,21 @@ export type TranscriptItem =
       /** True when the call was recovered from text, not a structured call. */
       recovered?: boolean
     }
+  | {
+      /** Where one model request, one step of the loop, begins. Its numbers arrive with the answer. */
+      kind: 'step'
+      id: string
+      /** The request's number in its turn, as the trace counts it ("Request #3"). */
+      step: number
+      /**
+       * Input tokens the provider counted for the request, cached ones included.
+       * Ollama counts only what it had to process, the part its cache missed.
+       */
+      promptTokens?: number
+      outputTokens?: number
+      /** From sending the request to the end of the answer. */
+      durationMs?: number
+    }
   | { kind: 'notice'; id: string; level: 'info' | 'warn' | 'error'; text: string }
   | { kind: 'turn'; id: string; stats: TurnStats }
 

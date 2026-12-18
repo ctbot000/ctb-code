@@ -118,6 +118,8 @@ export class AgentLoop {
   private readonly fileState = new FileState()
   private readonly specs: ToolSpec[]
   private lastPromptTokens = 0
+  /** The model request under way (0 between turns), for trace entries made while composing it. */
+  private step = 0
   private prepared = false
   private lastSystemPrompt = ''
   /** Tool items the current answer created while it streamed, in order. */
@@ -181,6 +183,10 @@ export class AgentLoop {
           break
         }
         this.host.setStep(step)
+        this.step = step
+        // A divider in the transcript: what follows came from this request.
+        const marker = this.host.newId()
+        this.host.addItem({ kind: 'step', id: marker, step })
 
         // 1. COMPOSE: the same system prompt and tools every time, plus the
         //    conversation so far. Nothing else carries over between requests.
@@ -202,10 +208,11 @@ export class AgentLoop {
         })
 
         // 2 + 3. REQUEST and STREAM.
-        const response = await this.callModel({ ...request, signal }, signal, step)
+        const { response, durationMs } = await this.callModel({ ...request, signal }, signal, step)
         stats.steps++
         turnUsage = addUsage(turnUsage, response.usage)
         const promptTokens = response.usage.inputTokens + response.usage.cacheReadTokens + response.usage.cacheWriteTokens
+        this.host.patchItem(marker, { promptTokens, outputTokens: response.usage.outputTokens, durationMs })
         // Ollama reports only the tokens it had to evaluate (not its cached
         // prefix), so never let the meter fall below our own estimate.
         this.lastPromptTokens = Math.max(
@@ -271,6 +278,7 @@ export class AgentLoop {
       }
       this.repairHistory()
     } finally {
+      this.step = 0
       this.host.setPhase('done')
     }
 
@@ -301,7 +309,7 @@ export class AgentLoop {
     request: Parameters<Provider['stream']>[0],
     signal: AbortSignal,
     step: number
-  ): Promise<ModelResponse> {
+  ): Promise<{ response: ModelResponse; durationMs: number }> {
     for (let attempt = 0; ; attempt++) {
       this.host.setPhase('request')
       this.host.setStatus('requesting', `request #${step}`)
@@ -310,14 +318,15 @@ export class AgentLoop {
       try {
         const response = await this.config.provider.stream(request, view)
         view.finish(response)
+        const durationMs = performance.now() - started
         this.host.trace({
           kind: 'note',
           step,
-          title: `Streamed answer #${step} in ${Math.round(performance.now() - started)} ms`,
+          title: `Streamed answer #${step} in ${Math.round(durationMs)} ms`,
           summary: view.firstByteMs !== null ? `first token after ${Math.round(view.firstByteMs - started)} ms` : undefined,
-          durationMs: performance.now() - started
+          durationMs
         })
-        return response
+        return { response, durationMs }
       } catch (error) {
         view.abandon()
         this.streamedToolItems = []
@@ -450,7 +459,12 @@ export class AgentLoop {
     const streamed = [...this.streamedToolItems]
     this.streamedToolItems = []
     return calls.map((call) => {
-      if (!call.recovered && streamed.length) return streamed.shift()!
+      if (!call.recovered && streamed.length) {
+        // Some providers name a call only once it is complete; keep the final id.
+        const id = streamed.shift()!
+        this.host.patchItem(id, { callId: call.id })
+        return id
+      }
       const id = this.host.newId()
       this.host.addItem({ kind: 'tool', id, callId: call.id, name: call.name, input: call.input, status: 'pending', recovered: call.recovered })
       return id
@@ -519,7 +533,7 @@ export class AgentLoop {
     const { trimmed, total } = trimToolResults(this.history, budget, fixed, this.config.tools)
     if (trimmed) {
       this.notice('info', `Context nearly full: replaced ${trimmed} old tool result(s) with short stubs that say what each held.`)
-      this.host.trace({ kind: 'context', title: `Trimmed ${trimmed} old tool results`, summary: `~${total} tokens now, window ${budget}` })
+      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Trimmed ${trimmed} old tool results`, summary: `~${total} tokens now, window ${budget}` })
     }
   }
 
@@ -570,6 +584,7 @@ export class AgentLoop {
     this.lastSystemPrompt = system
     this.host.trace({
       kind: 'context',
+      step: this.step || undefined,
       title: 'System prompt and tool schemas',
       summary: `~${estimateTokens(system)} tokens of instructions + ~${estimateTokens(JSON.stringify(this.specs))} tokens of tool schemas, re-sent with every request`,
       data: { system, tools: this.specs }

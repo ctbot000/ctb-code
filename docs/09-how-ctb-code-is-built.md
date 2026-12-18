@@ -75,6 +75,9 @@ last change, atomically (to a temporary file, then renamed). Each lane saves
 its transcript, the last 200 trace entries, and its engine's state: for
 CTB Code's loop, the conversation and allow rules; for Claude Code, just the
 session id, because Claude Code keeps the conversation itself and resumes it.
+A session saved before transcripts marked each model request gets its
+markers back when it opens, worked out from that saved conversation
+([steps.ts](../src/main/agent/steps.ts)).
 
 ## Source map
 
