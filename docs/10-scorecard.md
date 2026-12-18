@@ -92,8 +92,8 @@ changed nothing.
 **See it** as CTB Code showed it:
 [the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-16-daily-reward/),
 read-only. Both lanes side by side, every tool call with what went back to
-the model, and each lane's inspector: its trace (the newest 200 entries) and
-its changes.
+the model, and each lane's inspector: its trace (the newest 200 entries, all
+the app saved back then) and its changes.
 
 **The task**, sent at 02:02 KST: *"Provide a daily reward."* Two lanes, each
 a git worktree of [kids-world](https://github.com/ctbot000/kids-world) at

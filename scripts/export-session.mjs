@@ -5,11 +5,12 @@
 //   node scripts/export-session.mjs <session id | path to its .json> <slug> [--out <dir>]
 //
 // What goes in: the session as the app shows it (lanes, transcripts, meters,
-// and the newest 200 trace entries per lane) and each lane's changes, taken
-// from its workspace, so run this before removing the lanes. A session saved
-// before transcripts marked each model request gets its markers back here, as
-// the app does when it opens one. Node strips the types of the TypeScript it
-// imports for that (Node 22.18 or later). What stays out:
+// and each lane's whole trace, from the session's trace log) and each lane's
+// changes, taken from its workspace, so run this before removing the lanes.
+// A session saved before the trace log kept only its newest 200 entries per
+// lane. A session saved before transcripts marked each model request gets its
+// markers back here, as the app does when it opens one. Node strips the types
+// of the TypeScript it imports (Node 22.18 or later). What stays out:
 // the engines' saved state, and personal details. Your home folder becomes
 // ~, your user name, host name and git email are replaced, and API keys and
 // cookies in recorded HTTP headers are removed. A tool result can still hold
@@ -20,6 +21,7 @@ import { homedir, hostname, tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { withStepMarkers } from '../src/main/agent/steps.ts'
+import { readTraceLog, savedTrace, traceLogPath } from '../src/main/trace-log.ts'
 
 const SECRET_HEADERS = /^(authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i
 
@@ -118,10 +120,10 @@ export function scrub(value, replacements, key = '') {
   return value
 }
 
-/** The recording the viewer reads: the session as the app shows it, and each lane's diff. */
-export function recordingOf(saved, diffs, app) {
+/** The recording the viewer reads: the session as the app shows it (its trace from `log`, read by readTraceLog), and each lane's diff. */
+export function recordingOf(saved, diffs, app, log = new Map()) {
   const { id, title, folder, createdAt, updatedAt } = saved
-  const lanes = saved.lanes.map((lane) => withStepMarkers(lane.snapshot, lane.engineState))
+  const lanes = saved.lanes.map((lane) => withStepMarkers({ ...lane.snapshot, trace: savedTrace(log, lane.snapshot) }, lane.engineState))
   return { version: 1, session: { id, title, folder, createdAt, updatedAt, lanes }, diffs, app }
 }
 
@@ -154,7 +156,8 @@ function main() {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
   const { replacements, needles } = personalDetails()
-  const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }), replacements))
+  const log = readTraceLog(traceLogPath(file))
+  const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }, log), replacements))
   // Belt and braces: nothing personal may survive, not even inside a word.
   const left = leftover(text, needles)
   if (left) throw new Error(`A personal detail survived scrubbing: ${left}. Not writing the file.`)

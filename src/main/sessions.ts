@@ -21,13 +21,16 @@ import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
 import type { Engine } from './engines/types'
 import { Lane } from './lane'
 import type { SettingsStore } from './settings'
+import { appendTraceLog, readTraceLog, savedTrace, traceLogPath, type TraceLine } from './trace-log'
 import { createWorkdir, removeWorkdir, workdirDiff, type Workdir } from './workspace'
 
 // Sessions: a folder, a few lanes side by side, and everything they did.
-// Each session is saved as one JSON file. Live changes reach the renderer as
-// batched lane events (about 30 batches a second at most).
+// Each session is saved as a JSON file, with its trace in a log beside it
+// (trace-log.ts). Live changes reach the renderer as batched lane events
+// (about 30 batches a second at most).
 
 interface SavedLane {
+  /** Its trace is empty: the entries are in the trace log. (Files saved before the log kept the newest 200 here.) */
   snapshot: LaneSnapshot
   workdir: Workdir
   engineState: unknown
@@ -45,12 +48,10 @@ interface SavedSession {
 
 interface LiveSession {
   meta: Omit<SavedSession, 'lanes' | 'version'>
-  lanes: Map<string, { lane: Lane; workdir: Workdir }>
+  /** `logged`: how many of the lane's trace entries are in the trace log already. */
+  lanes: Map<string, { lane: Lane; workdir: Workdir; logged: number }>
   order: string[]
 }
-
-/** Trace entries kept on disk per lane (the newest ones). */
-const SAVED_TRACE = 200
 
 export class SessionManager {
   private readonly live = new Map<string, LiveSession>()
@@ -113,15 +114,18 @@ export class SessionManager {
     const file = join(this.dir, `${id}.json`)
     if (!existsSync(file)) throw new Error(`No session ${id}`)
     const saved = JSON.parse(readFileSync(file, 'utf8')) as SavedSession
+    const log = readTraceLog(traceLogPath(file))
     const session: LiveSession = {
       meta: { id: saved.id, title: saved.title, folder: saved.folder, createdAt: saved.createdAt, updatedAt: saved.updatedAt },
       lanes: new Map(),
       order: []
     }
     for (const savedLane of saved.lanes) {
-      const snapshot = restore(withStepMarkers(savedLane.snapshot, savedLane.engineState))
+      const trace = savedTrace(log, savedLane.snapshot)
+      const snapshot = restore(withStepMarkers({ ...savedLane.snapshot, trace }, savedLane.engineState))
       const lane = this.makeLane(session, snapshot, savedLane.engineState, savedLane.workdir)
-      session.lanes.set(lane.laneId, { lane, workdir: savedLane.workdir })
+      // Entries an older file kept itself go into the log at the next save.
+      session.lanes.set(lane.laneId, { lane, workdir: savedLane.workdir, logged: log.has(lane.laneId) ? trace.length : 0 })
       session.order.push(lane.laneId)
     }
     this.live.set(id, session)
@@ -143,6 +147,7 @@ export class SessionManager {
     this.index.delete(id)
     this.dirty.delete(id)
     rmSync(join(this.dir, `${id}.json`), { force: true })
+    rmSync(traceLogPath(join(this.dir, `${id}.json`)), { force: true })
     this.send('sessions:changed', this.list())
     return notes
   }
@@ -200,7 +205,7 @@ export class SessionManager {
       seq: 0
     }
     const lane = this.makeLane(session, snapshot, undefined, workdir)
-    session.lanes.set(laneId, { lane, workdir })
+    session.lanes.set(laneId, { lane, workdir, logged: 0 })
     session.order.push(laneId)
     lane.trace({
       kind: 'note',
@@ -317,15 +322,22 @@ export class SessionManager {
   }
 
   private save(session: LiveSession): void {
+    const file = join(this.dir, `${session.meta.id}.json`)
+    // The trace only grows: append the entries the log lacks.
+    const lines: TraceLine[] = []
+    const lanes = session.order.map((laneId) => session.lanes.get(laneId)!)
+    for (const entry of lanes) {
+      const trace = entry.lane.snapshot.trace
+      for (let i = entry.logged; i < trace.length; i++) lines.push({ lane: entry.lane.laneId, entry: trace[i]! })
+    }
+    appendTraceLog(traceLogPath(file), lines)
+    for (const entry of lanes) entry.logged = entry.lane.snapshot.trace.length
+
     const saved: SavedSession = {
       version: 1,
       ...session.meta,
-      lanes: session.order.map((laneId) => {
-        const { lane, workdir } = session.lanes.get(laneId)!
-        return { snapshot: { ...lane.snapshot, trace: lane.snapshot.trace.slice(-SAVED_TRACE) }, workdir, engineState: lane.saveState() }
-      })
+      lanes: lanes.map(({ lane, workdir }) => ({ snapshot: { ...lane.snapshot, trace: [] }, workdir, engineState: lane.saveState() }))
     }
-    const file = join(this.dir, `${session.meta.id}.json`)
     // Write to a temporary file, then rename: a crash mid-write cannot leave half a file.
     writeFileSync(file + '.tmp', JSON.stringify(saved))
     renameSync(file + '.tmp', file)

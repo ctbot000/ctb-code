@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLaneEvent, coalesce, MAX_TRACE } from '@shared/reduce'
+import { applyLaneEvent, coalesce } from '@shared/reduce'
 import type { LaneEventBody, LaneSnapshot } from '@shared/types'
 
 // The reducer both processes use, and the batching that merges streamed text.
@@ -65,13 +65,13 @@ describe('applyLaneEvent', () => {
     expect(next.seq).toBe(7)
   })
 
-  it(`keeps at most ${MAX_TRACE} trace entries, dropping the oldest`, () => {
+  it('keeps every trace entry, in order', () => {
     let state = lane()
-    for (let i = 1; i <= MAX_TRACE + 5; i++) {
+    for (let i = 1; i <= 2000; i++) {
       state = applyLaneEvent(state, { type: 'trace', entry: { id: `t${i}`, seq: i, at: i, kind: 'note', title: `#${i}` } }, i)
     }
-    expect(state.trace).toHaveLength(MAX_TRACE)
-    expect(state.trace[0]!.title).toBe('#6')
-    expect(state.trace.at(-1)!.title).toBe(`#${MAX_TRACE + 5}`)
+    expect(state.trace).toHaveLength(2000)
+    expect(state.trace[0]!.title).toBe('#1')
+    expect(state.trace.at(-1)!.title).toBe('#2000')
   })
 })

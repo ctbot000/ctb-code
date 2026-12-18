@@ -5,9 +5,6 @@ import type { LaneEventBody, LaneSnapshot, TranscriptItem } from './types'
 // to keep what it draws. Because both sides apply the same events in the same
 // order (events carry a sequence number), they always agree.
 
-/** The most trace entries a lane keeps; older ones are dropped. */
-export const MAX_TRACE = 600
-
 function findIndex(items: TranscriptItem[], id: string): number {
   // Recent items change most, so search from the end.
   for (let i = items.length - 1; i >= 0; i--) if (items[i]!.id === id) return i
@@ -39,11 +36,9 @@ export function applyLaneEvent(lane: LaneSnapshot, body: LaneEventBody, seq: num
       return { ...lane, seq, phase: body.phase }
     case 'meters':
       return { ...lane, seq, meters: body.meters }
-    case 'trace': {
-      const trace = lane.trace.length >= MAX_TRACE ? lane.trace.slice(lane.trace.length - MAX_TRACE + 1) : lane.trace.slice()
-      trace.push(body.entry)
-      return { ...lane, seq, trace }
-    }
+    case 'trace':
+      // Every entry is kept; the session saves them to its trace log.
+      return { ...lane, seq, trace: [...lane.trace, body.entry] }
     case 'pending':
       return { ...lane, seq, pending: body.pending }
     case 'settings':

@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { BookOpen, ChevronDown, ChevronRight, FolderOpen, Footprints, RefreshCw, StepForward, X } from 'lucide-react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LANE_COLORS } from '@shared/models'
 import type { LaneDiff, LaneSnapshot, LoopPhase, TraceEntry } from '@shared/types'
 import { clockTime, formatCost, formatDuration, formatTokens } from '../lib/format'
@@ -179,17 +180,67 @@ function TraceTab({ lane }: { lane: LaneSnapshot }) {
   const kinds = useMemo(() => [...new Set(lane.trace.map((t) => t.kind))], [lane.trace])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
-  const bottom = useRef<HTMLDivElement>(null)
-  const shown = lane.trace.filter(
-    (entry) => !hidden.has(entry.kind) && (!query || `${entry.title} ${entry.summary ?? ''}`.toLowerCase().includes(query.toLowerCase()))
+  // The whole trace, so the rows are worked out again only when it or the filter changes.
+  const rows = useMemo(() => {
+    const needle = query.toLowerCase()
+    return withStepDividers(
+      lane.trace.filter((entry) => !hidden.has(entry.kind) && (!needle || `${entry.title} ${entry.summary ?? ''}`.toLowerCase().includes(needle)))
+    )
+  }, [lane.trace, hidden, query])
+  // Which rows are open. Kept here, not in the rows: a row scrolled out of view is unmounted.
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const toggle = useCallback(
+    (id: string) =>
+      setOpen((o) => {
+        const next = new Set(o)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      }),
+    []
   )
 
+  // A trace runs to thousands of entries, so only the rows in view are drawn.
+  // The inspector's body is what scrolls; the list starts below the filters.
+  const root = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const [listTop, setListTop] = useState(0)
+  useLayoutEffect(() => setScroller(root.current?.parentElement ?? null), [])
+  useLayoutEffect(() => {
+    const top = list.current?.offsetTop ?? 0
+    if (top !== listTop) setListTop(top)
+  })
+  const keyOf = useCallback((index: number) => {
+    const row = rows[index]!
+    return 'divider' in row ? row.key : row.id
+  }, [rows])
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller,
+    estimateSize: () => 44,
+    getItemKey: keyOf,
+    gap: 4,
+    overscan: 12,
+    scrollMargin: listTop
+  })
+
+  // Follow new entries, unless you scrolled up to read.
+  const stick = useRef(true)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' })
-  }, [lane.trace.length])
+    if (!scroller) return
+    const onScroll = () => {
+      stick.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [scroller])
+  useLayoutEffect(() => {
+    if (scroller && stick.current && rows.length) virtualizer.scrollToIndex(rows.length - 1, { align: 'end' })
+  }, [scroller, lane.trace.length])
 
   return (
-    <div className="p-3">
+    <div ref={root} className="relative p-3">
       <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-2 space-y-2 border-b border-line bg-panel px-3 pt-3 pb-2">
         <input
           value={query}
@@ -216,20 +267,30 @@ function TraceTab({ lane }: { lane: LaneSnapshot }) {
           ))}
         </div>
       </div>
-      {shown.length === 0 && <div className="p-4 text-center text-[12.5px] text-faint">Nothing yet. Send a message and watch.</div>}
-      <div className="space-y-1">
-        {withStepDividers(shown).map((row) =>
-          'divider' in row ? (
-            <div key={row.key} className="flex items-center gap-2 pt-2 pb-0.5 text-[11px] font-medium text-muted">
-              Request #{row.divider}
-              <span className="h-px flex-1 bg-line" />
+      {rows.length === 0 && <div className="p-4 text-center text-[12.5px] text-faint">Nothing yet. Send a message and watch.</div>}
+      <div ref={list} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((item) => {
+          const row = rows[item.index]!
+          return (
+            <div
+              key={item.key}
+              data-index={item.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 left-0 w-full"
+              style={{ transform: `translateY(${item.start - listTop}px)` }}
+            >
+              {'divider' in row ? (
+                <div className="flex items-center gap-2 pt-2 pb-0.5 text-[11px] font-medium text-muted">
+                  Request #{row.divider}
+                  <span className="h-px flex-1 bg-line" />
+                </div>
+              ) : (
+                <TraceRow entry={row} open={open.has(row.id)} onToggle={toggle} />
+              )}
             </div>
-          ) : (
-            <TraceRow key={row.id} entry={row} />
           )
-        )}
+        })}
       </div>
-      <div ref={bottom} />
     </div>
   )
 }
@@ -248,13 +309,12 @@ function withStepDividers(entries: TraceEntry[]): Array<TraceEntry | { divider: 
   return rows
 }
 
-const TraceRow = memo(function TraceRow({ entry }: { entry: TraceEntry }) {
-  const [open, setOpen] = useState(false)
+const TraceRow = memo(function TraceRow({ entry, open, onToggle }: { entry: TraceEntry; open: boolean; onToggle(id: string): void }) {
   const data = entry.data as Record<string, unknown> | undefined
   const rawBody = entry.kind === 'response' && typeof data?.['body'] === 'string' ? (data['body'] as string) : null
   return (
     <div className="rounded-lg border border-line bg-canvas/40">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-start gap-2 px-2.5 py-1.5 text-left hover:bg-hover/50">
+      <button onClick={() => onToggle(entry.id)} className="flex w-full items-start gap-2 px-2.5 py-1.5 text-left hover:bg-hover/50">
         {open ? <ChevronDown size={13} className="mt-0.5 shrink-0 text-muted" /> : <ChevronRight size={13} className="mt-0.5 shrink-0 text-muted" />}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -292,7 +352,7 @@ const TraceRow = memo(function TraceRow({ entry }: { entry: TraceEntry }) {
 
 function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
   const { meters } = lane
-  const latest = [...lane.trace].reverse().find((t) => t.kind === 'context' && t.data)
+  const latest = lane.trace.findLast((t) => t.kind === 'context' && t.data)
   const data = latest?.data as
     | { system?: string; tools?: unknown[]; categories?: { name: string; tokens: number; kind?: 'used' | 'free' | 'buffer' | 'deferred' }[] }
     | undefined

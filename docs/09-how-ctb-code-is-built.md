@@ -72,9 +72,14 @@ interface is all the UI knows about agents.
 Sessions are JSON files in the app's data folder (on macOS,
 `~/Library/Application Support/CTB Code/sessions`), written 1.5 s after the
 last change, atomically (to a temporary file, then renamed). Each lane saves
-its transcript, the last 200 trace entries, and its engine's state: for
-CTB Code's loop, the conversation and allow rules; for Claude Code, just the
-session id, because Claude Code keeps the conversation itself and resumes it.
+its transcript and its engine's state: for CTB Code's loop, the conversation
+and allow rules; for Claude Code, just the session id, because Claude Code
+keeps the conversation itself and resumes it. The trace goes to a log beside
+the file, `<id>.trace.jsonl`, one entry per line
+([trace-log.ts](../src/main/trace-log.ts)). Every entry is kept, and the
+trace is most of what a session records, since each request entry holds the
+whole conversation sent, so a save appends the new entries instead of
+rewriting the rest. Sessions saved before the log kept only the newest 200.
 A session saved before transcripts marked each model request gets its
 markers back when it opens, worked out from that saved conversation
 ([steps.ts](../src/main/agent/steps.ts)).

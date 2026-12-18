@@ -90,6 +90,9 @@ describe('export-session.mjs', () => {
     }
     const source = join(root, 's1.json')
     writeFileSync(source, JSON.stringify(saved))
+    // The second lane's trace is in the session's trace log, as the app saves it now.
+    const logged = { id: 'u1', seq: 1, at: 3, kind: 'note', title: 'From the log', summary: `in ${home}/project` }
+    writeFileSync(join(root, 's1.trace.jsonl'), JSON.stringify({ lane: 'l2', entry: logged }) + '\n')
     const out = join(root, 'out')
     execFileSync('node', ['scripts/export-session.mjs', source, 'test-run', '--out', out], { encoding: 'utf8', stdio: 'pipe' })
 
@@ -106,6 +109,7 @@ describe('export-session.mjs', () => {
     expect(recording.session.lanes.map((l) => l.id)).toEqual(['l1', 'l2'])
     const item = recording.session.lanes[0]!.items[0] as { text: string }
     expect(item.text).toBe('I looked in ~/project as user.')
+    expect(recording.session.lanes[1]!.trace).toEqual([{ ...logged, summary: 'in ~/project' }])
     const headers = (recording.session.lanes[0]!.trace[0]!.data as { headers: Record<string, string> }).headers
     expect(headers).toEqual({ authorization: 'Bearer [removed]', 'content-type': 'application/json' })
     expect(recording.diffs['l1']!.stat).toContain('2 files changed')
