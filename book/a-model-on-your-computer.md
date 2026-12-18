@@ -50,10 +50,11 @@ was set by what fit, not by what the task needed.
 To write one token, the model has to compute with every one of its weights,
 which means reading all of them from memory, once per token. So the speed of
 writing is set mostly by how fast memory can be read. Apple gives the M5's
-memory bandwidth as 153 GB/s; at about 6 GB a token, that allows at most some
-25 tokens a second. The run got 12.6. Reading the KV cache costs memory
-traffic too, and a fanless laptop slows itself down as it warms up, which is
-part of the gap.
+memory bandwidth as 153 GB/s
+([MacBook Air specs](https://www.apple.com/macbook-air/specs/)); at about
+6 GB a token, that allows at most some 25 tokens a second. The run got
+12.6. Reading the KV cache costs memory traffic too, and a fanless laptop
+slows itself down as it warms up, which is part of the gap.
 
 Reading a prompt is different. Its tokens are all there at once, so each
 weight read from memory is used for many tokens before the next is read.
