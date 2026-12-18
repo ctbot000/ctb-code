@@ -116,3 +116,39 @@ test('Learn shows every chapter and opens the real source behind a link', async 
   await expect(page.locator('pre').last()).toContainText('PermissionGate')
   await page.screenshot({ path: 'test-results/04-learn.png' })
 })
+
+test('the book lists its contents and follows its links into the source and the guide', async () => {
+  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
+  const nav = page.locator('nav').last()
+  // The contents page first; every chapter written so far, and those still to come.
+  await expect(page.getByRole('heading', { name: 'CTB Code Internal', level: 1 })).toBeVisible()
+  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', "Checking an agent's work", 'Lessons from the runs']) {
+    await expect(nav.getByRole('button', { name: title, exact: false }).first()).toBeVisible()
+  }
+  await expect(nav.getByText('Attention, closer up')).toBeVisible()
+  await page.screenshot({ path: 'test-results/05-book.png' })
+
+  // Every chapter opens, its tables and code drawn.
+  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', "Checking an agent's work", 'Lessons from the runs']) {
+    await nav.getByRole('button', { name: title, exact: false }).first().click()
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+  }
+  await nav.getByRole('button', { name: /One long prompt/ }).click()
+  await expect(page.locator('article pre').first()).toContainText('<|im_start|>system')
+  await page.screenshot({ path: 'test-results/06-book-chapter.png' })
+
+  // A chapter, and a link in it into the source it explains.
+  await nav.getByRole('button', { name: /The window and the cache/ }).click()
+  await expect(page.getByRole('heading', { name: 'The window and the cache', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'trimToolResults' }).click()
+  await expect(page.getByText('src/main/agent/loop.ts')).toBeVisible()
+  await expect(page.locator('[data-line].bg-accent-soft')).toContainText('export function trimToolResults')
+
+  // Into the guide, and from the guide back into the book.
+  await page.getByRole('link', { name: 'guide', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'The context window', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'the book on it' }).click()
+  await expect(page.getByRole('heading', { name: 'The window and the cache', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: /^Next/ }).click()
+  await expect(page.getByRole('heading', { name: 'A model on your own computer', level: 1 })).toBeVisible()
+})

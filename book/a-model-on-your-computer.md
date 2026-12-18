@@ -1,0 +1,99 @@
+# A model on your own computer
+
+A model is a very long list of numbers, its **parameters**, learned in
+training, and a fixed recipe for computing with them. Running one yourself
+comes down to two questions: do the numbers fit in memory, and how fast can
+the computer get through them?
+
+The first scored run put ornith-1.5:9b on a MacBook Air with an M5 chip
+and 16 GB of memory. This chapter works through what that means.
+
+## Parameters and bits
+
+ornith-1.5:9b has 9.0 billion parameters, plus a vision encoder of 456
+million that it uses to look at images. Models are usually published with
+each parameter in 16 bits, two bytes, which would make 18 GB: more than the
+whole laptop.
+
+**Quantization** stores the parameters in fewer bits. The weights are cut
+into small blocks, and each block keeps one scale of its own plus a few bits
+per weight, so the numbers come back close to what they were, but not
+exactly. Ollama's ornith is quantized to `Q4_K_M`. Its file lists 217
+tensors in a 4-bit format, 33 in a 6-bit one for parts that are more
+sensitive to rounding, and 177 small ones, such as the normalization
+weights, left at 32 bits. On average that comes to between 5 and 6 bits a
+weight, and the file is 6.6 GB.
+
+Rounding costs some quality, and how much depends on the model and the
+task. The maker's benchmark scores come from its own runs, not this one:
+ornith's card reports 70.6 on SWE-bench Verified, a set of real GitHub
+issues to fix, and the run here scored 1 out of 5. A 4-bit file in an eighth
+of its window, on a laptop, is a different model to work with from the one
+on the card. A chapter still to come, *Benchmarks and your own tasks*, will
+look at the gap.
+
+## What fits in 16 GB
+
+Loaded with a 32K window, Ollama reported 6.2 GB in use (`ollama ps`), all
+of it on the GPU. On a Mac the GPU shares the main memory with everything
+else, so that 6.2 GB comes out of the same 16 GB as macOS, CTB Code and
+whatever the lanes run. On a PC, the model would have to fit in the graphics
+card's own memory to run at full speed.
+
+The window is the part you choose. At 32K the KV cache takes 1 GiB, and the
+model's full 256K would take 8 GiB
+([The window and the cache](the-window-and-the-cache.md)). The run's window
+was set by what fit, not by what the task needed.
+
+## Why writing is slow
+
+To write one token, the model has to compute with every one of its weights,
+which means reading all of them from memory, once per token. So the speed of
+writing is set mostly by how fast memory can be read. Apple gives the M5's
+memory bandwidth as 153 GB/s; at about 6 GB a token, that allows at most some
+25 tokens a second. The run got 12.6. Reading the KV cache costs memory
+traffic too, and a fanless laptop slows itself down as it warms up, which is
+part of the gap.
+
+Reading a prompt is different. Its tokens are all there at once, so each
+weight read from memory is used for many tokens before the next is read.
+The limit is then the chip's arithmetic, not its memory, which is why the
+laptop read prompts at 253 tokens a second.
+
+## Where the 28 minutes went
+
+The trace kept the last 28 of the run's 40 requests. In those 28, ornith
+spent 11 minutes reading prompts and 12 writing answers: its reasoning, its
+words and its tool calls. The other 5 minutes went to the first 12
+requests, the tools and CTB Code itself.
+
+The same task took GLM-5.4 on Z.ai's servers under six minutes, and its
+answers streamed at about 75 tokens a second.
+
+## Local or hosted
+
+From that one run:
+
+| | ornith-1.5:9b on the laptop | GLM-5.4 on Z.ai |
+|---|---|---|
+| Writing speed | 12.6 tokens a second | about 75 |
+| Wait for the first token | 11 s on average, for prompts of 11K–25K tokens; 49 s after a trim | 2–5 s, for prompts of 33K–79K tokens |
+| Cost of the run | none (electricity) | $0.73 |
+| Your code leaves your computer | no | yes |
+| Score on the task | 1 | 4 |
+
+A local model is private, free to run, and works offline, and every part of
+it can be looked at, down to its next-token scores
+([The next token](the-next-token.md)). It is also smaller and slower. A
+small model can still do useful work when the task is sized for it: the
+place to change named, the plan written down, and a test that says when it
+is done. Whether it can is what the next runs on the scorecard are for.
+
+## Try it
+
+- `ollama ps` shows a loaded model's memory, how much of it is on the GPU,
+  and its window.
+- `ollama show --verbose <model>` lists every tensor with its format, the
+  attention layout, and the vocabulary.
+- In Settings, a local model's profile sets its window. Try a smaller one on
+  a big task and watch the trims in the Trace tab.

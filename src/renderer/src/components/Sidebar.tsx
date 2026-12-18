@@ -1,11 +1,11 @@
 import clsx from 'clsx'
-import { BookOpen, Plus, Settings, Trash } from 'lucide-react'
+import { BookOpen, Library, Plus, Settings, Trash } from 'lucide-react'
 import { basename, statusDot, timeAgo } from '../lib/format'
 import { PROJECT_URL } from '../lib/recording'
 import { useStore } from '../state/store'
 
 // The left column, as in Claude Desktop: new session, your sessions, and the
-// two places that are not sessions (Learn and Settings).
+// places that are not sessions (Learn, the book and Settings).
 
 export function Sidebar() {
   const sessions = useStore((s) => s.sessions)
@@ -96,6 +96,7 @@ export function Sidebar() {
 
       <div className="border-t border-line p-2.5">
         <NavButton active={view === 'learn'} onClick={() => setView('learn')} icon={<BookOpen size={15} />} label="Learn how it works" />
+        <NavButton active={view === 'book'} onClick={() => setView('book')} icon={<Library size={15} />} label="CTB Code Internal" />
         {!readOnly && <NavButton active={view === 'settings'} onClick={() => setView('settings')} icon={<Settings size={15} />} label="Settings" />}
       </div>
     </aside>

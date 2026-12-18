@@ -3,9 +3,10 @@ name: Tutorials site
 on:
   push:
     branches: [main]
-    # docs/ holds the chapters and the recorded sessions; the session viewer
-    # is built from the renderer's code, so a change there republishes it.
-    paths: [docs/**, scripts/build-pages.mjs, vite.viewer.config.ts, src/renderer/**, src/shared/**, package-lock.json, .github/workflows/pages.yml]
+    # docs/ holds the chapters and the recorded sessions, book/ the book; the
+    # session viewer is built from the renderer's code, so a change there
+    # republishes it.
+    paths: [docs/**, book/**, scripts/build-pages.mjs, vite.viewer.config.ts, src/renderer/**, src/shared/**, package-lock.json, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

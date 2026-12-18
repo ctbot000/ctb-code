@@ -100,9 +100,12 @@ markers back when it opens, worked out from that saved conversation
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
 | [shared/](../src/shared/types.ts) | types, model profiles, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
+| [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader that this guide and the book share, and the source beside them |
+| [shared/book.ts](../src/shared/book.ts) | the book's parts and chapters, read from its contents page |
 | [renderer/src/viewer.tsx](../src/renderer/src/viewer.tsx) | the session viewer: the same interface on a web page, showing a recorded session read-only |
 | [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, and the tutorials site |
 | [docs/](01-what-is-a-coding-agent.md) | these chapters |
+| [book/](../book/index.md) | the book, CTB Code Internal |
 
 ## Libraries
 

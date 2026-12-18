@@ -6,9 +6,13 @@
 //   - an index page lists the chapters by their first heading;
 //   - each recorded session in docs/sessions/ (scripts/export-session.mjs
 //     writes them) becomes a page at sessions/<name>/, shown read-only by
-//     the session viewer: the app's own components, built with Vite.
+//     the session viewer: the app's own components, built with Vite;
+//   - the book, CTB Code Internal (book/), goes to book/, its chapters in
+//     the order its contents page lists them (src/shared/book.ts), each with
+//     previous / contents / next links.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseContents } from '../src/shared/book.ts'
 
 const out = process.argv[2] ?? '_pages'
 const repo = process.env.GITHUB_REPOSITORY ?? 'ctbot000/ctb-code'
@@ -21,10 +25,15 @@ mkdirSync(out, { recursive: true })
 const files = readdirSync('docs').filter((f) => /^\d+-.*\.md$/.test(f)).sort()
 const titles = files.map((f) => readFileSync(join('docs', f), 'utf8').match(/^# (.+)$/m)?.[1] ?? f)
 
+// Links into the source (../src/…, ../test/…) go to GitHub; links between
+// the guide (docs/) and the book (book/) stay on the site. The app's own
+// "#search text" anchors mean nothing on GitHub: drop them.
+const toSource = (md) => md.replace(/\]\(\.\.\/(?!docs\/|book\/)([^)#\s]+)(#[^)\s]*)?\)/g, (_, path) => `](${blob}${path})`)
+
 files.forEach((f, i) => {
   let md = readFileSync(join('docs', f), 'utf8')
-  // The app's own "#search text" anchors mean nothing on GitHub: drop them.
-  md = md.replace(/\]\(\.\.\/([^)#\s]+)(#[^)\s]*)?\)/g, (_, path) => `](${blob}${path})`)
+  // A link into the book: the book is at book/ on the site.
+  md = toSource(md).replace(/\]\(\.\.\/book\//g, '](book/')
   const nav = [
     i > 0 ? `[← ${titles[i - 1]}](${files[i - 1]})` : null,
     '[Contents](./)',
@@ -54,6 +63,25 @@ if (recordings.length) {
   }
 }
 
+// The book: its pages at book/, a link to the guide one folder up (the
+// guide's chapters are at the site's root), and the chapters in the order
+// its contents page lists them.
+const contents = parseContents(readFileSync('book/index.md', 'utf8'))
+const fromBook = (md) => toSource(md).replace(/\]\(\.\.\/docs\//g, '](../')
+mkdirSync(join(out, 'book'), { recursive: true })
+writeFileSync(join(out, 'book', 'index.md'), `---\ntitle: ${contents.title}\n---\n\n${fromBook(readFileSync('book/index.md', 'utf8')).trimEnd()}\n`)
+contents.chapters.forEach((chapter, i) => {
+  const before = contents.chapters[i - 1]
+  const after = contents.chapters[i + 1]
+  const nav = [
+    before ? `[← ${before.title}](${before.slug}.md)` : null,
+    '[Contents](./)',
+    after ? `[${after.title} →](${after.slug}.md)` : null,
+  ].filter(Boolean).join(' · ')
+  const md = fromBook(readFileSync(join('book', `${chapter.slug}.md`), 'utf8'))
+  writeFileSync(join(out, 'book', `${chapter.slug}.md`), `${md.trimEnd()}\n\n---\n\n${nav}\n`)
+})
+
 const list = files.map((f, i) => `${i + 1}. [${titles[i]}](${f})`).join('\n')
 writeFileSync(join(out, 'index.md'), `---
 title: CTB Code tutorials
@@ -67,6 +95,13 @@ side and shows what happens inside each agent. Inside the app, the same
 chapters link straight into the source it runs.
 
 ${list}
+
+## The book: ${contents.title}
+
+How large language models and AI coding agents work, from the basics up,
+written as CTB Code runs real tasks and learns from them:
+[${contents.chapters.length} chapters so far](book/), from
+[${contents.chapters[0]?.title ?? 'the start'}](book/${contents.chapters[0]?.slug ?? ''}.md) on.
 ${sessions.length ? `
 ## Recorded sessions
 
@@ -85,7 +120,7 @@ commonmark:
   extensions: [strikethrough, autolink, table, tagfilter]
 `)
 
-console.log(`Staged ${files.length} chapters and ${sessions.length} recorded session(s) in ${out}/`)
+console.log(`Staged ${files.length} chapters, ${contents.chapters.length} chapters of the book and ${sessions.length} recorded session(s) in ${out}/`)
 
 function escapeHtml(text) {
   return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

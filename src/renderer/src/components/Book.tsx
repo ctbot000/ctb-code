@@ -1,0 +1,55 @@
+import { Library } from 'lucide-react'
+import { bookContents, bookIndex, bookPage } from '../lib/library'
+import { useStore } from '../state/store'
+import { PageButton, Reader } from './Reader'
+
+// The book, CTB Code Internal (book/): its contents page first, then its
+// parts and chapters in the order book/index.md lists them, with the
+// chapters still to come shown but not yet links.
+
+export function Book() {
+  const chapterSlug = useStore((s) => s.bookChapter)
+  const openBook = useStore((s) => s.openBook)
+  const chapters = bookContents.chapters
+  const at = chapters.findIndex((c) => c.slug === chapterSlug)
+  const page = (at >= 0 && bookPage(chapters[at]!.slug)) || bookIndex
+  if (!page) return <div className="p-8 text-muted">No contents found in book/index.md.</div>
+  const next = chapters[at + 1]
+
+  return (
+    <Reader
+      shelf="book"
+      icon={<Library size={16} />}
+      heading={bookContents.title}
+      page={page}
+      next={next && { title: next.title, open: () => openBook(next.slug) }}
+      nav={
+        <>
+          <PageButton title="Contents" active={page === bookIndex} onClick={() => openBook(null)} />
+          {bookContents.parts.map((part) => (
+            <div key={part.title} className="mt-4">
+              <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-faint uppercase">{part.title}</div>
+              {part.items.map((item) =>
+                item.kind === 'chapter' ? (
+                  <PageButton
+                    key={item.slug}
+                    number={item.number}
+                    title={item.title}
+                    hint={item.summary}
+                    active={page.slug === item.slug}
+                    onClick={() => openBook(item.slug)}
+                  />
+                ) : (
+                  <div key={item.title} title={item.summary ? `To come: ${item.summary}` : 'To come'} className="mb-0.5 flex gap-2 px-2.5 py-1.5 text-[13px] text-faint">
+                    <span className="w-4 shrink-0" />
+                    <span className="italic">{item.title}</span>
+                  </div>
+                )
+              )}
+            </div>
+          ))}
+        </>
+      }
+    />
+  )
+}

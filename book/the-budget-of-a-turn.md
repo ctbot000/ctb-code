@@ -1,0 +1,84 @@
+# The budget of a turn
+
+When you send an agent a task, it starts a **turn**: request after request,
+each answer a tool call whose result goes into the next request, until the
+model answers without calling a tool. Nothing in the model decides when
+that happens. A turn needs a budget, and it goes better when the model
+knows what the budget is.
+
+## Four budgets
+
+Every turn spends four things at once:
+
+| Budget | What runs out | In CTB Code's own loop |
+|---|---|---|
+| Requests | the loop's patience | a cap, 40 requests a turn unless you set another |
+| Tokens | the window | trims, and a warning when a prompt fills the window |
+| Time | yours | each request's time in the transcript, the turn's in its summary |
+| Money | yours | the cost so far, in the meters under the lane's name |
+
+The cap is a safety stop: without one, a model that keeps calling tools
+would go on until something else gave out
+([the guide's Safety stops](../docs/02-the-agent-loop.md)). When the turn
+reaches it, the loop stops and tells you, and you can send *continue*
+([Stopped after](../src/main/agent/loop.ts#Stopped%20after)).
+
+## The first run hit the cap twice
+
+In the first run on the [scorecard](../docs/10-scorecard.md), both lanes
+ended at the cap of 40 requests:
+
+- **GLM-5.4** had built the whole feature by then. Its 40th answer called
+  `npm ci`, to install what the game's end-to-end tests need. The next
+  request would most likely have run those tests and found that one of its
+  own was wrong. There was no next request. The turn ended on the loop's
+  notice, with no word from the model on what it had done.
+- **ornith-1.5:9b** spent its 40 requests reading: 62 calls, every one a
+  read or a search, and no edit. It was still deciding what to change.
+
+The two failures look different, but they share a cause: neither model knew
+where the end was. GLM did not save a request for its tests or its summary.
+ornith had no reason to stop reading and start writing.
+
+## Telling the model
+
+A model knows only what is in its prompt, so after this run CTB Code's loop
+started putting the budget there
+([addReminders](../src/main/agent/loop.ts#private%20addReminders)):
+
+- **Five requests before the end**, it adds a line to the latest tool
+  results: how many requests are left, and to use them to check the work,
+  run the tests and sum up.
+- **On the last request**, it asks for the summary instead of more tool
+  calls: what changed, what works, what is left.
+- **After 20 requests without a `Write` or `Edit`**, it asks the model to
+  start on the change, a part at a time, or to answer if the task needs no
+  change.
+
+It also remarks when a `Read` returns lines the turn has already read twice
+([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)), since
+reading the same lines again was how ornith spent much of its window.
+
+Each reminder is appended to the newest message, as `[CTB Code: …]`. Adding
+at the end leaves the start of the conversation as it was, so the cache
+still holds ([One long prompt](one-long-prompt.md)). The lane's transcript
+shows each reminder as a notice, and the Trace tab keeps its exact text.
+
+## A turn ends in a report
+
+The end of a turn is the only part most people read. A turn that stops
+without a summary leaves you to work out from the diff what happened, and
+what was left undone. So the budget is not only a limit on work: part of it
+has to go to checking the work and saying what it is. A person with a
+deadline plans for that. A model can too, if it can see the deadline.
+
+Whether these reminders help is for the next runs to show. The scorecard
+will report it, and so will this chapter.
+
+## Try it
+
+- In Settings, *Max model requests per message* sets the cap. Try a low
+  one on a big task and read the last answer.
+- Search the Trace tab for *Reminder* to see each one as the model read it.
+- Compare a lane's last answer with its diff. Does the summary say
+  everything the diff does?

@@ -1,0 +1,93 @@
+# Checking an agent's work
+
+An agent's last answer says what it did. That answer is written by the same
+model that did the work, so it is the one account you cannot check the work
+against. The [scorecard](../docs/10-scorecard.md) takes nothing from it.
+After each run, each lane's diff is read and the tests are run, the
+project's and the lane's own, and only then is anything scored.
+
+This chapter follows one piece of work from start to finish: the daily
+reward GLM-5.4 built for [kids-world](https://github.com/ctbot000/kids-world)
+in the first scored run, and what it took to ship it.
+
+## What the agent built
+
+GLM-5.4 had one line to go on, *"Provide a daily reward."* In under six
+minutes it found where the game keeps a player's coins, wrote a plan, and
+built the feature the way the game builds others. It added a shared module
+for the reward's rules, kept the reward with the player's profile so that
+it travels between devices, put a 🎁 button on the title screen, and added a
+*What's new* entry, seven unit tests and an end-to-end test. It added 341
+lines across ten files.
+
+All 1,434 unit tests passed, its own among them, and so did the game's
+other 150 end-to-end tests. It looked done.
+
+## What checking found
+
+**Its end-to-end test failed as written.** After reloading the page, the
+test expected the reward to stay taken. But the test helper writes a fresh
+profile into every page it loads, reloads included, so after the reload
+the reward was waiting again. The agent never ran this test: the turn hit
+its cap first ([The budget of a turn](the-budget-of-a-turn.md)). The
+feature was fine and the test was wrong. A test encodes what its writer
+believes, here about how the test helper behaves, and a test that has never
+run has checked nothing.
+
+**A guest could still see the button.** On a server where nobody plays
+without logging in, the title screen hides its buttons until you do. It
+does this with a list of button ids in the stylesheet, and the new button
+was not on it. The model had looked at that rule. Its reasoning said *"CSS
+handles the gate presumably"*, and it moved on. Adding the button to the
+end-to-end test of the gated title screen made that test fail. Words like
+*presumably*, *should* or *I assume* in an agent's reasoning mark the
+places it decided not to check. They are the first places to look.
+
+## What finishing found
+
+Finishing the work on 2026-12-19 turned up one more problem, which no test
+had covered. A player who plays as a guest and then logs in has their
+guest progress joined to their login's. For the reward, the agent's rule
+kept whichever of the two had taken it most recently. So a login on a
+six-day streak whose player took today's reward as a guest lost the
+streak: the guest's day 1 was the more recent. The fix counts the days
+either of them took the reward, as one run.
+
+This is a common shape of bug, in agents' code and people's: state kept in
+two places and merged later needs a rule for every field, and each rule
+has to be thought through on its own. When a guest's progress joins a
+login's, the coins are added together. The streak needed a rule of its
+own, and *keep the more recent one* was the wrong rule.
+
+## What it took
+
+| | |
+|---|---|
+| The agent's work | 5 min 39 s, $0.73, +341 lines |
+| The fixes | the test's reload replaced with a fresh page in the same browser; the button added to the gated title's list, and to its test; the streak counted across a guest and a login, with a test; the *What's new* entry dated for the day it shipped |
+| The check before shipping | all 1,587 tests of the game, run by its pre-push hook |
+| Shipped | kids-world [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe) |
+
+Most of the feature was right the first time. The parts that were wrong
+were the parts the agent had not checked: a test it never ran, a rule it
+presumed, and a case no one had written down.
+
+## How to check
+
+1. **Read the whole diff**, not the summary. CTB Code's **Compare
+   changes** shows every lane's.
+2. **Run the project's tests**, all of them, then the agent's own. Its own
+   tests tell you what it believed; a failing one may be the test's fault.
+3. **Search the reasoning** for *presumably*, *should*, *probably* and
+   *I assume*. Check each one.
+4. **Try the feature where it is used**, under each way the program can be
+   set up: logged in and not, on a touch screen, in another language.
+5. **Look for state that is merged** or copied, and check the rule for each
+   field.
+
+## Try it
+
+- Open a finished lane's **Changes** tab and read the diff before its last
+  answer. Then read the answer. What does it leave out?
+- In the transcript, open the model's reasoning before the calls that
+  touched the files in its diff, and look for *presumably* and its kin.

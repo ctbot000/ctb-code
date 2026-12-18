@@ -169,6 +169,17 @@ ended the turn just after `npm ci`, one request before the end-to-end test
 that would have shown the wrong assertion. The model was never told the end
 was near, so the turn ended without a summary, only the notice.
 
+**Finished afterwards** (2026-12-19), outside CTB Code: the test's reload
+replaced with a fresh page in the same browser, the button added to the
+gated title's list and to its test, and one more fix that no test had
+covered. When a guest's progress is joined to a login's, the reward kept
+whichever was taken last, so a guest's first day could end a login's
+six-day streak; now the days either of them took it count as one run. All
+1,587 tests of the game passed, and the feature shipped as kids-world
+[`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe). The
+book tells the story in
+[Checking an agent's work](../book/checking-the-work.md).
+
 ### Local · ornith-1.5:9b: model 1, harness 2
 
 It searched for "daily", "reward", "lastLogin" and the like, read file after
@@ -229,6 +240,11 @@ are worth.
   and a local model has to process its whole prompt again about half as
   often ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
 
+Found later, reading the run again for the book: Ollama reports how much of
+each prompt it reused (`prompt_eval_cached_count`), and CTB Code had ignored
+it. Local lanes now show those tokens as *from cache*, as hosted lanes do
+([ollama.ts](../src/main/providers/ollama.ts#prompt_eval_cached_count)).
+
 Not tried yet: sending ornith the sampling settings its card suggests.
 
 ## Adding a run
@@ -255,3 +271,10 @@ email, API keys and cookies taken out. Read it before you commit it, since
 tool results hold whatever the commands printed. The tutorials site then
 shows it at `sessions/<date-and-name>/`, drawn by the app's own components
 ([viewer.tsx](../src/renderer/src/viewer.tsx)).
+
+Last, write down what the run taught, in the book. Each lesson goes at the
+top of [Lessons from the runs](../book/lessons.md), with what changed
+because of it and the chapter that explains it, and that chapter is
+written or extended to cover it. The rules for writing it are in the
+repository's
+[CLAUDE.md](https://github.com/ctbot000/ctb-code/blob/main/CLAUDE.md).

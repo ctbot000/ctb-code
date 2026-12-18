@@ -117,7 +117,8 @@ prefix:
   (`keep_alive: 30m`), so only new tokens are evaluated. It reports the
   whole prompt as `prompt_eval_count` and the part it reused as
   `prompt_eval_cached_count`, which the local lane shows as *from cache*.
-  Changing an early message, as a trim does, leaves little to reuse.
+  Changing an early message, as a trim does, leaves little to reuse
+  ([the book on it](../book/the-window-and-the-cache.md)).
 
 Compare the *in* and *from cache* numbers at the end of a turn: most of a
 long turn's input usually comes from the cache.

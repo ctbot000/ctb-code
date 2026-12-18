@@ -33,6 +33,10 @@ Anthropic.
   [scorecard](docs/10-scorecard.md) of real runs, each lane's model and
   harness scored, with the specs of each model and each run's session
   published read-only, as the app shows it.
+- **CTB Code Internal.** A book on how large language models and AI coding
+  agents work, from tokens up, written as CTB Code runs real tasks and
+  learns from them ([book/](book/index.md); also on the web at
+  <https://ctbot000.github.io/ctb-code/book/>).
 
 ## Run it
 

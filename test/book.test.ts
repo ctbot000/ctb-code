@@ -1,0 +1,125 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { parseContents } from '../src/shared/book'
+
+// The book (book/) and the guide (docs/) are read in the app, on GitHub and
+// on the tutorials site, and the book grows a run at a time. These keep its
+// contents in step with its pages, and every link in both pointing at a
+// page, a file or a line that is still there.
+
+const root = join(__dirname, '..')
+const read = (path: string) => readFileSync(join(root, path), 'utf8')
+
+describe('parseContents', () => {
+  const contents = parseContents(`# A Book
+
+Some words, and a [link](elsewhere.md) outside the contents.
+
+## Contents
+
+### Part I · Basics
+
+1. [Tokens](tokens.md): what a model reads, and
+   *why* it is counted
+2. [The next token](the-next-token.md)
+
+- **Attention**: still to come
+- Training
+
+### Part II · Agents
+
+3. [Tools](tools.md): the [loop](../docs/02-the-agent-loop.md) and \`Read\`
+
+## Afterword
+
+- [Not a chapter](afterword.md)
+`)
+
+  it('reads the parts, the chapters in order, and the chapters still to come', () => {
+    expect(contents.title).toBe('A Book')
+    expect(contents.parts.map((p) => p.title)).toEqual(['Part I · Basics', 'Part II · Agents'])
+    expect(contents.chapters.map((c) => [c.number, c.slug, c.title])).toEqual([
+      [1, 'tokens', 'Tokens'],
+      [2, 'the-next-token', 'The next token'],
+      [3, 'tools', 'Tools']
+    ])
+    expect(contents.parts[0]!.items.filter((i) => i.kind === 'planned').map((i) => i.title)).toEqual(['Attention', 'Training'])
+    expect(contents.misnumbered).toEqual([])
+  })
+
+  it('keeps a summary as plain text, over wrapped lines', () => {
+    expect(contents.chapters[0]!.summary).toBe('What a model reads, and why it is counted')
+    expect(contents.chapters[1]!.summary).toBe('')
+    expect(contents.chapters[2]!.summary).toBe('The loop and Read')
+  })
+
+  it('says when a written number is not the place in reading order', () => {
+    expect(parseContents('## Contents\n\n### P\n\n1. [A](a.md)\n3. [B](b.md)\n').misnumbered).toEqual(['3. B is chapter 2'])
+  })
+})
+
+describe('the book', () => {
+  const contents = parseContents(read('book/index.md'))
+  const pages = readdirSync(join(root, 'book')).filter((f) => f.endsWith('.md'))
+
+  it('has a page for every chapter in its contents, and no page left out of them', () => {
+    expect(contents.title).toBe('CTB Code Internal')
+    expect(contents.chapters.length).toBeGreaterThan(0)
+    const listed = contents.chapters.map((c) => `${c.slug}.md`)
+    for (const file of listed) expect(pages, file).toContain(file)
+    expect(pages.filter((f) => f !== 'index.md').sort()).toEqual([...listed].sort())
+    expect(new Set(listed).size).toBe(listed.length)
+  })
+
+  it('numbers its chapters in reading order, each titled as its page is', () => {
+    expect(contents.misnumbered).toEqual([])
+    for (const chapter of contents.chapters) {
+      expect(/^#\s+(.+)$/m.exec(read(`book/${chapter.slug}.md`))?.[1], chapter.slug).toBe(chapter.title)
+      expect(chapter.summary, chapter.slug).not.toBe('')
+    }
+  })
+})
+
+describe('links in the book and the guide', () => {
+  const files = [
+    ...readdirSync(join(root, 'book')).map((f) => `book/${f}`),
+    ...readdirSync(join(root, 'docs')).map((f) => `docs/${f}`)
+  ].filter((f) => f.endsWith('.md'))
+
+  // [text](target): every relative link, with the line it is on.
+  const links = files.flatMap((file) =>
+    [...read(file).matchAll(/\]\(([^)\s]+)\)/g)]
+      .map((m) => m[1]!)
+      .filter((target) => !/^(https?:|mailto:|#)/.test(target))
+      .map((target) => ({ file, target }))
+  )
+
+  it('point at pages and files that exist', () => {
+    expect(links.length).toBeGreaterThan(50)
+    for (const { file, target } of links) {
+      const path = normalize(join(dirname(file), decodeURIComponent(target.split('#')[0]!)))
+      expect(existsSync(join(root, path)), `${file} → ${target}`).toBe(true)
+    }
+  })
+
+  it('to a page, name a page of the guide or the book: the app and the site have no others', () => {
+    for (const { file, target } of links) {
+      const path = target.split('#')[0]!
+      if (!path.endsWith('.md')) continue
+      expect(normalize(join(dirname(file), path)), `${file} → ${target}`).toMatch(/^(docs|book)\/[\w-]+\.md$/)
+    }
+  })
+
+  it('into the source, name a line that is still there', () => {
+    for (const { file, target } of links) {
+      const [path, anchor] = target.split('#')
+      if (!anchor || !/\.(ts|tsx|mjs)$/.test(path!)) continue
+      const text = decodeURIComponent(anchor)
+      const source = read(normalize(join(dirname(file), path!)))
+      const line = /^L(\d+)$/.exec(text)
+      if (line) expect(Number(line[1]), `${file} → ${target}`).toBeLessThanOrEqual(source.split('\n').length)
+      else expect(source.includes(text), `${file} → ${target}`).toBe(true)
+    }
+  })
+})

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useStore } from '../state/store'
+import { Book } from './Book'
 import { Learn } from './Learn'
 import { NewSession } from './NewSession'
 import { SessionView } from './SessionView'
@@ -24,6 +25,7 @@ export function App() {
         {view === 'home' && <NewSession />}
         {view === 'session' && <SessionView />}
         {view === 'learn' && <Learn />}
+        {view === 'book' && <Book />}
         {view === 'settings' && <SettingsView />}
       </main>
       {error && (
