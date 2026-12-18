@@ -114,8 +114,10 @@ prefix:
 - **GLM on Z.ai** caches automatically and reports
   `prompt_tokens_details.cached_tokens`.
 - **Ollama** keeps the model and the processed prompt in memory
-  (`keep_alive: 30m`), so only new tokens are evaluated. It reports only
-  those, which is why CTB Code also estimates the full size itself.
+  (`keep_alive: 30m`), so only new tokens are evaluated. It reports the
+  whole prompt as `prompt_eval_count` and the part it reused as
+  `prompt_eval_cached_count`, which the local lane shows as *from cache*.
+  Changing an early message, as a trim does, leaves little to reuse.
 
 Compare the *in* and *from cache* numbers at the end of a turn: most of a
 long turn's input usually comes from the cache.

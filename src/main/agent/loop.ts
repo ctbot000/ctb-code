@@ -213,8 +213,9 @@ export class AgentLoop {
         turnUsage = addUsage(turnUsage, response.usage)
         const promptTokens = response.usage.inputTokens + response.usage.cacheReadTokens + response.usage.cacheWriteTokens
         this.host.patchItem(marker, { promptTokens, outputTokens: response.usage.outputTokens, durationMs })
-        // Ollama reports only the tokens it had to evaluate (not its cached
-        // prefix), so never let the meter fall below our own estimate.
+        // A server may count only the tokens it had to evaluate, leaving out a
+        // prefix it had cached, so never let the meter fall below our own
+        // estimate.
         this.lastPromptTokens = Math.max(
           promptTokens + response.usage.outputTokens,
           estimateTokens(system) + estimateTokens(JSON.stringify(this.specs)) + estimateMessageTokens(this.history)

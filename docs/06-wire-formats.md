@@ -85,7 +85,7 @@ until the call is complete and validated.
 |---|---|---|---|---|
 | Anthropic | `input_tokens` | `output_tokens` | `cache_read_input_tokens`, `cache_creation_input_tokens` | `stop_reason`: `tool_use`, `end_turn`, `max_tokens`, `refusal` |
 | OpenAI | `prompt_tokens` | `completion_tokens` | `prompt_tokens_details.cached_tokens` | `finish_reason`: `tool_calls`, `stop`, `length`, (Z.ai) `sensitive` |
-| Ollama | `prompt_eval_count` | `eval_count` | — | `done_reason`: `stop`, `length` |
+| Ollama | `prompt_eval_count` | `eval_count` | `prompt_eval_cached_count` | `done_reason`: `stop`, `length` |
 
 Each adapter maps these onto one neutral form, so the loop asks one question:
 did the model call a tool?

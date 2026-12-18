@@ -18,7 +18,8 @@ import { ProviderError } from './types'
 // Wire format: like OpenAI's, but tool-call `arguments` are an object rather
 // than a JSON string, calls have no ids (results name the tool instead), the
 // stream is newline-delimited JSON instead of SSE, and token counts come in
-// the final chunk as prompt_eval_count / eval_count.
+// the final chunk as prompt_eval_count / eval_count, with the part of the
+// prompt reused from Ollama's cache as prompt_eval_cached_count.
 
 export interface OllamaOptions {
   host: string
@@ -157,10 +158,14 @@ export class OllamaProvider implements Provider {
     if (promptTokens >= this.numCtx - 16) {
       notes.push(`The prompt filled the whole ${this.numCtx}-token window; Ollama may have cut the start of the conversation.`)
     }
+    // prompt_eval_count is the whole prompt; prompt_eval_cached_count (not in
+    // the client's types) is the start of it that Ollama still had processed
+    // from the last request, and did not read again.
+    const cached = Math.min(promptTokens, (last as { prompt_eval_cached_count?: number } | null)?.prompt_eval_cached_count ?? 0)
     const usage: Usage = {
-      inputTokens: promptTokens,
+      inputTokens: promptTokens - cached,
       outputTokens: last?.eval_count ?? 0,
-      cacheReadTokens: 0,
+      cacheReadTokens: cached,
       cacheWriteTokens: 0,
       reasoningTokens: 0
     }
