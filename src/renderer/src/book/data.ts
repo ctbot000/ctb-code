@@ -1,0 +1,84 @@
+// The recorded run the book's figures are drawn from: the daily-reward task
+// of 2026-12-16, extracted by scripts/book-data.mjs from
+// docs/sessions/2026-12-16-daily-reward.json.
+import run from '@book/data/2026-12-16-daily-reward.json'
+import nextToken from '@book/data/next-token.json'
+
+export interface RunTool {
+  name: string
+  label: string
+  /** The result's length in characters, as the model got it. */
+  chars: number
+  error: boolean
+}
+
+export interface RunRequest {
+  n: number
+  /** Prompt tokens, as the server counted them (null: not recorded). */
+  prompt: number | null
+  output: number | null
+  ms: number | null
+  /** Prompt tokens the server reused from the request before. */
+  cached: number | null
+  firstByteMs: number | null
+  /** Ollama only: time spent reading the prompt, and writing the answer. */
+  readMs: number | null
+  writeMs: number | null
+  /** Tool results the loop turned into stubs just before this request. */
+  trimmedBefore: number
+  /** Characters of the answer, as CTB Code's estimate counts them. */
+  said: { thinking: number; text: number; calls: number }
+  /** The model's reasoning before this answer, as it streamed. */
+  reasoning: string
+  tools: RunTool[]
+}
+
+export interface RunLane {
+  label: string
+  model: string
+  window: number
+  /** Characters of the task. */
+  task: number
+  /** Estimated tokens of the system prompt and tool schemas. */
+  fixed: number | null
+  /** The lane's last response, chunk by chunk as it streamed in. */
+  stream: { step: number; truncated: boolean; chunks: Array<{ kind: 'thinking' | 'text' | 'call'; text: string }> } | null
+  turn: {
+    requests: number
+    toolCalls: number
+    input: number
+    cacheRead: number
+    output: number
+    reasoning: number
+    costUsd: number
+    ms: number
+    stop: string
+  }
+  requests: RunRequest[]
+}
+
+export const RUN = run as unknown as { note: string; lanes: RunLane[] }
+export const ORNITH = RUN.lanes.find((lane) => lane.model.startsWith('ornith'))!
+export const GLM = RUN.lanes.find((lane) => lane.model.startsWith('glm'))!
+
+export interface Scored {
+  token: string
+  /** Natural log of its share of the whole vocabulary. */
+  logprob: number
+}
+
+export interface NextTokenData {
+  model: string
+  ollama: string
+  captured: string
+  options: string
+  /** Prompts, each with the likeliest next tokens the model gave it. */
+  sentences: Array<{ prompt: string; promptTokens: number; candidates: Scored[] }>
+  /** A line of code written greedily, one token at a time, with the runners-up at each step. */
+  walk: { prompt: string; steps: Array<Scored & { candidates: Scored[] }> }
+}
+
+export const NEXT_TOKEN = nextToken as unknown as NextTokenData
+
+/** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
+export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

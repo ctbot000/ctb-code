@@ -28,6 +28,13 @@
   --c-info: #4a6fb5;
   --c-info-soft: #e3eaf7;
   --c-code: #f3f1ea;
+  /* Chart series, in a fixed order (the book's figures): blue, orange, aqua,
+     checked for colour-blind separation on these surfaces; a warm grey for
+     everything else. */
+  --c-series-1: #257de0;
+  --c-series-2: #f47230;
+  --c-series-3: #00b894;
+  --c-series-other: #c9c5b9;
   color-scheme: light;
 }
 
@@ -54,6 +61,10 @@
   --c-info: #8aa8e6;
   --c-info-soft: #26304a;
   --c-code: #232320;
+  --c-series-1: #338ced;
+  --c-series-2: #e76624;
+  --c-series-3: #00a888;
+  --c-series-other: #55534d;
   color-scheme: dark;
 }
 
@@ -80,6 +91,10 @@
   --color-info: var(--c-info);
   --color-info-soft: var(--c-info-soft);
   --color-code: var(--c-code);
+  --color-series-1: var(--c-series-1);
+  --color-series-2: var(--c-series-2);
+  --color-series-3: var(--c-series-3);
+  --color-series-other: var(--c-series-other);
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-serif: ui-serif, 'New York', Georgia, 'Times New Roman', serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;

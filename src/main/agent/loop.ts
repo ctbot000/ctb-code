@@ -13,6 +13,7 @@ import type {
   TurnStats,
   Usage
 } from '@shared/types'
+import { IDLE_REQUESTS, maxReadChars, maxResultChars, REREAD_TIMES, TRIM_AT, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import type { Provider, StreamSink, ToolSpec, ModelResponse } from '../providers/types'
 import { ProviderError } from '../providers/types'
@@ -102,16 +103,9 @@ const SUMMARY_PROMPT =
 // tells it about them before it runs into them (docs/10-scorecard.md has the
 // run that showed why).
 
-/** When this many requests are left in a turn, the model is asked to wrap up. */
-export const WRAP_UP_LEFT = 5
-/** Requests without a Write or Edit after which the model is asked to start, or to answer. */
-export const IDLE_REQUESTS = 20
-/** Reading the same lines this many times in one turn earns a remark. */
-export const REREAD_TIMES = 3
-/** Old tool results are trimmed when the conversation passes this share of the window… */
-export const TRIM_AT = 0.7
-/** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */
-export const TRIM_TO = 0.3
+// The numbers themselves are in src/shared/loop-limits.ts, where the book's
+// figures can show them too.
+export { IDLE_REQUESTS, REREAD_TIMES, TRIM_AT, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
 
 export class AgentLoop {
   history: Message[] = []
@@ -141,12 +135,12 @@ export class AgentLoop {
 
   /** The longest tool result we hand back, scaled to the model's window. */
   get maxResultChars(): number {
-    return Math.max(3000, Math.min(60_000, Math.floor(this.config.contextWindow * 3.5 * 0.15)))
+    return maxResultChars(this.config.contextWindow)
   }
 
   /** The most one Read returns: about 8% of the window, so a small window holds several files. */
   get maxReadChars(): number {
-    return Math.min(this.maxResultChars, Math.max(3000, Math.floor(this.config.contextWindow * 3.5 * 0.08)))
+    return maxReadChars(this.config.contextWindow)
   }
 
   /** Run one user turn to completion: as many model requests as it takes. */

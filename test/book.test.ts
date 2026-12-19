@@ -123,3 +123,33 @@ describe('links in the book and the guide', () => {
     }
   })
 })
+
+describe('the book’s figures', () => {
+  const pages = readdirSync(join(root, 'book')).filter((f) => f.endsWith('.md'))
+  const used = pages.flatMap((page) => [...read(`book/${page}`).matchAll(/^```widget[ \t]+(\S+)/gm)].map((m) => ({ page, name: m[1]! })))
+
+  it('names only figures that exist, and uses every one', async () => {
+    const { WIDGET_NAMES, isWidgetName } = await import('../src/renderer/src/book/names')
+    expect(used.filter((u) => !isWidgetName(u.name))).toEqual([])
+    expect(WIDGET_NAMES.filter((name) => !used.some((u) => u.name === name))).toEqual([])
+    for (const name of WIDGET_NAMES) expect(existsSync(join(root, 'src/renderer/src/book/widgets', `${widgetFile(name)}.tsx`)), name).toBe(true)
+  })
+
+  it('gives every figure a caption', () => {
+    for (const page of pages) {
+      for (const m of read(`book/${page}`).matchAll(/^```widget[ \t]+(\S+)\n([\s\S]*?)^```/gm)) expect(m[2]!.trim(), `${page}: ${m[1]}`).not.toBe('')
+    }
+  })
+
+  it('draws from data that still matches the recorded session', async () => {
+    // @ts-expect-error: a plain script, with no types of its own
+    const { extractRun } = await import('../scripts/book-data.mjs')
+    const recording = JSON.parse(read('docs/sessions/2026-12-16-daily-reward.json'))
+    expect(JSON.parse(read('book/data/2026-12-16-daily-reward.json'))).toEqual(JSON.parse(JSON.stringify(extractRun(recording))))
+  })
+})
+
+/** token-stream → TokenStream */
+function widgetFile(name: string): string {
+  return name.replace(/(^|-)(\w)/g, (_, __, c: string) => c.toUpperCase())
+}

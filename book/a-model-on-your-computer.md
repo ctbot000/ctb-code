@@ -45,6 +45,11 @@ model's full 256K would take 8 GiB
 ([The window and the cache](the-window-and-the-cache.md)). The run's window
 was set by what fit, not by what the task needed.
 
+```widget memory-fit
+ornith's weights at any number of bits a weight, and its cache at any
+window, against the laptop's 16 GB.
+```
+
 ## Why writing is slow
 
 To write one token, the model has to compute with every one of its weights,
@@ -55,6 +60,11 @@ memory bandwidth as 153 GB/s
 6 GB a token, that allows at most some 25 tokens a second. The run got
 12.6. Reading the KV cache costs memory traffic too, and a fanless laptop
 slows itself down as it warms up, which is part of the gap.
+
+```widget speed-limit
+The ceiling on writing speed, memory bandwidth over what is read for each
+token, against what the run measured.
+```
 
 Reading a prompt is different. Its tokens are all there at once, so each
 weight read from memory is used for many tokens before the next is read.
@@ -70,6 +80,10 @@ requests, the tools and CTB Code itself.
 
 The same task took GLM-5.4 on Z.ai's servers under six minutes, and its
 answers streamed at about 75 tokens a second.
+
+```widget time-split
+Both turns on one scale: reading, writing, and everything else.
+```
 
 ## Local or hosted
 

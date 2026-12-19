@@ -1,0 +1,37 @@
+// The book's figures and tools, by the name a chapter uses to place one:
+//
+//   ```widget tokenizer
+//   A sentence on what it shows (the caption; on GitHub, all that shows).
+//   ```
+//
+// Widget.tsx draws each; test/book.test.ts checks that every name a chapter
+// uses is here, and every name here is used.
+
+export const WIDGET_NAMES = [
+  'book-map',
+  'token-stream',
+  'tokenizer',
+  'next-token',
+  'token-walk',
+  'chat-template',
+  'resend',
+  'turn-cost',
+  'kv-cache',
+  'cache-timeline',
+  'trim-sim',
+  'memory-fit',
+  'speed-limit',
+  'time-split',
+  'tool-call-flow',
+  'call-parser',
+  'turn-timeline',
+  'cap-reminders',
+  'streak-merge',
+  'hedge-finder'
+] as const
+
+export type WidgetName = (typeof WIDGET_NAMES)[number]
+
+export function isWidgetName(name: string): name is WidgetName {
+  return (WIDGET_NAMES as readonly string[]).includes(name)
+}

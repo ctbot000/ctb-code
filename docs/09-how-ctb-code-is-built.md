@@ -89,6 +89,7 @@ markers back when it opens, worked out from that saved conversation
 | Where | What |
 |---|---|
 | [main/agent/loop.ts](../src/main/agent/loop.ts) | the agent loop |
+| [shared/loop-limits.ts](../src/shared/loop-limits.ts) | the loop's limits: when it trims, how much a tool may return, when it reminds the model |
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
@@ -102,8 +103,10 @@ markers back when it opens, worked out from that saved conversation
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
 | [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader that this guide and the book share, and the source beside them |
 | [shared/book.ts](../src/shared/book.ts) | the book's parts and chapters, read from its contents page |
+| [renderer/src/book/](../src/renderer/src/book/Widget.tsx) | the book's figures and tools, and the logic they run, such as the replay of a run's trims |
+| [renderer/src/book-web.tsx](../src/renderer/src/book-web.tsx) | the book on the web: the same reader and figures as a page of the site |
 | [renderer/src/viewer.tsx](../src/renderer/src/viewer.tsx) | the session viewer: the same interface on a web page, showing a recorded session read-only |
-| [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, and the tutorials site |
+| [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, a run's numbers for the book's figures, and the tutorials site |
 | [docs/](01-what-is-a-coding-agent.md) | these chapters |
 | [book/](../book/index.md) | the book, CTB Code Internal |
 
@@ -115,6 +118,7 @@ markers back when it opens, worked out from that saved conversation
 | Build | electron-vite (Vite), TypeScript |
 | UI | React, Tailwind CSS, lucide-react icons, zustand for state |
 | Markdown and code | react-markdown, remark-gfm, rehype-highlight (highlight.js) |
+| The book's figures | recharts for charts; gpt-tokenizer for the tokenizer |
 | Model APIs | `@anthropic-ai/sdk`, `openai`, `ollama` |
 | Claude Code | `@anthropic-ai/claude-agent-sdk` |
 | Tool input schemas | zod |
@@ -125,7 +129,8 @@ markers back when it opens, worked out from that saved conversation
 ## Tests
 
 - `npm test`: unit tests of the loop (against a scripted mock model) and the
-  permission gate.
+  permission gate, and of the book: its contents, its links, and the logic
+  behind its figures.
 - `npm run e2e`: Playwright starts the built app with a mock
   OpenAI-compatible server, creates a session, approves a command, and checks
   the transcript and the inspector.

@@ -24,6 +24,9 @@
       ],
       "@renderer/*": [
         "./src/renderer/src/*"
+      ],
+      "@book/*": [
+        "./book/*"
       ]
     }
   },

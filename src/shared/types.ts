@@ -169,7 +169,8 @@ export type TranscriptItem =
       step: number
       /**
        * Input tokens the provider counted for the request, cached ones included.
-       * Ollama counts only what it had to process, the part its cache missed.
+       * Ollama counts the whole prompt too (prompt_eval_count), the part it
+       * reused from its cache among them.
        */
       promptTokens?: number
       outputTokens?: number

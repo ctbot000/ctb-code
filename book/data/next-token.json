@@ -1,0 +1,688 @@
+{
+ "note": "Captured by scripts/book-capture.mjs. Do not edit by hand.",
+ "model": "ornith-1.5:9b",
+ "ollama": "0.40.22",
+ "captured": "2026-12-19 (KST)",
+ "options": "raw prompt, temperature 0, top_logprobs 20 (sentences) and 5 (walk)",
+ "sentences": [
+  {
+   "prompt": "You get 10 coins on the first day and 2 more for each day in a",
+   "promptTokens": 19,
+   "candidates": [
+    {
+     "token": " row",
+     "logprob": -0.59446
+    },
+    {
+     "token": " ",
+     "logprob": -2.04173
+    },
+    {
+     "token": " month",
+     "logprob": -2.18127
+    },
+    {
+     "token": " week",
+     "logprob": -3.10323
+    },
+    {
+     "token": " certain",
+     "logprob": -4.02208
+    },
+    {
+     "token": " new",
+     "logprob": -4.15179
+    },
+    {
+     "token": " year",
+     "logprob": -4.9506
+    },
+    {
+     "token": " game",
+     "logprob": -5.0248
+    },
+    {
+     "token": " series",
+     "logprob": -5.19439
+    },
+    {
+     "token": " period",
+     "logprob": -5.43452
+    },
+    {
+     "token": " sequence",
+     "logprob": -5.51197
+    },
+    {
+     "token": " ten",
+     "logprob": -5.60436
+    },
+    {
+     "token": " consecutive",
+     "logprob": -5.77084
+    },
+    {
+     "token": " given",
+     "logprob": -5.85481
+    },
+    {
+     "token": " savings",
+     "logprob": -5.9088
+    },
+    {
+     "token": " one",
+     "logprob": -5.95079
+    },
+    {
+     "token": " $",
+     "logprob": -6.10555
+    },
+    {
+     "token": " summer",
+     "logprob": -6.12764
+    },
+    {
+     "token": " two",
+     "logprob": -6.15536
+    },
+    {
+     "token": " competition",
+     "logprob": -6.29174
+    }
+   ]
+  },
+  {
+   "prompt": "Miss a day, and your run starts again from",
+   "promptTokens": 10,
+   "candidates": [
+    {
+     "token": " scratch",
+     "logprob": -1.05944
+    },
+    {
+     "token": " the",
+     "logprob": -1.14704
+    },
+    {
+     "token": " zero",
+     "logprob": -1.74274
+    },
+    {
+     "token": " ",
+     "logprob": -3.21955
+    },
+    {
+     "token": " square",
+     "logprob": -4.11169
+    },
+    {
+     "token": " day",
+     "logprob": -4.48174
+    },
+    {
+     "token": " where",
+     "logprob": -4.64745
+    },
+    {
+     "token": " a",
+     "logprob": -4.91517
+    },
+    {
+     "token": " that",
+     "logprob": -5.40184
+    },
+    {
+     "token": " $",
+     "logprob": -5.57715
+    },
+    {
+     "token": " your",
+     "logprob": -5.66073
+    },
+    {
+     "token": "\n",
+     "logprob": -5.97304
+    },
+    {
+     "token": " Day",
+     "logprob": -6.13604
+    },
+    {
+     "token": " step",
+     "logprob": -6.1598
+    },
+    {
+     "token": " __",
+     "logprob": -6.24443
+    },
+    {
+     "token": " one",
+     "logprob": -6.48873
+    },
+    {
+     "token": " Zero",
+     "logprob": -6.58397
+    },
+    {
+     "token": " nothing",
+     "logprob": -6.81315
+    },
+    {
+     "token": " point",
+     "logprob": -6.81898
+    },
+    {
+     "token": " this",
+     "logprob": -7.00723
+    }
+   ]
+  },
+  {
+   "prompt": "A daily reward gives the player ten",
+   "promptTokens": 7,
+   "candidates": [
+    {
+     "token": " (",
+     "logprob": -1.75556
+    },
+    {
+     "token": " percent",
+     "logprob": -2.65157
+    },
+    {
+     "token": " gold",
+     "logprob": -2.8736
+    },
+    {
+     "token": " times",
+     "logprob": -2.92294
+    },
+    {
+     "token": " free",
+     "logprob": -2.92923
+    },
+    {
+     "token": " coins",
+     "logprob": -3.21246
+    },
+    {
+     "token": " extra",
+     "logprob": -3.92337
+    },
+    {
+     "token": " random",
+     "logprob": -3.99146
+    },
+    {
+     "token": " points",
+     "logprob": -4.07931
+    },
+    {
+     "token": " tokens",
+     "logprob": -4.16984
+    },
+    {
+     "token": " ",
+     "logprob": -4.25384
+    },
+    {
+     "token": " units",
+     "logprob": -4.30279
+    },
+    {
+     "token": " gems",
+     "logprob": -4.39401
+    },
+    {
+     "token": " thousand",
+     "logprob": -4.4423
+    },
+    {
+     "token": " bonus",
+     "logprob": -4.45125
+    },
+    {
+     "token": " additional",
+     "logprob": -4.6165
+    },
+    {
+     "token": " chances",
+     "logprob": -4.65428
+    },
+    {
+     "token": " items",
+     "logprob": -4.68709
+    },
+    {
+     "token": " crystals",
+     "logprob": -4.76001
+    },
+    {
+     "token": " of",
+     "logprob": -4.86928
+    }
+   ]
+  }
+ ],
+ "walk": {
+  "prompt": "// Coins for the daily reward: 10 on the first day, 2 more each day after.\nfunction dailyCoins(day) {\n  return",
+  "steps": [
+   {
+    "token": " ",
+    "logprob": -0.33367,
+    "candidates": [
+     {
+      "token": " ",
+      "logprob": -0.33367
+     },
+     {
+      "token": " day",
+      "logprob": -1.39344
+     },
+     {
+      "token": " (",
+      "logprob": -3.63741
+     },
+     {
+      "token": " Math",
+      "logprob": -5.30953
+     },
+     {
+      "token": " ((",
+      "logprob": -7.58534
+     }
+    ]
+   },
+   {
+    "token": "1",
+    "logprob": -0.02912,
+    "candidates": [
+     {
+      "token": "1",
+      "logprob": -0.02912
+     },
+     {
+      "token": "8",
+      "logprob": -4.31575
+     },
+     {
+      "token": "2",
+      "logprob": -4.6799
+     },
+     {
+      "token": "3",
+      "logprob": -6.71021
+     },
+     {
+      "token": "5",
+      "logprob": -6.77765
+     }
+    ]
+   },
+   {
+    "token": "0",
+    "logprob": -0.00552,
+    "candidates": [
+     {
+      "token": "0",
+      "logprob": -0.00552
+     },
+     {
+      "token": "2",
+      "logprob": -5.84581
+     },
+     {
+      "token": "1",
+      "logprob": -6.88615
+     },
+     {
+      "token": "5",
+      "logprob": -7.41664
+     },
+     {
+      "token": "8",
+      "logprob": -8.27316
+     }
+    ]
+   },
+   {
+    "token": " +",
+    "logprob": -0.00423,
+    "candidates": [
+     {
+      "token": " +",
+      "logprob": -0.00423
+     },
+     {
+      "token": " *",
+      "logprob": -5.87282
+     },
+     {
+      "token": " -",
+      "logprob": -6.95431
+     },
+     {
+      "token": "0",
+      "logprob": -8.2928
+     },
+     {
+      "token": ";",
+      "logprob": -9.87776
+     }
+    ]
+   },
+   {
+    "token": " (",
+    "logprob": -0.13369,
+    "candidates": [
+     {
+      "token": " (",
+      "logprob": -0.13369
+     },
+     {
+      "token": " ",
+      "logprob": -2.27218
+     },
+     {
+      "token": " Math",
+      "logprob": -4.31086
+     },
+     {
+      "token": " day",
+      "logprob": -5.30481
+     },
+     {
+      "token": " ((",
+      "logprob": -5.69384
+     }
+    ]
+   },
+   {
+    "token": "day",
+    "logprob": -0.00713,
+    "candidates": [
+     {
+      "token": "day",
+      "logprob": -0.00713
+     },
+     {
+      "token": "2",
+      "logprob": -5.30033
+     },
+     {
+      "token": "Math",
+      "logprob": -6.56539
+     },
+     {
+      "token": "1",
+      "logprob": -7.77355
+     },
+     {
+      "token": "Number",
+      "logprob": -10.05985
+     }
+    ]
+   },
+   {
+    "token": " -",
+    "logprob": -0.02353,
+    "candidates": [
+     {
+      "token": " -",
+      "logprob": -0.02353
+     },
+     {
+      "token": " >",
+      "logprob": -4.09753
+     },
+     {
+      "token": " ===",
+      "logprob": -6.15474
+     },
+     {
+      "token": " *",
+      "logprob": -6.40947
+     },
+     {
+      "token": " >=",
+      "logprob": -6.62514
+     }
+    ]
+   },
+   {
+    "token": " ",
+    "logprob": -0.00042,
+    "candidates": [
+     {
+      "token": " ",
+      "logprob": -0.00042
+     },
+     {
+      "token": " (",
+      "logprob": -9.88179
+     },
+     {
+      "token": "1",
+      "logprob": -10.17204
+     },
+     {
+      "token": ".",
+      "logprob": -10.88418
+     },
+     {
+      "token": ",",
+      "logprob": -10.9726
+     }
+    ]
+   },
+   {
+    "token": "1",
+    "logprob": -0.00024,
+    "candidates": [
+     {
+      "token": "1",
+      "logprob": -0.00024
+     },
+     {
+      "token": "2",
+      "logprob": -8.75594
+     },
+     {
+      "token": "0",
+      "logprob": -10.76838
+     },
+     {
+      "token": ")",
+      "logprob": -11.00521
+     },
+     {
+      "token": " ",
+      "logprob": -11.0078
+     }
+    ]
+   },
+   {
+    "token": ")",
+    "logprob": -0.00741,
+    "candidates": [
+     {
+      "token": ")",
+      "logprob": -0.00741
+     },
+     {
+      "token": ");",
+      "logprob": -4.91907
+     },
+     {
+      "token": ")*",
+      "logprob": -10.57809
+     },
+     {
+      "token": ").",
+      "logprob": -11.28368
+     },
+     {
+      "token": "),",
+      "logprob": -12.33565
+     }
+    ]
+   },
+   {
+    "token": " *",
+    "logprob": -0.00016,
+    "candidates": [
+     {
+      "token": " *",
+      "logprob": -0.00016
+     },
+     {
+      "token": "\n",
+      "logprob": -10.39247
+     },
+     {
+      "token": " //",
+      "logprob": -10.39428
+     },
+     {
+      "token": " ;",
+      "logprob": -11.60657
+     },
+     {
+      "token": " **",
+      "logprob": -11.74228
+     }
+    ]
+   },
+   {
+    "token": " ",
+    "logprob": -0.00061,
+    "candidates": [
+     {
+      "token": " ",
+      "logprob": -0.00061
+     },
+     {
+      "token": " (",
+      "logprob": -7.72966
+     },
+     {
+      "token": " Math",
+      "logprob": -10.32348
+     },
+     {
+      "token": " ...",
+      "logprob": -10.86612
+     },
+     {
+      "token": " BigInt",
+      "logprob": -11.54365
+     }
+    ]
+   },
+   {
+    "token": "2",
+    "logprob": -0.00203,
+    "candidates": [
+     {
+      "token": "2",
+      "logprob": -0.00203
+     },
+     {
+      "token": "1",
+      "logprob": -6.921
+     },
+     {
+      "token": "3",
+      "logprob": -7.87895
+     },
+     {
+      "token": "0",
+      "logprob": -8.05762
+     },
+     {
+      "token": "5",
+      "logprob": -9.25148
+     }
+    ]
+   },
+   {
+    "token": ";",
+    "logprob": -0.00989,
+    "candidates": [
+     {
+      "token": ";",
+      "logprob": -0.00989
+     },
+     {
+      "token": "\n",
+      "logprob": -4.72614
+     },
+     {
+      "token": " //",
+      "logprob": -8.37452
+     },
+     {
+      "token": "  ",
+      "logprob": -8.63524
+     },
+     {
+      "token": " ",
+      "logprob": -8.9213
+     }
+    ]
+   },
+   {
+    "token": "\n",
+    "logprob": -0.10886,
+    "candidates": [
+     {
+      "token": "\n",
+      "logprob": -0.10886
+     },
+     {
+      "token": " //",
+      "logprob": -2.8629
+     },
+     {
+      "token": "  ",
+      "logprob": -3.57801
+     },
+     {
+      "token": " ",
+      "logprob": -4.46848
+     },
+     {
+      "token": "     ",
+      "logprob": -6.47099
+     }
+    ]
+   },
+   {
+    "token": "}",
+    "logprob": -0.00099,
+    "candidates": [
+     {
+      "token": "}",
+      "logprob": -0.00099
+     },
+     {
+      "token": "};",
+      "logprob": -7.56425
+     },
+     {
+      "token": " ",
+      "logprob": -8.57115
+     },
+     {
+      "token": "console",
+      "logprob": -9.73986
+     },
+     {
+      "token": "//",
+      "logprob": -9.74362
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,4 +1,5 @@
 import { Library } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { bookContents, bookIndex, bookPage } from '../lib/library'
 import { useStore } from '../state/store'
 import { PageButton, Reader } from './Reader'
@@ -7,7 +8,7 @@ import { PageButton, Reader } from './Reader'
 // parts and chapters in the order book/index.md lists them, with the
 // chapters still to come shown but not yet links.
 
-export function Book() {
+export function Book({ actions }: { actions?: ReactNode } = {}) {
   const chapterSlug = useStore((s) => s.bookChapter)
   const openBook = useStore((s) => s.openBook)
   const chapters = bookContents.chapters
@@ -23,6 +24,22 @@ export function Book() {
       heading={bookContents.title}
       page={page}
       next={next && { title: next.title, open: () => openBook(next.slug) }}
+      actions={actions}
+      compactNav={
+        <select
+          aria-label="Chapter"
+          value={page === bookIndex ? '' : page.slug}
+          onChange={(event) => openBook(event.target.value || null)}
+          className="w-full rounded-md border border-line bg-panel px-2 py-1 text-[13px] text-ink"
+        >
+          <option value="">Contents</option>
+          {chapters.map((c) => (
+            <option key={c.slug} value={c.slug}>
+              {c.number}. {c.title}
+            </option>
+          ))}
+        </select>
+      }
       nav={
         <>
           <PageButton title="Contents" active={page === bookIndex} onClick={() => openBook(null)} />

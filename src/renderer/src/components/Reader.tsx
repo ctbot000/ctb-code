@@ -5,7 +5,8 @@ import { FileCode, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { pageLink, type Page, type Shelf } from '../lib/library'
 import { useStore } from '../state/store'
-import { Markdown } from './Markdown'
+import { Widget } from '../book/Widget'
+import { Markdown, type BlockRenderer } from './Markdown'
 import { IconButton, Spinner } from './ui'
 
 // The reader that Learn (the guide) and Book (CTB Code Internal) share: a
@@ -38,13 +39,18 @@ function sourceKey(repoPath: string): string | undefined {
   })
 }
 
+/** The book's ```widget blocks: the figure or tool each names, its text the caption. */
+const drawBlock: BlockRenderer = (lang, meta, text) => (lang === 'widget' ? <Widget name={meta.trim()} caption={text.trim()} /> : null)
+
 export function Reader({
   shelf,
   icon,
   heading,
   nav,
   page,
-  next
+  next,
+  compactNav,
+  actions
 }: {
   shelf: Shelf
   icon: ReactNode
@@ -52,6 +58,10 @@ export function Reader({
   nav: ReactNode
   page: Page
   next?: { title: string; open: () => void }
+  /** The list of pages on a narrow screen, where the side list is hidden. */
+  compactNav?: ReactNode
+  /** Links at the right end of the header (the book on the web has some). */
+  actions?: ReactNode
 }) {
   const openLearn = useStore((s) => s.openLearn)
   const openBook = useStore((s) => s.openBook)
@@ -83,13 +93,16 @@ export function Reader({
     <div className="flex h-full min-h-0 flex-col">
       <div className="drag flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
         <span className="text-muted">{icon}</span>
-        <span className="text-[14px] font-semibold">{heading}</span>
+        <span className="truncate text-[14px] font-semibold">{heading}</span>
+        {actions && <div className="no-drag ml-auto flex shrink-0 items-center gap-3 text-[12.5px] text-muted">{actions}</div>}
       </div>
+      {compactNav && <div className="no-drag shrink-0 border-b border-line px-5 py-2 sm:hidden">{compactNav}</div>}
       <div className="flex min-h-0 flex-1">
-        <nav className="w-60 shrink-0 overflow-y-auto border-r border-line p-3">{nav}</nav>
-        <div ref={content} className={clsx('min-w-0 overflow-y-auto', source ? 'w-1/2 border-r border-line' : 'flex-1')}>
-          <article className="mx-auto max-w-3xl px-8 py-8 text-[14.5px]">
-            <Markdown text={page.markdown} onLink={onLink} />
+        <nav className="hidden w-60 shrink-0 overflow-y-auto border-r border-line p-3 sm:block">{nav}</nav>
+        {/* On a narrow screen the source takes the page's place until it is closed. */}
+        <div ref={content} className={clsx('min-w-0 overflow-y-auto', source ? 'hidden border-r border-line sm:block sm:w-1/2' : 'flex-1')}>
+          <article className="mx-auto max-w-3xl px-5 py-8 text-[14.5px] sm:px-8">
+            <Markdown text={page.markdown} onLink={onLink} block={drawBlock} />
             {next && (
               <button onClick={next.open} className="mt-10 w-full rounded-xl border border-line p-4 text-left hover:bg-hover">
                 <div className="text-[12px] text-muted">Next</div>

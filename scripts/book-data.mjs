@@ -1,0 +1,201 @@
+// The numbers behind the book's charts, taken from a recorded session
+// (docs/sessions/, scripts/export-session.mjs writes them): per lane, every
+// model request of the turn with its prompt, what of it came from the cache,
+// its timings, what its answer held and the tool calls it asked for, and the
+// trims between them. The trims are replayed in the book's own figures
+// (src/renderer/src/book/logic/trim.ts), so each lane also keeps what CTB
+// Code's estimate counted: the answers' characters, the task, and the system
+// prompt with the tool schemas.
+//
+//   node scripts/book-data.mjs 2026-12-16-daily-reward
+//
+// writes book/data/<name>.json. test/book.test.ts checks that it still
+// matches the session it came from.
+import { readFileSync, writeFileSync } from 'node:fs'
+
+export function extractRun(recording) {
+  return {
+    note: 'Extracted by scripts/book-data.mjs from the recorded session. Do not edit by hand.',
+    lanes: recording.session.lanes.map((lane) => extractLane(lane))
+  }
+}
+
+function extractLane(lane) {
+  const requests = []
+  let current = null
+  for (const item of lane.items) {
+    if (item.kind === 'step') {
+      current = {
+        n: item.step,
+        prompt: item.promptTokens ?? null,
+        output: item.outputTokens ?? null,
+        ms: item.durationMs == null ? null : Math.round(item.durationMs),
+        cached: null,
+        firstByteMs: null,
+        readMs: null,
+        writeMs: null,
+        trimmedBefore: 0,
+        said: { thinking: 0, text: 0, calls: 0 },
+        reasoning: '',
+        tools: []
+      }
+      requests.push(current)
+    } else if (!current) {
+      continue
+    } else if (item.kind === 'thinking') {
+      current.said.thinking += String(item.text ?? '').length
+      current.reasoning += String(item.text ?? '')
+    } else if (item.kind === 'assistant') {
+      current.said.text += String(item.text ?? '').length
+    } else if (item.kind === 'tool') {
+      // As estimateMessageTokens counts a call: its input as JSON, and its name.
+      const input = typeof item.input === 'string' ? item.input : JSON.stringify(item.input ?? {})
+      current.said.calls += input.length + item.name.length
+      current.tools.push({ name: item.name, label: toolLabel(item.name, item.input), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
+    }
+  }
+
+  // The trace holds the newest entries only: what each request's response
+  // said about its prompt, and the trims, placed before the request after them.
+  const bySeq = [...lane.trace].sort((a, b) => Number(a.seq) - Number(b.seq))
+  let pendingTrim = 0
+  for (const entry of bySeq) {
+    if (entry.kind === 'context') {
+      const match = /Trimmed (\d+)/.exec(entry.title)
+      if (match) pendingTrim += Number(match[1])
+    } else if (entry.kind === 'request') {
+      const request = requests.find((r) => r.n === Number(entry.step))
+      if (request) request.trimmedBefore = pendingTrim
+      pendingTrim = 0
+    } else if (entry.kind === 'response') {
+      const request = requests.find((r) => r.n === Number(entry.step))
+      if (!request) continue
+      const data = entry.data ?? {}
+      request.firstByteMs = data.headersMs == null ? null : Math.round(data.headersMs)
+      const { prompt, output, ...usage } = usageOf(String(data.body ?? ''))
+      Object.assign(request, usage)
+      // The response's own count fills in a request the transcript has no numbers for.
+      request.prompt ??= prompt ?? null
+      request.output ??= output ?? null
+    }
+  }
+
+  const turn = lane.items.find((item) => item.kind === 'turn')?.stats ?? {}
+  const task = lane.items.find((item) => item.kind === 'user')?.text ?? ''
+  return {
+    label: lane.profile.label,
+    model: lane.profile.model,
+    window: lane.profile.contextWindow,
+    task: task.length,
+    fixed: fixedOf(bySeq.find((entry) => entry.kind === 'request')?.data?.body),
+    stream: streamOf(bySeq.findLast((entry) => entry.kind === 'response')),
+    turn: {
+      requests: turn.steps,
+      toolCalls: turn.toolCalls,
+      input: turn.inputTokens,
+      cacheRead: turn.cacheReadTokens,
+      output: turn.outputTokens,
+      reasoning: turn.reasoningTokens,
+      costUsd: turn.costUsd,
+      ms: turn.durationMs,
+      stop: turn.stopReason
+    },
+    requests
+  }
+}
+
+/**
+ * What CTB Code's estimate counts before the history, in its own tokens of
+ * 3.5 characters: the system prompt and the tool schemas, as the loop holds
+ * them ({ name, description, inputSchema }), read back from a request body.
+ */
+function fixedOf(body) {
+  if (!body || typeof body !== 'object') return null
+  const system = typeof body.system === 'string' ? body.system : (body.messages ?? []).find((m) => m.role === 'system')?.content
+  if (typeof system !== 'string') return null
+  const specs = (body.tools ?? []).map((t) => {
+    const f = t.function ?? t
+    return { name: f.name, description: f.description, inputSchema: f.parameters ?? f.input_schema }
+  })
+  return Math.ceil(system.length / 3.5) + Math.ceil(JSON.stringify(specs).length / 3.5)
+}
+
+/** A response as it streamed in: each chunk's piece of thinking, of text, or of a tool call. */
+function streamOf(entry) {
+  if (!entry) return null
+  const chunks = []
+  for (const line of String(entry.data?.body ?? '').split('\n')) {
+    const text = line.startsWith('data: ') ? line.slice(6) : line
+    if (!text.startsWith('{')) continue
+    let chunk
+    try {
+      chunk = JSON.parse(text)
+    } catch {
+      continue
+    }
+    const delta = chunk.choices?.[0]?.delta ?? chunk.message ?? {}
+    const thinking = delta.reasoning_content ?? delta.thinking
+    if (thinking) chunks.push({ kind: 'thinking', text: thinking })
+    if (delta.content) chunks.push({ kind: 'text', text: delta.content })
+    for (const call of delta.tool_calls ?? []) {
+      const fn = call.function ?? {}
+      const args = typeof fn.arguments === 'string' ? fn.arguments : fn.arguments ? JSON.stringify(fn.arguments) : ''
+      const piece = `${fn.name ?? ''}${args}`
+      if (piece) chunks.push({ kind: 'call', text: piece })
+    }
+  }
+  return { step: Number(entry.step), truncated: Boolean(entry.data?.truncated), chunks }
+}
+
+/** What a response's last chunk says about the prompt: Ollama's JSON line, or an OpenAI-style usage block. */
+function usageOf(body) {
+  for (const line of body.split('\n').reverse()) {
+    const text = line.startsWith('data: ') ? line.slice(6) : line
+    if (!text.startsWith('{')) continue
+    let chunk
+    try {
+      chunk = JSON.parse(text)
+    } catch {
+      continue
+    }
+    if (chunk.done === true && chunk.prompt_eval_count != null) {
+      return {
+        prompt: chunk.prompt_eval_count,
+        output: chunk.eval_count,
+        cached: chunk.prompt_eval_cached_count ?? 0,
+        readMs: Math.round(chunk.prompt_eval_duration / 1e6),
+        writeMs: Math.round(chunk.eval_duration / 1e6)
+      }
+    }
+    if (chunk.usage?.prompt_tokens != null) {
+      return { prompt: chunk.usage.prompt_tokens, output: chunk.usage.completion_tokens, cached: chunk.usage.prompt_tokens_details?.cached_tokens ?? 0 }
+    }
+  }
+  return {}
+}
+
+/** A call in a few words: the file, the pattern or the command. */
+function toolLabel(name, input) {
+  let args = input
+  if (typeof input === 'string') {
+    try {
+      args = JSON.parse(input)
+    } catch {
+      args = {}
+    }
+  }
+  const pick = args?.file_path ?? args?.pattern ?? args?.command ?? args?.path ?? ''
+  const text = name === 'TodoWrite' ? 'the plan' : String(pick).replace(/\s+/g, ' ')
+  return text.length > 90 ? `${text.slice(0, 89)}…` : text
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const name = process.argv[2]
+  if (!name) {
+    console.error('Usage: node scripts/book-data.mjs <session name in docs/sessions/>')
+    process.exit(1)
+  }
+  const recording = JSON.parse(readFileSync(`docs/sessions/${name}.json`, 'utf8'))
+  writeFileSync(`book/data/${name}.json`, `${JSON.stringify(extractRun(recording), null, 1)}\n`)
+  console.log(`Wrote book/data/${name}.json`)
+}

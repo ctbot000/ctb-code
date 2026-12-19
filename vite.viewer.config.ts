@@ -10,7 +10,7 @@ export default defineConfig({
   root: resolve('src/renderer'),
   base: './',
   resolve: {
-    alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer/src') }
+    alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer/src'), '@book': resolve('book') }
   },
   plugins: [react(), tailwindcss()],
   build: {

@@ -43,15 +43,26 @@ end-to-end test of the gated title screen made that test fail. Words like
 *presumably*, *should* or *I assume* in an agent's reasoning mark the
 places it decided not to check. They are the first places to look.
 
+```widget hedge-finder
+Every hedge in a lane's reasoning over the run, each in its place. The
+one about the gate is at request 28.
+```
+
 ## What finishing found
 
 Finishing the work on 2026-12-19 turned up one more problem, which no test
 had covered. A player who plays as a guest and then logs in has their
 guest progress joined to their login's. For the reward, the agent's rule
-kept whichever of the two had taken it most recently. So a login on a
+kept whichever of the two had taken it most recently; its plan at request
+13 already said *"the later day of the two"*. So a login on a
 six-day streak whose player took today's reward as a guest lost the
 streak: the guest's day 1 was the more recent. The fix counts the days
 either of them took the reward, as one run.
+
+```widget streak-merge
+Pick the days a login and a guest took the reward, and compare the two
+rules. The preset is the case that was found.
+```
 
 This is a common shape of bug, in agents' code and people's: state kept in
 two places and merged later needs a rule for every field, and each rule

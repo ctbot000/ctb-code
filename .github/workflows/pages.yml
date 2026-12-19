@@ -4,9 +4,10 @@ on:
   push:
     branches: [main]
     # docs/ holds the chapters and the recorded sessions, book/ the book; the
-    # session viewer is built from the renderer's code, so a change there
-    # republishes it.
-    paths: [docs/**, book/**, scripts/build-pages.mjs, vite.viewer.config.ts, src/renderer/**, src/shared/**, package-lock.json, .github/workflows/pages.yml]
+    # session viewer and the book's reader are built from the app's code,
+    # which the book also shows beside its pages, so a change there
+    # republishes them.
+    paths: [docs/**, book/**, scripts/build-pages.mjs, vite.viewer.config.ts, vite.book.config.ts, src/renderer/**, src/shared/**, src/main/**, package-lock.json, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

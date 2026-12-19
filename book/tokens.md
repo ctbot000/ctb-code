@@ -12,8 +12,8 @@ request, how long an answer takes, and what it costs.
 
 You can watch tokens arrive. A model streams its answer as it writes it,
 usually one token per chunk, and CTB Code's Trace tab keeps every chunk. In
-the [first run on the scorecard](../docs/10-scorecard.md), GLM-5.4 began one
-of its last answers with these chunks (`·` marks a space):
+the [first run on the scorecard](../docs/10-scorecard.md), GLM-5.4 began the
+reasoning of its last answer with these chunks (`·` marks a space):
 
 `No` `·node` `_modules` `.` `·Install` `·deps` `·(` `npm` `·ci` `)` … `·--`
 `no` `-a` `udit` `·--` `no` `-f` `und`
@@ -23,6 +23,11 @@ token: `·Install`, `·deps`. Rarer strings come apart. `node_modules` is two
 tokens, `·node` and `_modules`, and the flag `--no-audit` is four. In the same
 run the local model, ornith-1.5:9b, wrote *codebase* as `·code` + `base` and
 *server-side* as `·server` + `-side`.
+
+```widget token-stream
+Each lane's last answer in the run, replayed chunk by chunk in the order it
+streamed: its reasoning, its words and its tool call.
+```
 
 ## Counting them
 
@@ -52,6 +57,12 @@ space and three without one, as at the start of a text. The tokenizer
 learned `·strawberry`, space and all, as one piece; without the space, the
 word has to be put together from three. This is also why a model can miscount the letters in a word: it never
 saw the letters, only the token.
+
+```widget tokenizer
+Type anything to see it cut into tokens. The page counts with two of
+OpenAI's published vocabularies, and shows ornith's own count for the
+examples above.
+```
 
 ## Where the vocabulary comes from
 

@@ -152,3 +152,39 @@ test('the book lists its contents and follows its links into the source and the 
   await page.getByRole('button', { name: /^Next/ }).click()
   await expect(page.getByRole('heading', { name: 'A model on your own computer', level: 1 })).toBeVisible()
 })
+
+test("the book's figures work, and keep their state while the page changes around them", async () => {
+  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
+  const nav = page.locator('nav').last()
+
+  // A tokenizer to type into, with ornith's own counts for the chapter's examples.
+  await nav.getByRole('button', { name: /^1\s*Tokens/ }).click()
+  const tokenizer = page.locator('[data-widget="tokenizer"]')
+  await tokenizer.getByRole('button', { name: 'An emoji' }).click()
+  await expect(tokenizer.getByText('counted by Ollama')).toBeVisible()
+  await tokenizer.getByRole('textbox').fill('node_modules')
+  await expect(tokenizer.getByText('Loading the vocabulary')).toHaveCount(0)
+  await tokenizer.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/07-book-tokenizer.png' })
+
+  // The trim replay: the rules that only count what is sent trim 5 times, not 10.
+  await nav.getByRole('button', { name: /The window and the cache/ }).click()
+  const replay = page.locator('[data-widget="trim-sim"]')
+  await expect(replay.getByText('the run: 10')).toBeVisible()
+  await replay.getByRole('radio', { name: 'Now, counting only what is sent' }).click()
+  await expect(replay.getByText('Trims', { exact: true }).locator('..')).toContainText('5')
+  await expect(replay.getByText('−4.4 min against the run')).toBeVisible()
+  await replay.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/08-book-trim-replay.png' })
+
+  // Opening the source beside the page leaves the figure as it was.
+  await page.getByRole('link', { name: 'trimToolResults' }).click()
+  await expect(page.getByText('src/main/agent/loop.ts')).toBeVisible()
+  await expect(replay.getByRole('radio', { name: 'Now, counting only what is sent' })).toHaveAttribute('aria-checked', 'true')
+
+  // A chart can always be read as a table.
+  await nav.getByRole('button', { name: /One long prompt/ }).click()
+  const resend = page.locator('[data-widget="resend"]')
+  await resend.getByRole('radio', { name: 'Table' }).click()
+  await expect(resend.getByRole('cell', { name: '79,332' })).toBeVisible()
+})

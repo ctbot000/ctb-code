@@ -19,12 +19,16 @@
     "paths": {
       "@shared/*": [
         "./src/shared/*"
+      ],
+      "@book/*": [
+        "./book/*"
       ]
     }
   },
   "include": [
     "electron.vite.config.ts",
     "vite.viewer.config.ts",
+    "vite.book.config.ts",
     "vitest.config.ts",
     "playwright.config.ts",
     "src/main/**/*",

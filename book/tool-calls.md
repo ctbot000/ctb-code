@@ -59,6 +59,11 @@ result at the start of its next request: with ornith, inside
 another call. That cycle is the **agent loop**, and the
 [guide](../docs/02-the-agent-loop.md) takes it one step at a time.
 
+```widget tool-call-flow
+One call from the run, step by step: offered, written, parsed, carried out
+and returned.
+```
+
 A model may ask for more than one call in a single answer. In the first
 scored run, several of ornith's answers held two: a `Read` and a `Grep`. The
 harness runs them and sends all the results back together.
@@ -72,6 +77,11 @@ answer. CTB Code looks for calls written in other common formats in such
 answers and recovers them, and says so in the transcript
 ([the guide on it](../docs/03-tools.md)). A small model, or a model served
 with the wrong template, needs this more often.
+
+```widget call-parser
+Text in, calls out: a parser for ornith's format, and CTB Code's own
+recovery for calls written as JSON. Try the examples, or edit the text.
+```
 
 In the first scored run, it was never needed. All 43 of GLM-5.4's calls
 and all 62 of ornith's arrived well-formed.

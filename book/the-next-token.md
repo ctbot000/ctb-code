@@ -38,9 +38,18 @@ vocabulary gets some share, however small.
 
 ## Picking one
 
-Always taking the top token is **greedy** decoding. It is repeatable, but it
-tends to loop and repeat itself, so most setups draw by chance instead,
-with three settings shaping the draw:
+Always taking the top token is **greedy** decoding. Given a comment that
+describes the reward and the start of a function, ornith wrote
+` 10 + (day - 1) * 2;` and closed the function this way. Most of its steps
+were over 97% sure; the first, a space or `·day`, was 71.6%.
+
+```widget token-walk
+ornith-1.5:9b writing a line of code greedily, one token at a time: at each
+step, the five likeliest tokens and the one it took.
+```
+
+Greedy decoding is repeatable, but it tends to loop and repeat itself, so
+most setups draw by chance instead, with three settings shaping the draw:
 
 - **Temperature** sharpens or flattens the scores before the draw. Below 1,
   the likely tokens get likelier; above 1, the unlikely ones get a better
@@ -55,6 +64,18 @@ request says otherwise ([its documentation](https://docs.ollama.com/modelfile)).
 ornith's model card suggests temperature 0.6, top_p 0.95 and top_k 20 for
 coding. Those are the settings its makers measured it with. The run used
 Ollama's, and trying the card's is still on the list.
+
+Ollama applies them in a fixed order: top_k first, then temperature, then
+top_p ([its sampler](https://github.com/ollama/ollama/blob/v0.40.22/mlxrunner/sample/sample.go)).
+top_k shares the draw among the *k* likeliest, which makes each share
+larger, and a temperature of 0.8 makes the likely ones likelier still. So at
+Ollama's defaults, the second sentence keeps three candidates, not six.
+
+```widget next-token
+The model's real scores for the three sentences, shaped the way Ollama
+shapes them. Move the settings and watch which tokens can still be drawn,
+then draw one, or a hundred.
+```
 
 ## Why the same task gives different runs
 

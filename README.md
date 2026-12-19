@@ -35,7 +35,8 @@ Anthropic.
   published read-only, as the app shows it.
 - **CTB Code Internal.** A book on how large language models and AI coding
   agents work, from tokens up, written as CTB Code runs real tasks and
-  learns from them ([book/](book/index.md); also on the web at
+  learns from them, with figures and tools to try drawn from those runs
+  ([book/](book/index.md); also on the web at
   <https://ctbot000.github.io/ctb-code/book/>).
 
 ## Run it

@@ -17,7 +17,7 @@ export default defineConfig({
   },
   renderer: {
     resolve: {
-      alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer/src') }
+      alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer/src'), '@book': resolve('book') }
     },
     // The Learn view renders the docs/ folder and real source files (?raw).
     server: { fs: { allow: [resolve('.')] } },

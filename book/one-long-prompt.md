@@ -76,6 +76,12 @@ take the messages as JSON and apply their templates on their own servers
 (the [guide's Wire formats](../docs/06-wire-formats.md) shows the JSON).
 The idea is the same: one text, continued.
 
+```widget chat-template
+The messages CTB Code holds, and the one text ornith reads, in three
+stages: the first request, the model's answer, and the request after it.
+Hover either side to see which part is which.
+```
+
 ## The model remembers nothing
 
 Nothing is kept between requests. To go on with a conversation, the agent
@@ -96,6 +102,11 @@ By the end, the conversation was about 80k tokens long, but the lane had
 sent 2.17 million: each part of the conversation went out some 27 times on
 average.
 
+```widget resend
+Every request GLM-5.4 sent in the run, split into what came from the
+provider's cache and what was fresh, or added up as the turn went on.
+```
+
 ## Caching the start
 
 Since each request begins with the one before it, providers keep the work
@@ -115,8 +126,15 @@ was:
 | Written | 16.1k | $4.40 | $0.07 |
 
 Three quarters of the bill was the conversation being read again. A turn
-twice as long costs about four times as much, since it is longer *and*
-every request in it is longer.
+twice as long costs more than twice as much, since it has more requests
+*and* each of them is longer. In a simple model of the run, where every
+request adds the same 1,290 tokens, 80 requests would cost $1.95, 2.7 times
+as much as 40.
+
+```widget turn-cost
+That model, at GLM-5.4's prices: change the turn's length and how much each
+request adds, or turn the cache off.
+```
 
 ## What this means for a harness
 

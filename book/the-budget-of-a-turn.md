@@ -40,6 +40,11 @@ The two failures look different, but they share a cause: neither model knew
 where the end was. GLM did not save a request for its tests or its summary.
 ornith had no reason to stop reading and start writing.
 
+```widget turn-timeline
+Both lanes' 40 requests, each as wide as it took, colored by what its calls
+did. Hover one to see them.
+```
+
 ## Telling the model
 
 A model knows only what is in its prompt, so after this run CTB Code's loop
@@ -58,6 +63,11 @@ started putting the budget there
 It also remarks when a `Read` returns lines the turn has already read twice
 ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)), since
 reading the same lines again was how ornith spent much of its window.
+
+```widget cap-reminders
+Where the loop puts its reminders, for any cap, in a turn like ornith's
+with no edit, or like GLM's.
+```
 
 Each reminder is appended to the newest message, as `[CTB Code: …]`. Adding
 at the end leaves the start of the conversation as it was, so the cache

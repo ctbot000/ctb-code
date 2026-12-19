@@ -26,6 +26,15 @@ links into the source open the code that is running, and links to the guide
 open the guide's chapter. On the web, the book is at
 <https://ctbot000.github.io/ctb-code/book/>.
 
+Most chapters have figures you can work: a tokenizer to type into, the
+model's real choices to draw from, the run replayed under other rules. Each
+is drawn from the runs' recorded data, and says where its numbers came from.
+
+```widget book-map
+The book so far: open a chapter from here. The ones still to come are
+dashed.
+```
+
 ## Contents
 
 ### Part I · How a language model works

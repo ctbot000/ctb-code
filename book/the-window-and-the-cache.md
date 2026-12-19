@@ -33,6 +33,11 @@ windows cheaper. Even so, the whole 256K window would need 8 GiB for the
 cache, on top of the 6.6 GB model, on a laptop with 16 GB. That is why the
 run used 32K ([A model on your own computer](a-model-on-your-computer.md)).
 
+```widget kv-cache
+The cache for ornith's shape at any window, at 16, 8 or 4 bits a number,
+and what it would be if all 32 layers used full attention.
+```
+
 So a window is limited three ways: by **memory**, since the cache grows with
 every token; by **time**, since every new token is compared with all the
 earlier ones in the full-attention layers; and by **training**, since a
@@ -72,17 +77,34 @@ part it already had. Three requests in a row from the run:
 Request 16 is shorter than request 15 and took twenty times as long to
 read.
 
+```widget cache-timeline
+ornith's last 28 requests: how much of each prompt Ollama reused, how much
+it read, and how long the reading took. Each dashed line is a trim.
+```
+
 ## What a trim costs
 
 Between requests 15 and 16, the window had passed 70% full, and CTB Code
-**trimmed** it: the oldest tool results were replaced by short stubs. The
-cache can only be reused up to the first token that changed, and the oldest
-result came right after the instructions, the tool schemas and the task. So
-all that was left to reuse were those first 2,153 tokens, and everything
-after them had to be read again.
+**trimmed** it: the oldest tool results were replaced by short stubs. With
+attention layers alone, the cache could be reused up to the first token
+that changed. ornith's linear-attention layers rule that out: their summary
+of everything read so far cannot be wound back to an earlier token. So
+Ollama saves the summary at a few points as it goes, and a request can only
+resume from one of them
+([prefix_cache.go](https://github.com/ollama/ollama/blob/v0.40.22/mlxrunner/prefix_cache.go)).
+After every trim in the run, the point left was 2,153 tokens in, where the
+turn's first prompt ended: the instructions, the tool schemas and the task
+(counted again, they come to 2,152). Everything after it was read again,
+even when the first stub was thousands of tokens further on. A test on the
+same laptop shows the same: change one line of a 10,000-token prompt, near
+its start or near its end, and Ollama reuses none of it, for ornith and for
+gemma3:4b, many of whose layers look back only over the last 1,024
+tokens.
 
-The run trimmed this way 9 times in its last 28 requests. Those requests
-took 49 seconds on average to read their prompt; the other 19 took 11.
+The run trimmed this way 9 times in its last 28 requests, and once before
+them, at request 12: the trace kept only the last 28 requests, but request
+14's prompt holds that trim's stubs. The 9 took 49 seconds on average to
+read their prompt; the other 19 took 11.
 About six minutes of the 28-minute run went on reading what had been read
 before.
 
@@ -93,14 +115,36 @@ fresh, at $1.40 a million instead of $0.26.
 
 ## What this means for a harness
 
+A replay shows what the rules do. It takes the run's answers and calls as
+they were and does the trimming again. Under the rules the run had, it
+trims where the run did, all ten times, and reads within 1% of the tokens
+the run read.
+
+```widget trim-sim
+The run replayed under other rules: when it trims, what the server reads
+again, and how long that takes.
+```
+
 - **Trim seldom, and deeply.** Every trim costs a whole rebuild, however
   little it removes. After this run, CTB Code's loop trims down to 30% of
-  the window instead of 50%, so each trim frees more room and there are
-  about half as many
+  the window instead of 50%
   ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
+  Replayed, that alone saves one trim of the ten.
 - **Make results small to begin with.** A `Read` now returns at most about
-  8% of the window, so fewer trims are needed at all
-  ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)).
+  8% of the window
+  ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)). With
+  both changes, the replay trims 8 times instead of 10 and spends 10.5
+  minutes reading prompts instead of 13.2.
+- **Count what is sent.** The replay found what kept the trims coming. CTB
+  Code's estimate of the prompt counts the model's thinking
+  ([estimateMessageTokens](../src/main/agent/conversation.ts#export%20function%20estimateMessageTokens)),
+  but a local model is never sent its thinking again. By the last request
+  the estimate was 21% over the real prompt, 25,003 against 20,690, and
+  that part of it no trim can remove. Counting only what is sent, the
+  replay trims 5 times and reads for 8.7 minutes. Its prompts then come
+  closer to the window: the largest is 27,014 tokens, 82% of it, against
+  76% in the run. That still leaves 5,754 tokens for an answer, and the
+  run's longest answer was 955.
 - **Count what was reused.** CTB Code's local lanes now report Ollama's
   `prompt_eval_cached_count` as *from cache*, so a trim shows up in the
   meters as a drop

@@ -5,6 +5,36 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-19 · Replaying the trims
+
+To draw this book's figures, the local run of 2026-12-16 was replayed: the
+model's answers and calls as they were, the loop's trimming done again
+under each set of rules. Under the run's own rules the replay trims where
+the run did, all ten times, one more than the trace shows: the trace then
+kept only its last 200 entries.
+
+- **A figure checks the text.** Drawn from the recorded numbers, three
+  claims in the book did not hold. The new trim rules give 8 trims, not
+  about half of 10. After a trim, the cache goes back to a point the
+  server saved, not to the first token that changed. And 80 requests cost
+  2.7 times as much as 40, not four times.
+  *Changed:* the chapters say what the figures show, and a test checks the
+  replay's numbers.
+  *Explained in* [The window and the cache](the-window-and-the-cache.md)
+  and [One long prompt](one-long-prompt.md).
+- **A model that cannot rewind pays more for a trim.** ornith's cache went
+  back to 2,153 tokens after every trim, wherever the trim began. Most of
+  its layers keep a running summary instead of every token, and Ollama can
+  resume only where it saved one. *Changed:* the chapter explains it, with
+  a probe that finds the same in another model.
+  *Explained in* [The window and the cache](the-window-and-the-cache.md).
+- **Count what is sent.** The loop's estimate of a prompt counts the
+  model's thinking, but a local model is never sent its thinking again. By
+  the last request the estimate was 21% over the real prompt. Counting
+  only what is sent, the replay trims 5 times instead of 8.
+  *Changed:* not yet; the estimate still counts thinking.
+  *Explained in* [The window and the cache](the-window-and-the-cache.md).
+
 ## 2026-12-19 · Finishing the daily reward
 
 The feature GLM-5.4 built in the first run, fixed and shipped to
