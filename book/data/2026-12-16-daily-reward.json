@@ -643,7 +643,7 @@
      "firstByteMs": null,
      "readMs": null,
      "writeMs": null,
-     "trimmedBefore": 0,
+     "trimmedBefore": 9,
      "said": {
       "thinking": 1030,
       "text": 122,

@@ -1,7 +1,8 @@
-// The recorded run the book's figures are drawn from: the daily-reward task
-// of 2026-12-16, extracted by scripts/book-data.mjs from
-// docs/sessions/2026-12-16-daily-reward.json.
+// The recorded runs the book's figures are drawn from, extracted by
+// scripts/book-data.mjs from docs/sessions/: the daily-reward task of
+// 2026-12-16, and the streak-stickers task of 2026-12-22.
 import run from '@book/data/2026-12-16-daily-reward.json'
+import streak from '@book/data/2026-12-22-streak-stickers.json'
 import nextToken from '@book/data/next-token.json'
 
 export interface RunTool {
@@ -60,6 +61,16 @@ export interface RunLane {
 export const RUN = run as unknown as { note: string; lanes: RunLane[] }
 export const ORNITH = RUN.lanes.find((lane) => lane.model.startsWith('ornith'))!
 export const GLM = RUN.lanes.find((lane) => lane.model.startsWith('glm'))!
+
+/** The second scored run. Its GLM lane never started: Z.ai's plan had run out. */
+export const RUN_2 = streak as unknown as { note: string; lanes: RunLane[] }
+export const ORNITH_2 = RUN_2.lanes.find((lane) => lane.model.startsWith('ornith'))!
+
+/** ornith's lane in each scored run, oldest first. */
+export const LOCAL_RUNS: ReadonlyArray<{ title: string; lane: RunLane }> = [
+  { title: 'First run: daily reward', lane: ORNITH },
+  { title: 'Second run: streak stickers', lane: ORNITH_2 }
+]
 
 export interface Scored {
   token: string

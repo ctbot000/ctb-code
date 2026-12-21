@@ -23,6 +23,7 @@ export function extractRun(recording) {
 function extractLane(lane) {
   const requests = []
   let current = null
+  let noticed = false
   for (const item of lane.items) {
     if (item.kind === 'step') {
       current = {
@@ -52,11 +53,20 @@ function extractLane(lane) {
       const input = typeof item.input === 'string' ? item.input : JSON.stringify(item.input ?? {})
       current.said.calls += input.length + item.name.length
       current.tools.push({ name: item.name, label: toolLabel(item.name, item.input), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
+    } else if (item.kind === 'notice') {
+      // "Context nearly full: replaced 6 old tool result(s) with short stubs…",
+      // shown after the request begins and before it is sent.
+      const match = /replaced (\d+) old tool result/.exec(String(item.text ?? ''))
+      if (match) {
+        current.trimmedBefore += Number(match[1])
+        noticed = true
+      }
     }
   }
 
   // The trace holds the newest entries only: what each request's response
-  // said about its prompt, and the trims, placed before the request after them.
+  // said about its prompt, and the trims, placed before the request after
+  // them. The transcript's notices name every trim, so they win.
   const bySeq = [...lane.trace].sort((a, b) => Number(a.seq) - Number(b.seq))
   let pendingTrim = 0
   for (const entry of bySeq) {
@@ -65,7 +75,7 @@ function extractLane(lane) {
       if (match) pendingTrim += Number(match[1])
     } else if (entry.kind === 'request') {
       const request = requests.find((r) => r.n === Number(entry.step))
-      if (request) request.trimmedBefore = pendingTrim
+      if (request && !noticed) request.trimmedBefore = pendingTrim
       pendingTrim = 0
     } else if (entry.kind === 'response') {
       const request = requests.find((r) => r.n === Number(entry.step))

@@ -24,6 +24,8 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2026-12-22 | Streak stickers | GLM-5.4 · Z.ai | – | – |
+| 2026-12-22 | Streak stickers | Local · ornith-1.5:9b | 1 | 2 |
 | 2026-12-16 | A daily reward | GLM-5.4 · Z.ai | 4 | 4 |
 | 2026-12-16 | A daily reward | Local · ornith-1.5:9b | 1 | 2 |
 
@@ -48,7 +50,7 @@ How the runs here served them:
 
 | | GLM-5.4 | ornith-1.5:9b |
 |---|---|---|
-| Served by | Z.ai, OpenAI-compatible API | Ollama 0.40.22 |
+| Served by | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085) |
 | On | Z.ai's servers | a MacBook Air: M5, 16 GB |
 | Quantization | not stated | 4-bit (Q4_K_M), 6.6 GB |
 | Context window | 1M tokens | 32K tokens (`num_ctx`) |
@@ -82,6 +84,169 @@ overview](https://docs.z.ai/guides/llm/glm-5.4) and
 model card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's
 ornith-1.5 page](https://ollama.com/library/ornith-1.5); `ollama show
 ornith-1.5:9b` for the layout.
+
+## 2026-12-22 · Streak stickers
+
+**In short:** a task spelled out file by file, and still nothing changed:
+ornith-1.5:9b read for 33 minutes and never made an edit that applied, and
+GLM-5.4 never started, because Z.ai's plan had run out. The run also tested
+the wrong CTB Code: the app had been open since the first run, so none of
+the changes that run led to were in it.
+
+**See it** as CTB Code showed it:
+[the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-22-streak-stickers/),
+read-only. Its trace holds requests 14 to 40: that build kept the newest
+200 entries.
+
+**The task**, sent at 00:03 KST to two lanes, each a git worktree of
+[kids-world](https://github.com/ctbot000/kids-world) at
+[`d1c37af`](https://github.com/ctbot000/kids-world/commit/d1c37af), where
+the daily reward of the first run had shipped. A follow-up written for a
+small model: every file to change, what to add to each, and the tests to
+run. Word for word:
+
+```text
+Add three stickers for taking the 🎁 daily reward on several days in a row.
+Change only these files, and read no others:
+
+- public/js/profile.js: in claimDaily(), after this.earn(got.coins), add
+  this.count('dailies') and this.count('dailybest', got.run, { max: true }).
+- public/js/shared/stickers.js: add 'dailies' and 'dailybest' to STAT_KEYS,
+  and three STICKERS next to 'skip-to-it', written the same way, for 3, 7
+  and 30 days in a row: test: (s) => s.dailybest >= N, goal: N, of: 'dailybest'.
+- public/js/shared/keeper.js: add 'dailybest' to BEST_STATS.
+- public/js/shared/levels.js: add XP_FOR entries for 'dailies' and
+  'dailybest', like the ones for ropejumps and ropebest.
+- test/daily.test.js: add a test that each new sticker is earned at its
+  number of days and not one day before.
+
+Then run:
+node --test test/daily.test.js test/levels.test.js test/rope.test.js test/ranking.test.js
+Fix anything that fails, then say what you changed.
+```
+
+Both lanes ran in *Bypass permissions*, in CTB Code's own loop.
+
+**The build that ran.** The app had been open since 01:54 KST on
+2026-12-16, when the first run began, and an Electron app keeps the code
+its main process started with. So this run had the loop of the first run:
+a `Read` returned up to 17,203 characters, trims went down to 50% of the
+window, no warning came before the cap, and nothing counted Ollama's cache
+(0 of 661k tokens) or wrote the whole trace to disk. The four changes below
+are still untested.
+
+| | GLM-5.4 · Z.ai | Local · ornith-1.5:9b |
+|---|---|---|
+| Ended | at its first request: HTTP 429, code 1113 | at the cap of 40 requests |
+| Tool calls | none | 73: 47 Read, 15 Grep, 8 Bash, 2 Edit (both failed), 1 TodoWrite |
+| Changed | nothing | nothing |
+| Tokens in | none | 661k, the cache not counted |
+| Tokens out | none | 16.9k |
+| Cost | none | free (runs locally) |
+| Time | 2 s | 33 min 23 s |
+| Context at the end | none | 28k of 33k, after 16 trims |
+
+### GLM-5.4 · Z.ai: not scored
+
+Z.ai answered the first request, and both retries, with HTTP 429:
+*"Insufficient balance or no resource package. Please recharge."* (code
+1113). It was the Coding Plan endpoint that had served the first run, so
+the plan had run out. CTB Code stopped the turn and said so, but its advice,
+*"use a GLM Coding Plan key"*
+([openai.ts](../src/main/providers/openai.ts#code%201113)), was no help:
+the lane already used the Coding Plan's endpoint. The model never saw the
+task, so it gets no score.
+
+### Local · ornith-1.5:9b: model 1, harness 2
+
+Its first answer read all five files it was to change and the three test
+files it was only to run: eight reads at once, about 117,000 characters.
+The next prompt came to some 46,800 tokens, in a window of 32,768.
+Trimming could not help: it never touches the results of the last two
+requests ([trimToolResults](../src/main/agent/loop.ts#const%20protect)).
+Ollama makes
+such a prompt fit by dropping whole messages from the front, keeping the
+system prompt and as many of the newest as fit, without an error
+([prompt.go](https://github.com/ollama/ollama/blob/v0.40.22/server/prompt.go)).
+The task was the first to go. The model's next answer: *"I'll explore the
+project structure to understand what we're working with before deciding how
+to help."* Two requests later a trim brought the task back into view.
+
+Then it did one thing well. One test file failed with
+`ERR_MODULE_NOT_FOUND`; it saw that the worktree had no `node_modules`, ran
+`npm install`, and got all four passing before changing anything.
+
+The rest was reading: 47 reads of 12 files, 7 of them files it had been told
+not to read. It read `profile.js` 12 times and `daily.test.js` 8, getting
+back what trimming had taken: 16 trims stubbed 62 of the 73 results, one
+of them before each of requests 35 to 39. At request 24 it
+wrote its first edit, to `STAT_KEYS`, as if the list were wrapped over
+several lines; it is one line of 1,462 characters, so the edit did not
+apply. It saw why, read the line, and went back to reading. Its last
+request sent the same edit again, word for word.
+
+The harness got in its way three more times:
+
+- **A cut that undercounted itself.** Eight reads hit the cap.
+  The `Read` tool cut out the middle and said how much; the loop then cut
+  every result again at the same size, which removed exactly the tool's
+  note and put in its own, counting only the note
+  ([clip](../src/shared/clip.ts#export%20function%20clip),
+  [loop.ts](../src/main/agent/loop.ts#let%20content%20=%20clip)). So the
+  model read *"[50 characters omitted to save context]"* where 18,385
+  characters were missing from `profile.js`, lines 202 to 620, and from
+  about 2,800 to 12,400 in the other seven.
+- **A read past the end.** At request 10 it went to read `profile.js`
+  "around line 2712"; the file has 784 lines. Two reads, from lines 2,680
+  and 2,690, came back empty, with no word that the file ended
+  ([readTool](../src/main/tools/files.ts#const%20wanted%20=%20all.slice)).
+- **Reading again after every trim.** After a trim, Ollama went back to a
+  checkpoint (2,429 tokens in, and later 7,423) and read the rest again:
+  27 seconds on average, against 9 seconds without a trim, in requests 14
+  to 40.
+
+**Checked afterwards:**
+
+- No file changed, so there was no diff to read.
+- The task could be done as asked. Following the prompt in a scratch
+  worktree took 34 new lines in the five files, and the four test files pass,
+  the new test with them. The prompt left out one trap: the keeper saves a
+  sticker only if its key is lowercase letters and hyphens
+  ([keeper.js](https://github.com/ctbot000/kids-world/blob/d1c37af/public/js/shared/keeper.js#L229)),
+  so a key like `daily-3` is dropped whenever a profile is saved. Only a
+  test the prompt did not list, `test/drawing.test.js`, catches it ("every
+  sticker": 160 of 163). With keys of letters only, it passes too.
+
+**Model 1/5.** Nothing of use, on a task that named every file and every
+line to add. It read files it was told not to, and wrote its one edit from
+memory, twice.
+
+**Harness 2/5.** The build was the one the first run had already found
+wanting. It let one answer's reads push the task out of the window, told
+the model a cut was 50 characters when it was thousands, answered a read
+past the end with nothing, and trimmed 16 times. The model's own failures
+decided the outcome, but the harness gave it little chance.
+
+### What this run says about CTB Code now
+
+Three of these problems are still in the current loop:
+
+- **The double cut** still happens to any result its tool clipped. A
+  `Read` no longer is (it stops at whole lines, about 9,000 characters),
+  but a long `Bash` or `Grep` result still is.
+- **A read past the end** still returns nothing.
+- **One answer's results can still overflow the window.** Reads are
+  smaller now, so these eight would have fit, just; ten would not, and the
+  newest results are still never trimmed. CTB Code warns only when the
+  prompt fills the window to its last 16 tokens
+  ([ollama.ts](../src/main/providers/ollama.ts#filled%20the%20whole)), and a
+  prompt Ollama made fit by dropping messages never does.
+
+Two more are about setting up a run: nothing in a session says which build
+of CTB Code made it, and the hint for code 1113 assumes a key that is not a
+Coding Plan's. None of these has been fixed yet. The book tells the story
+in [The window and the cache](../book/the-window-and-the-cache.md) and
+[Tool calls are text too](../book/tool-calls.md).
 
 ## 2026-12-16 · A daily reward
 
@@ -204,7 +369,7 @@ Read of a file that does not exist.
 `num_ctx` 32,768 (Ollama alone would have used 4,096; see [The context
 window](05-context-window.md)), and every call parsed. The window was the
 problem. A tool result may take up [15% of the
-window](../src/main/tools/types.ts#export%20function%20clip), here about
+window](../src/shared/clip.ts#export%20function%20clip), here about
 17,000 characters, so the prompt and three reads passed the 70% mark, and
 [trimming](../src/main/agent/loop.ts#export%20function%20trimToolResults) ran 10
 times, turning 54 of the 62 tool results into stubs that say "Run it again
@@ -217,8 +382,8 @@ three files at a time gave it little chance to.
 
 ### What changed in CTB Code after this run
 
-The four changes this run suggested are in; the next run will show what they
-are worth.
+The four changes this run suggested are in. The next run could not show
+what they are worth: it ran on the build from before them.
 
 - **A warning before the cap.** Five requests before the end of a turn, the
   loop tells the model how many are left and asks it to check its work and
@@ -236,9 +401,11 @@ are worth.
   requests without a Write or Edit is asked to start on the change, or to
   answer ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)).
 - **Deeper, rarer trims.** Trimming still starts at 70% of the window but
-  now goes down to 30% instead of 50%, so each trim frees twice the room,
-  and a local model has to process its whole prompt again about half as
-  often ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
+  now goes down to 30% instead of 50%, so each trim frees more room.
+  Replayed over this run, with the smaller reads, that makes 8 trims
+  instead of 10, not half as many
+  ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults));
+  [the book](../book/the-window-and-the-cache.md) has the replay.
 
 Found later, reading the run again for the book: Ollama reports how much of
 each prompt it reused (`prompt_eval_cached_count`), and CTB Code had ignored

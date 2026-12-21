@@ -90,6 +90,7 @@ markers back when it opens, worked out from that saved conversation
 |---|---|
 | [main/agent/loop.ts](../src/main/agent/loop.ts) | the agent loop |
 | [shared/loop-limits.ts](../src/shared/loop-limits.ts) | the loop's limits: when it trims, how much a tool may return, when it reminds the model |
+| [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of what was left out |
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |

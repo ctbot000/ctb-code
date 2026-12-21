@@ -54,7 +54,7 @@ Three mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 1. **Cap each result.** No tool result may exceed about 15% of the window
    (between 3,000 and 60,000 characters). A longer one is cut in the
    middle, keeping its start and end, where errors and summaries usually are
-   ([clip](../src/main/tools/types.ts#export%20function%20clip)). A `Read`
+   ([clip](../src/shared/clip.ts#export%20function%20clip)). A `Read`
    gets less, about 8% of the window, in whole lines: in a 32K window that
    is some 9,000 characters, so several files fit at once, and a read that
    stops early says which `offset` to go on from

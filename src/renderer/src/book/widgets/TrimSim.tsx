@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { maxReadChars, maxResultChars } from '@shared/loop-limits'
-import { ORNITH } from '../data'
+import { LOCAL_RUNS } from '../data'
 import { calibrate, nowRules, runRules, simulateRun } from '../logic/run'
 import type { Rules } from '../logic/trim'
 import { AXIS, ChartOrTable, Controls, DataTable, fmt, GRID, Legend, Note, SERIES, Segmented, Stat, Stats, SURFACE, Tip } from '../kit'
 
-// ornith's turn replayed under other rules. The answers and calls stay as
-// the model made them; the loop's trimming is done again with the rules
-// chosen, and what the server would have read follows from what the run
-// measured: its prompts (fitted from the characters sent), the point its
-// cache went back to after a trim, and its reading speed.
+// ornith's turn in a scored run, replayed under other rules. The answers
+// and calls stay as the model made them; the loop's trimming is done again
+// with the rules chosen, and what the server would have read follows from
+// what the run measured: its prompts (fitted from the characters sent), the
+// point its cache went back to after a trim, and its reading speed.
 
-const W = ORNITH.window
+// Both runs had a window of 32K, so the presets hold for each.
+const W = LOCAL_RUNS[0]!.lane.window
 const RUN = runRules(W)
 const NOW = nowRules(W)
 
@@ -23,7 +24,8 @@ const PRESETS = {
 } as const
 
 export default function TrimSim() {
-  const calibration = useMemo(() => calibrate(ORNITH), [])
+  const [at, setAt] = useState(0)
+  const calibration = useMemo(() => calibrate(LOCAL_RUNS[at]!.lane), [at])
   const [rules, setRules] = useState<Rules>(RUN)
   const result = useMemo(() => simulateRun(calibration, rules), [calibration, rules])
   const baseline = useMemo(() => simulateRun(calibration, RUN), [calibration])
@@ -33,8 +35,10 @@ export default function TrimSim() {
   const delta = result.seconds - baseline.seconds
   const largest = Math.max(...result.steps.map((s) => s.prompt))
   const largestInRun = Math.max(...baseline.steps.map((s) => s.prompt))
+  const top = Math.max(W, largest)
   return (
     <div className="flex flex-col gap-3">
+      <Segmented label="Run" options={LOCAL_RUNS.map((run, i) => ({ value: String(i), label: run.title }))} value={String(at)} onChange={(v) => setAt(Number(v))} />
       <Segmented
         label="Rules"
         options={(Object.keys(PRESETS) as Array<keyof typeof PRESETS>).map((key) => ({ value: key, label: PRESETS[key].label }))}
@@ -89,7 +93,8 @@ export default function TrimSim() {
               { color: SERIES[1], label: 'Reused' },
               { color: SERIES[2], label: 'Read' },
               { color: SERIES[3], label: 'The loop’s estimate', shape: 'line' },
-              { color: 'var(--c-muted)', label: `Trim at ${fmt.pct(rules.trimAt, 0)}, down to ${fmt.pct(rules.trimTo, 0)}`, shape: 'dash' }
+              { color: 'var(--c-muted)', label: `Trim at ${fmt.pct(rules.trimAt, 0)}, down to ${fmt.pct(rules.trimTo, 0)}`, shape: 'dash' },
+              ...(largest > W ? [{ color: 'var(--c-text)', label: 'The window', shape: 'dash' as const }] : [])
             ]}
           />
         }
@@ -98,7 +103,8 @@ export default function TrimSim() {
             <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 4, left: 0 }} barCategoryGap={2}>
               <CartesianGrid vertical={false} {...GRID} />
               <XAxis dataKey="n" {...AXIS} interval={4} />
-              <YAxis {...AXIS} tickFormatter={fmt.short} width={44} domain={[0, W]} />
+              <YAxis {...AXIS} tickFormatter={fmt.short} width={44} domain={[0, top]} />
+              {largest > W && <ReferenceLine y={W} stroke="var(--c-text)" strokeDasharray="4 4" />}
               <ReferenceLine y={W * rules.trimAt} stroke="var(--c-muted)" strokeDasharray="4 4" />
               <ReferenceLine y={W * rules.trimTo} stroke="var(--c-muted)" strokeDasharray="4 4" />
               <Tooltip
@@ -135,7 +141,14 @@ export default function TrimSim() {
         A replay, not a new run: the model would have read and answered differently. Under the run&apos;s own rules it trims where the run did. The
         prompts come from the characters sent, at {calibration.fit.perToken.toFixed(2)} a token plus {fmt.int(calibration.fit.base)} (within{' '}
         {fmt.pct(calibration.fit.meanError)} of the run&apos;s on average); after a trim the server goes back to {fmt.int(calibration.restore)} tokens,
-        and it reads {Math.round(calibration.speed)} tokens a second, as it did after the run&apos;s trims.
+        the earliest point it went back to in the run, and it reads {Math.round(calibration.speed)} tokens a second, as it did after the run&apos;s
+        trims.
+        {largest > W && (
+          <>
+            {' '}
+            The largest prompts are more than the window holds: Ollama would read only the newest messages that fit, and the system prompt.
+          </>
+        )}
       </Note>
     </div>
   )

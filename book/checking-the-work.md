@@ -83,6 +83,22 @@ Most of the feature was right the first time. The parts that were wrong
 were the parts the agent had not checked: a test it never ran, a rule it
 presumed, and a case no one had written down.
 
+## Check what ran
+
+A run tests a model and a harness together, so it matters which harness.
+The second scored run was meant to show what the first run's four changes
+to CTB Code were worth, and it could not: the app had been open since the
+first run, and an app keeps the code it started with. The run gave it away.
+A `Read` came back at 17,250 characters, where the changed loop stops near
+9,000; the session had no trace file; and the meters counted none of
+Ollama's cache.
+
+A task can be checked too, by doing it. Following that run's prompt by hand
+took 34 lines in its five files, and found one trap the prompt did not
+mention: the game keeps a sticker only if its key is letters and hyphens,
+so a key like `daily-3` vanishes when a profile is saved. Only a test the
+prompt did not list catches it.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
@@ -95,6 +111,8 @@ presumed, and a case no one had written down.
    set up: logged in and not, on a touch screen, in another language.
 5. **Look for state that is merged** or copied, and check the rule for each
    field.
+6. **Check what ran**: which build of the harness, and whether the task can
+   be done as it was asked.
 
 ## Try it
 

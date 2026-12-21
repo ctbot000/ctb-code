@@ -86,6 +86,40 @@ recovery for calls written as JSON. Try the examples, or edit the text.
 In the first scored run, it was never needed. All 43 of GLM-5.4's calls
 and all 62 of ornith's arrived well-formed.
 
+## When the result is not quite true
+
+A result is text too, and the model believes it: it cannot see the file,
+only what came back. So every step that touches a result has to keep it
+true, and the second scored run found two that did not.
+
+- **A cut that undercounts itself.** A result too long for the window is
+  cut in the middle, with a note that says how much is missing
+  ([clip](../src/shared/clip.ts#export%20function%20clip)). CTB Code's
+  `Read` cut the result to fit, and then the loop cut every result again at
+  the same size ([loop.ts](../src/main/agent/loop.ts#let%20content%20=%20clip)).
+  The first cut's note made the text just over the limit, so the second cut
+  took out exactly that note and put in its own. ornith read *"[50
+  characters omitted to save context]"* where 18,385 characters, lines 202
+  to 620 of `profile.js`, were missing.
+- **An empty answer.** Asked for line 2,680 of a file of 784 lines, `Read`
+  returned nothing at all, not even that the file had ended
+  ([readTool](../src/main/tools/files.ts#const%20wanted%20=%20all.slice)).
+  The model asked again from line 2,690, and got nothing again.
+
+```widget double-clip
+What ornith read of each file the run cut: the tool's cut, the loop's cut
+on top of it, and the note the model was left with.
+```
+
+The model's own part in a call has to be exact too. An `Edit` names the
+text to replace, and it must match the file character for character.
+ornith's one edit in that run described the line as it remembered it,
+wrapped over several lines, when the file has it as one line of 1,462
+characters. The tool said the text was not found, and to read the file
+again and copy it exactly. The model read the line, then went on reading
+other files, and in its last request sent the same edit again, word for
+word.
+
 ## Knowing how is not knowing what
 
 Well-formed calls are only the start. ornith's 62 calls were all reads and
@@ -94,7 +128,8 @@ searches: 33 `Read`, 23 `Grep`, 3 `Glob` and 3 `Bash`, and not one edit, in
 `Write`, 1 `Edit`, 1 `Read` and 2 `TodoWrite`, the last to keep a written
 plan. Calling a tool is a matter of format, which models learn in training
 and almost always get right. Choosing the next call well is the actual
-work, and that is where the two models differed.
+work, and that is where the two models differed. In the second scored run,
+ornith made 73 calls, 47 of them reads, and both of its edits failed.
 
 ## Try it
 

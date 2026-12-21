@@ -5,6 +5,42 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-22 · Streak stickers
+
+The second scored run: a small follow-up to the daily reward, written for a
+small model, with every file to change and every line to add. GLM-5.4
+never started, because Z.ai's plan had run out, and ornith-1.5:9b changed
+nothing in 40 requests. The replay of the book's figures trims where this
+run did too, all 16 times.
+
+- **Know which build ran.** The app had been open since the first run, and
+  an app keeps the code it started with, so this run tested the loop the
+  first run had already found wanting. Its reads, its trims and its missing
+  cache counts gave it away. *Changed:* not yet; a session does not record
+  its build. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **Too much at once pushes the task out.** One answer read eight files.
+  The next prompt came to 143% of the window, and Ollama made it fit by
+  dropping the oldest messages, the task first, without an error.
+  For two requests the model did not know what it had been asked.
+  *Changed:* not yet. *Explained in*
+  [The window and the cache](the-window-and-the-cache.md).
+- **A note about a cut must survive the next cut.** A tool cut a long
+  result and said how much; the loop cut it again at the same size, which
+  removed exactly that note. The model read that 50 characters were
+  missing when 18,385 were. *Changed:* not yet. *Explained in*
+  [Tool calls are text too](tool-calls.md).
+- **An empty answer says nothing.** A read past the end of a file came back
+  empty, twice, without saying the file had ended. *Changed:* not yet.
+  *Explained in* [Tool calls are text too](tool-calls.md).
+- **A checkpoint, not the first change, decides what a trim costs.** The
+  book had cited the wrong code for it: Ollama runs ornith with llama.cpp,
+  which saves checkpoints as it reads. In this run the point a trim went
+  back to moved from 2,429 tokens to 7,423, once the start of the
+  conversation had stopped changing. *Changed:* the chapter cites
+  llama.cpp. *Explained in*
+  [The window and the cache](the-window-and-the-cache.md).
+
 ## 2026-12-19 · Replaying the trims
 
 To draw this book's figures, the local run of 2026-12-16 was replayed: the
@@ -90,7 +126,8 @@ on a 16 GB laptop (model 1, harness 2).
 - **Every trim rebuilds a local model's cache.** A trim changes the start of
   the conversation, so Ollama had to read almost the whole prompt again: 49
   seconds on average after a trim, 11 otherwise. *Changed:* trims go down
-  to 30% of the window instead of 50%, so there are about half as many.
+  to 30% of the window instead of 50%, so each frees more room (replayed,
+  8 trims instead of 10).
   *Explained in* [The window and the cache](the-window-and-the-cache.md).
 - **Re-sending is most of the bill, even from the cache.** 96% of what GLM
   sent came from Z.ai's cache, and it was still three quarters of the

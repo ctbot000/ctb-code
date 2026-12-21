@@ -66,7 +66,7 @@ Every request of an agent's turn starts with the one before it
 of the last prompt, and when a new prompt begins with the same tokens, it
 reads only the rest. Ollama reports both numbers in every response:
 `prompt_eval_count`, the whole prompt, and `prompt_eval_cached_count`, the
-part it already had. Three requests in a row from the run:
+part it already had. Three requests in a row from that run:
 
 | Request | Prompt | Already had | Read | Time to read |
 |---|---|---|---|---|
@@ -88,18 +88,28 @@ Between requests 15 and 16, the window had passed 70% full, and CTB Code
 **trimmed** it: the oldest tool results were replaced by short stubs. With
 attention layers alone, the cache could be reused up to the first token
 that changed. ornith's linear-attention layers rule that out: their summary
-of everything read so far cannot be wound back to an earlier token. So
-Ollama saves the summary at a few points as it goes, and a request can only
-resume from one of them
-([prefix_cache.go](https://github.com/ollama/ollama/blob/v0.40.22/mlxrunner/prefix_cache.go)).
-After every trim in the run, the point left was 2,153 tokens in, where the
-turn's first prompt ended: the instructions, the tool schemas and the task
-(counted again, they come to 2,152). Everything after it was read again,
-even when the first stub was thousands of tokens further on. A test on the
-same laptop shows the same: change one line of a 10,000-token prompt, near
-its start or near its end, and Ollama reuses none of it, for ornith and for
-gemma3:4b, many of whose layers look back only over the last 1,024
-tokens.
+of everything read so far cannot be wound back to an earlier token. So the
+server saves the summary at a few points as it goes, and a request can only
+resume from one of them. Ollama runs ornith with llama.cpp (`ollama ps`
+names the runner), whose server keeps up to 32 such **checkpoints** of a
+conversation. Reading in Ollama's batches of 512 tokens, it saves two near
+the end of every prompt, 512 tokens and 4 tokens before it. When a prompt
+changes, it goes back to the last checkpoint before the change, or reads
+everything again
+([server-context.cpp](https://github.com/ggml-org/llama.cpp/blob/b13085/tools/server/server-context.cpp)).
+So with no trim, each request reused all of the one before but its last 4
+tokens. After every trim in the first run, the point left was 2,153 tokens
+in, where the turn's first prompt ended: the instructions, the tool
+schemas and the task (counted again, they come to 2,152). Everything after
+it was read again, even when the first stub was thousands of tokens
+further on. In the second scored run the point was 2,429 tokens in at
+first. Later it was 7,423, 512 tokens before the end of request 26's
+prompt: by then the trims had stubbed every result before it, so the start
+of the conversation no longer changed, and that checkpoint stayed good. A
+test on the same laptop shows the same: change one line of a 10,000-token
+prompt, near its start or near its end, and Ollama reuses none of it, for
+ornith and for gemma3:4b, many of whose layers look back only over the
+last 1,024 tokens.
 
 The run trimmed this way 9 times in its last 28 requests, and once before
 them, at request 12: the trace kept only the last 28 requests, but request
@@ -109,20 +119,51 @@ About six minutes of the 28-minute run went on reading what had been read
 before.
 
 A hosted model is no different, but the bill shows it instead of the clock.
-GLM-5.4's window of 1M never needed a trim in the run, and 96% of its
+GLM-5.4's window of 1M never needed a trim in the first run, and 96% of its
 prompts came from the cache. After a trim, the same tokens would have been
 fresh, at $1.40 a million instead of $0.26.
 
+## When the window overflows
+
+A trim needs something to trim. In the second scored run, ornith's first
+answer read eight files at once, about 117,000 characters. CTB Code never
+trims the results of the last two requests, the ones the model is most
+likely to need, so the next prompt went out whole: some 46,800 tokens, for
+a window of 32,768.
+
+A server cannot read more than its window. Ollama makes a chat fit by
+dropping whole messages from the front until the rest fits. It always
+keeps the system prompt and the newest message, and it says nothing
+([prompt.go](https://github.com/ollama/ollama/blob/v0.40.22/server/prompt.go)).
+The first message after the system prompt is the task. A test on the same
+laptop shows it: in a window of 2,048 tokens, tell ornith a secret word in
+a message of about 3,200 tokens, then ask for the word. Ollama read 48
+tokens, the system prompt and the question, and the model answered
+*UNKNOWN*.
+
+In that run, the model's next answer began *"I'll explore the project
+structure to understand what we're working with before deciding how to
+help."* It no longer knew what it had been asked. Two requests later, a
+trim stubbed six of the eight results, and the task was back in view.
+
+```widget window-overflow
+The second run's first answer read eight files at once. What Ollama kept
+of the next prompt, and what it dropped, for the reads of that build and
+of CTB Code now, in windows of other sizes.
+```
+
 ## What this means for a harness
 
-A replay shows what the rules do. It takes the run's answers and calls as
-they were and does the trimming again. Under the rules the run had, it
-trims where the run did, all ten times, and reads within 1% of the tokens
-the run read.
+A replay shows what the rules do. It takes a run's answers and calls as
+they were and does the trimming again. Under the rules the first run had,
+it trims where that run did, all ten times, and reads within 1% of the
+tokens the run read. It does the same for the second run: all 16 trims,
+at the same requests, each stubbing as many results.
 
 ```widget trim-sim
-The run replayed under other rules: when it trims, what the server reads
-again, and how long that takes.
+A run replayed under other rules: when it trims, what the server reads
+again, and how long that takes. Pick the run; the numbers in the list
+below are the first run's.
 ```
 
 - **Trim seldom, and deeply.** Every trim costs a whole rebuild, however
@@ -145,6 +186,15 @@ again, and how long that takes.
   closer to the window: the largest is 27,014 tokens, 82% of it, against
   76% in the run. That still leaves 5,754 tokens for an answer, and the
   run's longest answer was 955.
+- **Never send more than the window.** Only the harness knows which part
+  of a prompt matters. Cutting the newest results, and saying so, keeps the
+  task; leaving it to the server loses it. Ollama can be told not to cut:
+  sent with `"truncate": false`, the test above fails at once, with HTTP
+  400 and *"request (3260 tokens) exceeds the available context size (2048
+  tokens)"*, and the harness can trim and try again. CTB Code does neither
+  yet: it warns only when a prompt fills the window to its last 16 tokens
+  ([ollama.ts](../src/main/providers/ollama.ts#filled%20the%20whole)), and
+  a prompt Ollama has cut by whole messages never does.
 - **Count what was reused.** CTB Code's local lanes now report Ollama's
   `prompt_eval_cached_count` as *from cache*, so a trim shows up in the
   meters as a drop

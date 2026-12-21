@@ -80,11 +80,4 @@ export function toolSpec(tool: Tool<any>): ToolSpec {
   return { name: tool.name, description: tool.description, inputSchema: schema as ToolSpec['inputSchema'] }
 }
 
-/** Cut a long text in the middle, keeping its start and end. */
-export function clip(text: string, max: number): string {
-  if (text.length <= max) return text
-  const head = Math.floor(max * 0.6)
-  const tail = max - head
-  const dropped = text.length - head - tail
-  return `${text.slice(0, head)}\n\n… [${dropped} characters omitted to save context] …\n\n${text.slice(text.length - tail)}`
-}
+export { clip } from '@shared/clip'

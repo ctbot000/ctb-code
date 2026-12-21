@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { ORNITH } from '../src/renderer/src/book/data'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { clip } from '../src/main/tools/types'
+import { ORNITH, ORNITH_2 } from '../src/renderer/src/book/data'
+import { CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
+import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { calibrate, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
@@ -68,9 +73,8 @@ describe('the trim replay', () => {
 
   it('makes the trims the run made, under the rules it ran with', () => {
     const replayed = simulateRun(c, runRules(ORNITH.window)).steps.filter((s) => s.trimmed)
-    // The trace kept requests 13 to 40; the replay adds the one before 12,
-    // whose nine stubs are in request 14's body.
-    expect(replayed.map((s) => [s.n, s.trimmed])).toEqual([[12, 9], ...recorded])
+    expect(recorded).toHaveLength(10)
+    expect(replayed.map((s) => [s.n, s.trimmed])).toEqual(recorded)
   })
 
   it('fits the prompts the server counted', () => {
@@ -93,5 +97,73 @@ describe('the trim replay', () => {
     expect(Math.round((largest(runRules(ORNITH.window)) / ORNITH.window) * 100)).toBe(76)
     expect(Math.max(...ORNITH.requests.map((r) => r.output ?? 0))).toBe(955)
     expect(ORNITH.window - sent).toBe(5754)
+  })
+})
+
+describe('the second run', () => {
+  const c = calibrate(ORNITH_2)
+  const recorded = ORNITH_2.requests.filter((r) => r.trimmedBefore).map((r) => [r.n, r.trimmedBefore])
+
+  it('replays all sixteen trims, at the requests and of the sizes the run made', () => {
+    expect(recorded).toHaveLength(16)
+    const replayed = simulateRun(c, runRules(ORNITH_2.window)).steps.filter((s) => s.trimmed)
+    expect(replayed.map((s) => [s.n, s.trimmed])).toEqual(recorded)
+    expect(recorded.reduce((sum, [, n]) => sum + n!, 0)).toBe(62)
+  })
+
+  it('fits its prompts, and finds the point a trim first went back to', () => {
+    expect(c.fit.meanError).toBeLessThan(0.03)
+    expect(c.restore).toBe(2429)
+  })
+
+  it('finds what the scorecard and the chapter say of it', () => {
+    const run = simulateRun(c, runRules(ORNITH_2.window))
+    const second = run.steps[1]!.prompt
+    expect(second).toBeGreaterThan(ORNITH_2.window * 1.4)
+    expect(Math.round(second / 100) * 100).toBe(46800)
+    expect(simulateRun(c, nowRules(ORNITH_2.window)).trims).toBe(14)
+    expect(simulateRun(c, { ...nowRules(ORNITH_2.window), countThinking: false }).trims).toBe(6)
+  })
+})
+
+describe('an overflowing chat', () => {
+  const part = (kind: Part['kind'], tokens: number): Part => ({ label: kind, kind, tokens })
+
+  it('loses its oldest messages first, but never the system prompt or the newest', () => {
+    const parts = [part('system', 10), part('task', 5), part('answer', 5), part('result', 20), part('result', 20)]
+    expect(ollamaKeeps(parts, 100)).toEqual([true, true, true, true, true])
+    expect(ollamaKeeps(parts, 50)).toEqual([true, false, false, true, true])
+    expect(ollamaKeeps(parts, 49)).toEqual([true, false, false, false, true])
+    expect(ollamaKeeps(parts, 5)).toEqual([true, false, false, false, true])
+  })
+
+  it('lost the second run its task, and would not with the reads of now', () => {
+    const { fit } = calibrate(ORNITH_2)
+    const at = (cap: number) => ollamaKeeps(secondPrompt(ORNITH_2, fit, cap), ORNITH_2.window)
+    // That build: whole-file reads cut at 17,203 characters.
+    expect(at(17203)).toEqual([true, false, false, false, false, false, true, true, true, true, true])
+    // Now: at most 9,175 characters a read.
+    expect(at(9175).every(Boolean)).toBe(true)
+  })
+})
+
+describe('the cuts the second run made twice', () => {
+  const recording = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-22-streak-stickers.json'), 'utf8'))
+  const lane = recording.session.lanes.find((l: { profile: { model: string } }) => l.profile.model.startsWith('ornith'))
+
+  it('are every result the model got with a note of a cut', () => {
+    let step = 0
+    const found: Array<[number, string, number | null]> = []
+    for (const item of lane.items) {
+      if (item.kind === 'step') step = item.step
+      if (item.kind === 'tool' && noteSays(String(item.result ?? '')) != null) found.push([step, item.input.file_path, noteSays(item.result)])
+    }
+    expect(found).toEqual(CUTS.map((c) => [c.n, c.file, c.said]))
+  })
+
+  it('say only how long the first note was, as the loop cuts now', () => {
+    const once = clip('x'.repeat(35588), CUT_TO)
+    expect(noteSays(once)).toBe(35588 - CUT_TO)
+    expect(noteSays(clip(once, CUT_TO))).toBe(50)
   })
 })
