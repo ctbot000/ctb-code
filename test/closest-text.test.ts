@@ -1,0 +1,177 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { closestText, editMiss } from '@shared/closest-text'
+import { MISSES, PARTS } from '../src/renderer/src/book/logic/misses'
+import { editTool, readTool } from '../src/main/tools/files'
+import { FileState, type ToolContext } from '../src/main/tools/types'
+
+// What an Edit says when its old_string is not in the file: the closest text,
+// as the file has it, so that the next try can copy it.
+
+let dir: string
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ctb-closest-'))
+})
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+/** The closest part of `text` to `wanted`, itself. */
+const closest = (text: string, wanted: string) => {
+  const found = closestText(text, wanted)
+  return found && text.slice(found.start, found.end)
+}
+/** What a miss offers to copy: all that comes after the first paragraph. */
+const offered = (message: string) => message.slice(message.indexOf('\n\n') + 2)
+
+describe('the edits that failed for real', () => {
+  it('are the ones the scored run’s session has', () => {
+    const { session } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-22-streak-stickers.json'), 'utf8'))
+    const failed: Array<{ n: number; wanted: string }> = []
+    let n = 0
+    for (const item of session.lanes[0].items) {
+      if (item.kind === 'step') n = item.step
+      if (item.kind === 'tool' && item.name === 'Edit' && item.isError) failed.push({ n, wanted: item.input.old_string })
+    }
+    expect(failed).toEqual(MISSES.filter((m) => m.by === 'the run').map(({ n, wanted }) => ({ n, wanted })))
+  })
+
+  const keys = 'in the middle of line 195, which is one line of 1,455 characters'
+  const spaces = `because of the spaces around it. The text is ${keys}.`
+  const dots = `because of the "..." before it. The text is ${keys}.`
+  const expected: Record<string, { why: string; text: string }> = {
+    'the run 24': { why: spaces, text: "'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys'," },
+    'the run 40': { why: spaces, text: "'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys'," },
+    // A line made up from two real ones: the closer of them.
+    'try 1 7 stickers': { why: '. The closest text is line 168.', text: PARTS.stickers.text.split('\n')[3]! },
+    'try 1 7 keys': { why: dots, text: "'bounces', 'ropejumps', 'ropebest', 'campouts'," },
+    'try 1 9': { why: dots, text: "'bounces', 'ropejumps', 'ropebest', 'campouts'," },
+    'try 2 13': { why: spaces, text: "'ropejumps', 'ropebest'," },
+    'try 2 16': { why: spaces, text: "'ropejumps', 'ropebest', 'campouts'," },
+    'try 2 26': { why: 'because of its spaces or line breaks. The text is lines 14-15.', text: PARTS.daily.text.split('\n').slice(1).join('\n') }
+  }
+
+  it.each(MISSES.map((m) => [m.by === 'try 1' && m.n === 7 ? `${m.by} ${m.n} ${m.part}` : `${m.by} ${m.n}`, m] as const))(
+    'are shown the text they meant, which then works: %s',
+    async (key, miss) => {
+      const part = PARTS[miss.part]
+      const { why, text } = expected[key]!
+      const message = editMiss(part.file, part.text, miss.wanted, part.firstLine)
+      expect(message.replace(' .', '.')).toContain(`old_string was not found in ${part.file} ${why}`.replace(' .', '.'))
+      expect(offered(message)).toBe(text)
+
+      // Through the tool: the first try fails, and one with what it showed goes in.
+      const path = join(dir, `${key}.js`)
+      writeFileSync(path, part.text + '\n')
+      const ctx: ToolContext = { cwd: dir, signal: new AbortController().signal, fileState: new FileState(), maxResultChars: 17203, readChars: 9175, env: process.env, setTodos: () => {} }
+      await readTool.run({ file_path: path }, ctx)
+      const edit = (old_string: string) => editTool.run({ file_path: path, old_string, new_string: 'CHANGED' }, ctx)
+      const told = await edit(miss.wanted).then(
+        () => 'it applied',
+        (error: Error) => error.message
+      )
+      expect(readFileSync(path, 'utf8')).toBe(part.text + '\n')
+      await edit(offered(told))
+      expect(readFileSync(path, 'utf8')).toBe(part.text.replace(text, 'CHANGED') + '\n')
+    }
+  )
+})
+
+describe('closestText', () => {
+  const code = ['function claim(now) {', '  const got = take(this.daily, now)', '  if (!got) return null', '  this.earn(got.coins)', '  return got', '}'].join('\n')
+
+  it('looks past spaces and line breaks', () => {
+    expect(closest(code, 'if(!got)\n    return null')).toBe('if (!got) return null')
+    expect(closestText(code, 'if(!got)\n    return null')!.same).toBe(true)
+    expect(closestText(code, '... if(!got)\n    return null')!.same).toBe(true)
+    expect(closestText(code, 'if(!gotten)\n    return null')!.same).toBe(false)
+    expect(closest('a\tb\r\nc d', 'a b\nc  d')).toBe('a\tb\r\nc d')
+  })
+
+  it('finds a text with a word or two wrong, whole words only', () => {
+    expect(closest(code, 'this.addCoins(got.coins)\nreturn got')).toBe('this.earn(got.coins)\n  return got')
+    expect(closest(code, 'const gotten = take(this.daily, now)')).toBe('const got = take(this.daily, now)')
+    expect(closest('let everything = countAll(items)', 'everythin = countAll(item')).toBe('everything = countAll(items')
+  })
+
+  it('leaves out what the text wanted has extra at its ends, and says what', () => {
+    expect(closest(code, '... if (!got) return null ...')).toBe('if (!got) return null')
+    const wanted = '// Nothing yet:\n  this.earn(got.coins)\n  return got'
+    expect(closest(code, wanted)).toBe('  this.earn(got.coins)\n  return got')
+    expect(closestText(code, wanted)).toMatchObject({ extraBefore: '// Nothing yet:', extraAfter: '' })
+    expect(closestText(code, `${code.split('\n').slice(3).join('\n')}\n\n// The end.`)).toMatchObject({ extraBefore: '', extraAfter: '// The end.' })
+  })
+
+  it('takes the whole line where its first or last word is wrong, not missing', () => {
+    expect(closest(code, 'self.earn(got.coins)\n  return got')).toBe('this.earn(got.coins)\n  return got')
+    expect(closest(code, '  self.earn(got.coins)\n  return got')).toBe('  this.earn(got.coins)\n  return got')
+    expect(closest(code, 'if (!got) return undefined')).toBe('if (!got) return null')
+    // In a long line, the same first word is one too many.
+    const list = `const KEYS = [${Array.from({ length: 40 }, (_, i) => `'key${i}'`).join(', ')}]`
+    expect(closest(list, "KEYS 'key20', 'key21', 'key22', 'key23',")).toBe("'key20', 'key21', 'key22', 'key23',")
+  })
+
+  it('keeps a line’s indentation when the text wanted has some, and not when it has none', () => {
+    expect(closest(code, '  this.earn(got.coin)')).toBe('  this.earn(got.coins)')
+    expect(closest(code, 'this.earn(got.coin)')).toBe('this.earn(got.coins)')
+  })
+
+  it('does not cut an emoji in half', () => {
+    const stickers = "{ icon: '🏅', name: 'Champ' }"
+    expect(closest(stickers, "🎁', name: 'Champ' }")).toBe("🏅', name: 'Champ' }")
+  })
+
+  it('finds nothing where nothing is close', () => {
+    expect(closestText(code, 'socket.emit("streak", { days })')).toBeNull()
+    expect(closestText(code, '   \n')).toBeNull()
+    expect(closestText('', 'anything')).toBeNull()
+    // Too short to be sure of: close to many things.
+    expect(closestText(code, 'gut')).toBeNull()
+  })
+})
+
+describe('editMiss', () => {
+  it('says so when nothing is close', () => {
+    expect(editMiss('a.js', 'const a = 1\n', 'socket.emit("streak", { days })')).toBe(
+      'old_string was not found in a.js, and nothing there is close to it. Read the file again and copy the text exactly.'
+    )
+  })
+
+  it('says what is wrong when the rest is right, and gives the text to copy last', () => {
+    const line = "const KEYS = ['a', 'b', 'bounces', 'ropejumps', 'ropebest', 'z']"
+    expect(editMiss('a.js', `${line}\n`, "  'bounces', 'ropejumps', 'ropebest',")).toBe(
+      'old_string was not found in a.js because of the spaces around it. The text is in the middle of line 1. ' +
+        "Send the edit again with old_string exactly as below, starting at its first character, without spaces before it, and change new_string to match:\n\n'bounces', 'ropejumps', 'ropebest',"
+    )
+    expect(editMiss('a.js', `${line}\n`, "  ... 'bounces', 'ropejumps', 'ropebest',")).toBe(
+      'old_string was not found in a.js because of the "..." before it. The text is in the middle of line 1. ' +
+        'Send the edit again with old_string exactly as below, starting at its first character, without "..." or spaces before it, and change new_string to match:\n\n\'bounces\', \'ropejumps\', \'ropebest\','
+    )
+    expect(editMiss('a.js', 'one\n  two(2, 3)\n', '  two(2,3)')).toBe(
+      'old_string was not found in a.js because of its spaces or line breaks. The text is line 2. Send the edit again with old_string exactly as below, and change new_string to match:\n\n  two(2, 3)'
+    )
+  })
+
+  it('leaves it open whether a text that is only close is the one meant', () => {
+    expect(editMiss('a.js', 'one\n  two(2, 3)\n', '  too(2, 3)')).toBe(
+      'old_string was not found in a.js. The closest text is line 2. If that is the text you meant, send the edit again with old_string exactly as below, and change new_string to match:\n\n  two(2, 3)'
+    )
+  })
+
+  it('warns that the text is there more than once', () => {
+    expect(editMiss('a.js', '  return null;\n'.repeat(3), 'return  null;')).toContain('exactly as below, and more of the text around it, since it occurs 3 times, and change new_string')
+  })
+
+  it('shows only the lines that differ of a long text', () => {
+    const lines = Array.from({ length: 80 }, (_, i) => `  const value${i} = compute(${i}, 'some text on line ${i + 1}')`)
+    const wanted = lines.slice(10, 70).map((l, i) => (i === 5 || i === 30 ? l.replace('compute', 'calculate') : l)).join('\n')
+    expect(editMiss('a.js', lines.join('\n'), wanted)).toBe(
+      'old_string was not found in a.js. The closest text is lines 11-70. If that is the text you meant, correct these lines of old_string, as the file has them, and send the edit again:\n\n' +
+        `    16\t${lines[15]}\n    41\t${lines[40]}`
+    )
+    const allWrong = lines.map((l) => l.replace('compute', 'calculate')).join('\n')
+    const long = editMiss('a.js', lines.join('\n'), allWrong)
+    expect(long).toMatch(/\n\(and \d+ more lines\)$/)
+    expect(long.length).toBeLessThan(2400)
+  })
+})

@@ -98,6 +98,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | [shared/loop-limits.ts](../src/shared/loop-limits.ts) | the loop's limits: when it trims, how much a tool may return, when it reminds the model |
 | [shared/prompt-size.ts](../src/shared/prompt-size.ts) | how many tokens the next prompt will be, from the server's count of the last one |
 | [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of how much is missing |
+| [shared/closest-text.ts](../src/shared/closest-text.ts) | what the file has where an Edit missed: the closest text, to show the model |
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
@@ -132,6 +133,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | Claude Code | `@anthropic-ai/claude-agent-sdk` |
 | Tool input schemas | zod |
 | Diffs | diff (jsdiff) |
+| The closest text to a failed edit | approx-string-match |
 | Grep | ripgrep, via `@vscode/ripgrep` |
 | Tests | vitest; Playwright driving the real Electron app |
 

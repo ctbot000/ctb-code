@@ -81,6 +81,12 @@ sets `replace_all`), so a change cannot land in the wrong place. The model
 gets back the edited lines, so it can check its work without another Read;
 the transcript shows a diff.
 
+A model writes `old_string` from memory, and often gets it slightly wrong. A
+text that is not in the file word for word is not replaced, but the model is
+told what the file has instead: the closest text, where it is, and what is
+wrong with its own
+([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)).
+
 ## Paths are confined
 
 Every path is resolved against the lane's working directory, following

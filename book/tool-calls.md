@@ -118,14 +118,54 @@ every cut took. A read past the end says at which line the file ends
 both: a result has to say what it leaves out, and go on saying it, whoever
 cuts it next.
 
+## When the call is not quite true
+
 The model's own part in a call has to be exact too. An `Edit` names the
-text to replace, and it must match the file character for character.
-ornith's one edit in that run described the line as it remembered it,
-wrapped over several lines, when the file has it as one line of 1,455
-characters. The tool said the text was not found, and to read the file
-again and copy it exactly. The model read the line, then went on reading
-other files, and in its last request sent the same edit again, word for
-word.
+text to replace, and it must match the file character for character. In
+that run ornith made one edit, to a list it remembered as wrapped over
+several lines; the file has it as one line of 1,455 characters. The tool
+said that the text was not found, and to read the file again and copy it
+exactly. The model read the line, then went on reading other files, and in
+its last request sent the same edit again, word for word.
+
+In two later tries at the same task, six more of its edits failed. All
+eight were near misses. Four had the right words, with two spaces before
+them that are not there. Two began with "..." for what the model had left
+out. One had its spaces inside a line wrong, and one was a line put
+together from two others. "Not found" was true each time, and no help.
+
+So now the tool looks for the closest text in the file, and shows it, with
+what is wrong with the model's own
+([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)):
+
+```widget edit-miss
+An edit that missed, the closest text in the file, and what the model is
+told about it, then and now.
+```
+
+The closest text is the one with the fewest characters to change, add or
+leave out, not counting spaces and line breaks. The
+[approx-string-match](https://github.com/robertknight/approx-string-match-js)
+library finds it. Out of 4,400 pieces of two code bases with words changed,
+dropped or made up, it led back to the right place for 95%; out of 5,000
+pieces of other files, it called 2% close. The edit itself is still
+refused: a tool that guessed might change the wrong place.
+
+Does it help a small model? ornith was put back at four of these misses,
+five times each, told what it was told then and what it is told now, and
+let go on with the real tools for up to five requests:
+
+| | Told as then | Told as now |
+|---|---|---|
+| The next request got the edit in | 1 of 20 | 10 of 20 |
+| Within five requests | 16 of 20 | 18 of 20 |
+| Time, on average | 67 s | 33 s |
+
+Told as then, it mostly went to read the file again. Told as now, it mostly
+tried again at once, and six of those tries failed too. While the wording
+was being tested, 36 of 42 such tries still began with the very spaces the
+answer had said to leave out. A clear answer helps a model; it does not
+make it careful.
 
 ## Knowing how is not knowing what
 

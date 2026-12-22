@@ -181,8 +181,9 @@ not to read. It read `profile.js` 12 times and `daily.test.js` 8, getting
 back what trimming had taken: 16 trims stubbed 62 of the 73 results, one
 of them before each of requests 35 to 39. At request 24 it wrote its first
 edit, to `STAT_KEYS`, as if the list were wrapped over several lines; it is
-one line of 1,455 characters, so the edit did not apply. It saw why, read the line, and went back to reading. Its last
-request sent the same edit again, word for word.
+one line of 1,455 characters, so the edit did not apply. It saw why, read
+the line, and went back to reading. Its last request sent the same edit
+again, word for word.
 
 The harness got in its way three more times:
 
@@ -259,6 +260,12 @@ prompt, which replaying the runs had found to be wrong.
 - **A read past the end** says at which line the file ends, and does not
   count as having read it
   ([readTool](../src/main/tools/files.ts#ends%20at%20line)).
+- **An `Edit` that misses shows the closest text.** All eight edits that
+  ornith got wrong, two here and six in the tries below, were near misses of
+  a text the file has. The answer now gives that text, where it is and what
+  is wrong with the model's own, instead of only "not found"
+  ([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)).
+  This one came after the tries below.
 - **Code 1113, by endpoint.** On the Coding Plan's endpoint the message is
   about the plan, and on the general one about credit
   ([noZaiCredit](../src/main/providers/openai.ts#function%20noZaiCredit)).

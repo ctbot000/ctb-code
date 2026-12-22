@@ -43,6 +43,13 @@ run did too, all 16 times.
   empty, twice, without saying the file had ended. *Changed:* it says at
   which line the file ends. *Explained in*
   [Tool calls are text too](tool-calls.md).
+- **"Not found" should say what was found.** Both of ornith's edits in the
+  run failed, and six more in the tries after it. Every one was close to
+  what the file has: two spaces too many, "..." for words left out, a line
+  put together from two. *Changed:* a failed `Edit` shows the closest text
+  in the file and what is wrong with the model's own. Put back at four of
+  those misses, ornith got the edit in at its next request 10 times in 20,
+  against once. *Explained in* [Tool calls are text too](tool-calls.md).
 - **Two errors can hide each other.** The loop's estimate of a prompt
   counted thinking that is never sent, and took a token for 3.5 characters
   when it was 2.8. One made it too high and the other too low. Fixing only

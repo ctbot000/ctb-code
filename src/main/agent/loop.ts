@@ -501,7 +501,7 @@ export class AgentLoop {
     } catch (error) {
       if (signal.aborted) throw error
       const message = error instanceof ToolError ? error.message : `${tool.name} failed: ${error instanceof Error ? error.message : String(error)}`
-      return fail(message)
+      return fail(clip(message, longest))
     }
   }
 

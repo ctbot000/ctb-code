@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createTwoFilesPatch } from 'diff'
 import { z } from 'zod'
+import { editMiss } from '@shared/closest-text'
 import type { ToolDisplay } from '@shared/types'
 import { displayPath, resolveInside } from './paths'
 import { clip, ToolError, type Tool, type ToolContext } from './types'
@@ -13,6 +14,9 @@ import { clip, ToolError, type Tool, type ToolContext } from './types'
 //     in this session (it would be overwriting text it never saw).
 //  2. They also refuse if the file changed on disk since that Read (you, or
 //     another process, edited it meanwhile).
+//
+// And Edit never guesses: a text that is not there word for word is not
+// replaced. The model is shown the closest text instead, to try again with.
 
 const MAX_LINES = 2000
 const MAX_LINE_LENGTH = 2000
@@ -189,7 +193,7 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
     if (input.old_string === '') throw new ToolError('old_string is empty. Use Write to create or replace a whole file.')
     const before = await readFile(path, 'utf8')
     const count = before.split(input.old_string).length - 1
-    if (count === 0) throw new ToolError(`old_string was not found in ${shown}. Read the file again and copy the text exactly.`)
+    if (count === 0) throw new ToolError(editMiss(shown, before, input.old_string))
     if (count > 1 && !input.replace_all) {
       throw new ToolError(`old_string occurs ${count} times in ${shown}. Add surrounding lines to make it unique, or set replace_all.`)
     }

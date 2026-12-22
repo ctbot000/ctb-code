@@ -26,6 +26,7 @@ export const WIDGET_NAMES = [
   'tool-call-flow',
   'call-parser',
   'double-clip',
+  'edit-miss',
   'turn-timeline',
   'cap-reminders',
   'streak-merge',
