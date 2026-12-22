@@ -22,6 +22,15 @@ export interface Cut {
 
 export const CUT_TO = 17203
 
+/** The cut as that build made it. Its note came on top of `max`, so a second cut of the same size took out the note. */
+export function clipThen(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = Math.floor(max * 0.6)
+  const tail = max - head
+  const dropped = text.length - head - tail
+  return `${text.slice(0, head)}\n\n… [${dropped} characters omitted to save context] …\n\n${text.slice(text.length - tail)}`
+}
+
 export const CUTS: readonly Cut[] = [
   { n: 1, file: 'public/js/profile.js', whole: 35588, said: 50, lines: [202, 620] },
   { n: 1, file: 'public/js/shared/stickers.js', whole: 26680, said: 49, lines: [85, 150] },

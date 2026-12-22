@@ -1,11 +1,12 @@
 import { Fragment, useState } from 'react'
 import { clip } from '@shared/clip'
-import { CUT_TO, CUTS, noteSays } from '../logic/cuts'
-import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, SERIES, Slider, Stat, Stats } from '../kit'
+import { clipThen, CUT_TO, CUTS, noteSays } from '../logic/cuts'
+import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, SERIES, Slider } from '../kit'
 
 // The results the second scored run cut twice: what of each file the model
-// got, what the cut took, and what the note in its place said. Below, the
-// same cut done by CTB Code's own clip, on a result of any length.
+// got, what the cut took, and what the note in its place said. Below, a
+// result of any length cut twice: as that build did, and by CTB Code's own
+// clip, as it is now.
 
 const HEAD = Math.floor(CUT_TO * 0.6)
 const TAIL = CUT_TO - HEAD
@@ -23,10 +24,10 @@ const PRESETS = [
 
 export default function DoubleClip() {
   const [length, setLength] = useState(35588)
-  const once = clip('x'.repeat(length), CUT_TO)
-  const twice = clip(once, CUT_TO)
-  const toolSays = noteSays(once)
-  const modelGot = noteSays(twice)
+  const text = 'x'.repeat(length)
+  const then = [clipThen(text, CUT_TO), clipThen(clipThen(text, CUT_TO), CUT_TO)]
+  const now = [clip(text, CUT_TO), clip(clip(text, CUT_TO), CUT_TO)]
+  const note = (cut: string) => <span className="font-mono">… [{noteSays(cut)} characters omitted to save context] …</span>
   return (
     <div className="flex flex-col gap-4">
       <ChartOrTable
@@ -83,24 +84,21 @@ export default function DoubleClip() {
             ))}
           </div>
         </Controls>
-        <Stats>
-          <Stat label="Cut out" value={fmt.int(length - CUT_TO)} hint="characters, by the first cut" />
-          <Stat label="The tool’s note" value={toolSays == null ? '–' : fmt.int(toolSays)} hint="what the first cut said" />
-          <Stat label="The note the model got" value={modelGot == null ? '–' : fmt.int(modelGot)} hint="after the loop cut it again" />
-        </Stats>
-        <div className="flex flex-col gap-1 font-mono text-[12px] text-ink">
-          <div>
-            <span className="text-muted">First cut: </span>… [{toolSays} characters omitted to save context] …
-          </div>
-          <div>
-            <span className="text-muted">Cut again: </span>… [{modelGot} characters omitted to save context] …
-          </div>
+        <div className="overflow-x-auto rounded-lg border border-line">
+          <DataTable
+            columns={['The note says', 'In the run', 'Now']}
+            rows={[
+              ['Cut by the tool', note(then[0]!), note(now[0]!)],
+              ['Cut again by the loop', note(then[1]!), note(now[1]!)]
+            ]}
+          />
         </div>
       </div>
       <Note>
         Each of the run&apos;s cuts was reproduced from kids-world at d1c37af, the file numbered as that build&apos;s Read numbered it and cut twice at{' '}
-        {fmt.int(CUT_TO)} characters, the most a result could be in a 32K window; all eight match what the model got, character for character. The tool
-        above is CTB Code&apos;s own clip, as it is now, cutting a stand-in text of the length chosen.
+        {fmt.int(CUT_TO)} characters, the most a result could be in a 32K window; all eight match what the model got, character for character. In the
+        table, a stand-in text of the length chosen is cut twice, by that build&apos;s code and by CTB Code&apos;s own as it is now. The note counts
+        against the limit now, so a cut result is no longer than the limit, and a second cut leaves it alone.
       </Note>
     </div>
   )

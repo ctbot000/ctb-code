@@ -126,8 +126,8 @@ fresh, at $1.40 a million instead of $0.26.
 ## When the window overflows
 
 A trim needs something to trim. In the second scored run, ornith's first
-answer read eight files at once, about 117,000 characters. CTB Code never
-trims the results of the last two requests, the ones the model is most
+answer read eight files at once, about 117,000 characters. CTB Code left
+the results of the last two requests alone, the ones the model is most
 likely to need, so the next prompt went out whole: some 46,800 tokens, for
 a window of 32,768.
 
@@ -138,8 +138,8 @@ keeps the system prompt and the newest message, and it says nothing
 The first message after the system prompt is the task. A test on the same
 laptop shows it: in a window of 2,048 tokens, tell ornith a secret word in
 a message of about 3,200 tokens, then ask for the word. Ollama read 48
-tokens, the system prompt and the question, and the model answered
-*UNKNOWN*.
+tokens, little more than the system prompt and the question, and the model
+answered *UNKNOWN*.
 
 In that run, the model's next answer began *"I'll explore the project
 structure to understand what we're working with before deciding how to
@@ -152,6 +152,13 @@ of the next prompt, and what it dropped, for the reads of that build and
 of CTB Code now, in windows of other sizes.
 ```
 
+Ollama can be told not to cut. Sent with `"truncate": false`, the test
+above fails at once, with HTTP 400 and *"request (3260 tokens) exceeds the
+available context size (2048 tokens)"*. An error is better than a silence:
+it says that the prompt was too long, and by how much. CTB Code's local
+lanes now ask for it
+([ollama.ts](../src/main/providers/ollama.ts#truncate:%20false)).
+
 ## What this means for a harness
 
 A replay shows what the rules do. It takes a run's answers and calls as
@@ -162,43 +169,58 @@ at the same requests, each stubbing as many results.
 
 ```widget trim-sim
 A run replayed under other rules: when it trims, what the server reads
-again, and how long that takes. Pick the run; the numbers in the list
-below are the first run's.
+again, and how long that takes. *After the first run* has the first two
+changes below; *CTB Code now* has them all.
 ```
 
 - **Trim seldom, and deeply.** Every trim costs a whole rebuild, however
-  little it removes. After this run, CTB Code's loop trims down to 30% of
-  the window instead of 50%
+  little it removes. After the first run, CTB Code's loop trims down to 30%
+  of the window instead of 50%
   ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
   Replayed, that alone saves one trim of the ten.
 - **Make results small to begin with.** A `Read` now returns at most about
-  8% of the window
+  a tenth of the window
   ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)). With
-  both changes, the replay trims 8 times instead of 10 and spends 10.5
-  minutes reading prompts instead of 13.2.
-- **Count what is sent.** The replay found what kept the trims coming. CTB
-  Code's estimate of the prompt counts the model's thinking
-  ([estimateMessageTokens](../src/main/agent/conversation.ts#export%20function%20estimateMessageTokens)),
-  but a local model is never sent its thinking again. By the last request
-  the estimate was 21% over the real prompt, 25,003 against 20,690, and
-  that part of it no trim can remove. Counting only what is sent, the
-  replay trims 5 times and reads for 8.7 minutes. Its prompts then come
-  closer to the window: the largest is 27,014 tokens, 82% of it, against
-  76% in the run. That still leaves 5,754 tokens for an answer, and the
-  run's longest answer was 955.
+  both changes, the replay of the first run trims 8 times instead of 10 and
+  spends 10.5 minutes reading prompts instead of 13.2.
+- **Let the server count.** The replay found what kept the trims coming.
+  CTB Code estimated a prompt from its characters, at 3.5 a token, and
+  counted the model's thinking, which a local model is never sent again. By
+  the last request of the first run the estimate was 21% too high, and that
+  part of it no trim can remove. The obvious fix is to leave the thinking
+  out, and it is not enough. ornith's tokenizer makes a token of every 2.8
+  characters in these runs, so the estimate then falls 22% short, and the
+  prompts come close to the window without the loop knowing. The two errors
+  had been hiding each other. But every answer comes with the server's own
+  count of its prompt. Starting from the last count, the loop has only the
+  changes since to estimate
+  ([PromptSize](../src/shared/prompt-size.ts#export%20class%20PromptSize)).
+  The table below checks all three against what Ollama counted.
 - **Never send more than the window.** Only the harness knows which part
-  of a prompt matters. Cutting the newest results, and saying so, keeps the
-  task; leaving it to the server loses it. Ollama can be told not to cut:
-  sent with `"truncate": false`, the test above fails at once, with HTTP
-  400 and *"request (3260 tokens) exceeds the available context size (2048
-  tokens)"*, and the harness can trim and try again. CTB Code does neither
-  yet: it warns only when a prompt fills the window to its last 16 tokens
-  ([ollama.ts](../src/main/providers/ollama.ts#filled%20the%20whole)), and
-  a prompt Ollama has cut by whole messages never does.
+  of a prompt matters; the server only knows which is oldest. Now the
+  results of one answer share at most half the window
+  ([resultRoom](../src/main/agent/loop.ts#private%20resultRoom)), and a
+  prompt that would still not fit is shortened from the least important
+  part up: old results, then the newest ones, then the oldest calls
+  ([fit](../src/main/agent/loop.ts#private%20fit)). The task stays.
 - **Count what was reused.** CTB Code's local lanes now report Ollama's
   `prompt_eval_cached_count` as *from cache*, so a trim shows up in the
   meters as a drop
   ([ollama.ts](../src/main/providers/ollama.ts#prompt_eval_cached_count)).
+
+How far each estimate was from Ollama's count of the same prompt, on
+average and at worst:
+
+| The loop estimates from | First run, 27 requests | Second run, 26 requests |
+|---|---|---|
+| all the model wrote, at 3.5 characters a token | 14%, at worst 38% too high | 49%, at worst 109% too high |
+| only what is sent, at 3.5 | 22%, always too low | 24%, always too low |
+| the server's last count | 1.6%, at worst 7% too low | 2.0%, at worst 6% too low |
+
+With all of this, the replay of the first run trims 7 times and reads for
+9.7 minutes, and the second's 8 times instead of 16, for 9.5 minutes
+instead of 17.4. No prompt is longer than 69% of the window, where the
+second run's longest was 146%.
 
 There is no free choice of what to cut. Cutting the newest results would
 keep more of the cache, but those are the results the model is most likely

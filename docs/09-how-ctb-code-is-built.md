@@ -84,13 +84,20 @@ A session saved before transcripts marked each model request gets its
 markers back when it opens, worked out from that saved conversation
 ([steps.ts](../src/main/agent/steps.ts)).
 
+Every message also records the build that took it: the commit CTB Code was
+built from. An app keeps the code it was started with, however long it stays
+open, so a session can be read later knowing what ran it. When the app's
+folder has newer code by then, the lane says so and asks for a restart
+([build.ts](../src/main/build.ts)). Settings shows the build too.
+
 ## Source map
 
 | Where | What |
 |---|---|
 | [main/agent/loop.ts](../src/main/agent/loop.ts) | the agent loop |
 | [shared/loop-limits.ts](../src/shared/loop-limits.ts) | the loop's limits: when it trims, how much a tool may return, when it reminds the model |
-| [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of what was left out |
+| [shared/prompt-size.ts](../src/shared/prompt-size.ts) | how many tokens the next prompt will be, from the server's count of the last one |
+| [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of how much is missing |
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
@@ -99,6 +106,7 @@ markers back when it opens, worked out from that saved conversation
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
+| [main/build.ts](../src/main/build.ts) | which commit the app was built from, and whether its folder has moved on |
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
 | [shared/](../src/shared/types.ts) | types, model profiles, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
@@ -129,7 +137,8 @@ markers back when it opens, worked out from that saved conversation
 
 ## Tests
 
-- `npm test`: unit tests of the loop (against a scripted mock model) and the
+- `npm test`: unit tests of the loop (against a scripted mock model, and one
+  with a window that refuses what does not fit), the tools and the
   permission gate, and of the book: its contents, its links, and the logic
   behind its figures.
 - `npm run e2e`: Playwright starts the built app with a mock

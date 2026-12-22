@@ -74,6 +74,9 @@ test('a lane runs the loop: streams, reads a file, asks before running a command
   await composer.press('Enter')
   await expect(page.getByText('All done: the tool worked.')).toBeVisible()
   await expect(page.getByText('README.md').first()).toBeVisible()
+  // The message carries the build that took it: the commit this checkout is at.
+  const commit = execFileSync('git', ['log', '-1', '--abbrev=7', '--format=%h'], { encoding: 'utf8' }).trim()
+  await expect(page.getByTitle(new RegExp(`CTB Code ${commit} of `))).toHaveText('What is in the README?')
 
   // A command needs permission in the default mode.
   await expect(page.getByText('Idle', { exact: true })).toBeVisible()
@@ -167,20 +170,20 @@ test("the book's figures work, and keep their state while the page changes aroun
   await tokenizer.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/07-book-tokenizer.png' })
 
-  // The trim replay: the rules that only count what is sent trim 5 times, not 10.
+  // The trim replay: CTB Code's rules now trim 7 times, not 10.
   await nav.getByRole('button', { name: /The window and the cache/ }).click()
   const replay = page.locator('[data-widget="trim-sim"]')
   await expect(replay.getByText('the run: 10')).toBeVisible()
-  await replay.getByRole('radio', { name: 'Now, counting only what is sent' }).click()
-  await expect(replay.getByText('Trims', { exact: true }).locator('..')).toContainText('5')
-  await expect(replay.getByText('−4.4 min against the run')).toBeVisible()
+  await replay.getByRole('radio', { name: 'CTB Code now' }).click()
+  await expect(replay.getByText('Trims', { exact: true }).locator('..')).toContainText('7')
+  await expect(replay.getByText('−3.5 min against the run')).toBeVisible()
   await replay.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/08-book-trim-replay.png' })
 
   // Opening the source beside the page leaves the figure as it was.
   await page.getByRole('link', { name: 'trimToolResults' }).click()
   await expect(page.getByText('src/main/agent/loop.ts')).toBeVisible()
-  await expect(replay.getByRole('radio', { name: 'Now, counting only what is sent' })).toHaveAttribute('aria-checked', 'true')
+  await expect(replay.getByRole('radio', { name: 'CTB Code now' })).toHaveAttribute('aria-checked', 'true')
 
   // A chart can always be read as a table.
   await nav.getByRole('button', { name: /One long prompt/ }).click()

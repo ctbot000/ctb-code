@@ -3,7 +3,7 @@ import type { Effort, Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { ProviderError } from './types'
+import { contextOverflow, ProviderError } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
 // GLM on Z.ai, LM Studio, vLLM, llama.cpp's server, OpenRouter…
@@ -24,6 +24,8 @@ export interface OpenAIOptions {
   apiKey: string
   flavor: OpenAIFlavor
   fetch?: typeof fetch
+  /** Z.ai says the key can pay for nothing here: another endpoint may take it now. */
+  onNoCredit?: () => void
 }
 
 /** GLM-5.4 accepts only low, high and max; map our five levels onto them. */
@@ -49,6 +51,11 @@ export class OpenAIProvider implements Provider {
 
   endpoint(): string {
     return `POST ${this.options.baseURL.replace(/\/$/, '')}/chat/completions`
+  }
+
+  /** Only to GLM, which keeps its reasoning in context: it goes back inside the native copy. */
+  sendsThinking(message: AssistantMessage): boolean {
+    return this.options.flavor === 'zai' && message.native?.provider === 'openai'
   }
 
   buildBody(request: Omit<ModelRequest, 'signal'>): Record<string, unknown> {
@@ -90,6 +97,7 @@ export class OpenAIProvider implements Provider {
         this.includeUsage = false
         return this.streamOnce(request, sink)
       }
+      if (zaiCode(error) === NO_CREDIT) this.options.onNoCredit?.()
       throw toProviderError(error, this.options.baseURL)
     }
   }
@@ -271,6 +279,27 @@ export function toOpenAIMessages(system: string, messages: Message[], keepReason
   return out
 }
 
+/** "Insufficient balance or no resource package": an account that cannot pay, not one that is busy. */
+export const NO_CREDIT = '1113'
+
+/** The code Z.ai puts in an error's body, or ''. */
+function zaiCode(error: unknown): string {
+  return error instanceof OpenAI.APIError ? String((error.error as { code?: unknown } | undefined)?.code ?? '') : ''
+}
+
+/** What code 1113 means depends on which of Z.ai's two endpoints said it. */
+function noZaiCredit(baseURL: string): ProviderError {
+  return baseURL.includes('/coding/')
+    ? new ProviderError(
+        'Z.ai finds no active GLM Coding Plan for this key (code 1113).',
+        "This lane uses the plan's endpoint. Renew the plan at z.ai, or add pay-as-you-go credit there and start a new session, which looks for the right endpoint again."
+      )
+    : new ProviderError(
+        'Z.ai says the account has no credit left (code 1113).',
+        "Top up at z.ai. If this is a GLM Coding Plan key, it works only on the plan's own endpoint: leave the model's address empty in Settings, and CTB Code finds it."
+      )
+}
+
 function toProviderError(error: unknown, baseURL: string): Error {
   if (error instanceof OpenAI.APIUserAbortError) return error
   if (error instanceof OpenAI.APIConnectionError) {
@@ -280,12 +309,16 @@ function toProviderError(error: unknown, baseURL: string): Error {
     return new ProviderError(`The server at ${baseURL} rejected the API key (401).`, 'Check the key in the environment variable this model uses.')
   }
   if (error instanceof OpenAI.RateLimitError) {
-    const code = String((error.error as { code?: unknown } | undefined)?.code ?? '')
-    // Z.ai: code 1113 means the account is out of credit, not busy.
-    if (code === '1113') return new ProviderError('Z.ai says the account has no credit left (code 1113).', 'Top up at z.ai, or use a GLM Coding Plan key.')
+    const code = zaiCode(error)
+    if (code === NO_CREDIT) return noZaiCredit(baseURL)
+    // The rest of Z.ai's plan errors (docs.z.ai, "Errors"): a limit reached
+    // for hours or days, or a plan that has expired. Its own words say which.
+    if (/^13(0[89]|1\d|2[01])$/.test(code)) return new ProviderError(`Z.ai: ${(error.error as { message?: string }).message ?? error.message} (code ${code})`)
     return new ProviderError(`Rate limited (429): ${error.message}`, 'Wait a moment and send again.', true)
   }
   if (error instanceof OpenAI.APIError) {
+    const overflow = contextOverflow(error.message)
+    if (overflow) return overflow
     return new ProviderError(`API error ${error.status ?? ''}: ${error.message}`, undefined, (error.status ?? 0) >= 500)
   }
   return error instanceof Error ? error : new Error(String(error))

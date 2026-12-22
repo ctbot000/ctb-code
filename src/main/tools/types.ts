@@ -24,9 +24,9 @@ export interface ToolContext {
   /** Longest result the model gets back; longer output is cut in the middle. */
   maxResultChars: number
   /**
-   * Most text one Read returns, in whole lines. Smaller than maxResultChars,
-   * so that a small window holds several files at once; a read that stops
-   * early says where to go on.
+   * Most text one Read returns, in whole lines. In a small window it is less
+   * than maxResultChars, so that several files fit at once; a read that
+   * stops early says where to go on.
    */
   readChars: number
   /** Environment for commands, with API keys removed. */

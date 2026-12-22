@@ -3,7 +3,7 @@ import type { Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { ProviderError } from './types'
+import { contextOverflow, ProviderError } from './types'
 
 // A local model through Ollama's native API (POST /api/chat).
 //
@@ -20,6 +20,13 @@ import { ProviderError } from './types'
 // stream is newline-delimited JSON instead of SSE, and token counts come in
 // the final chunk as prompt_eval_count / eval_count, with the part of the
 // prompt reused from Ollama's cache as prompt_eval_cached_count.
+//
+// Two more fields decide what happens when the window is full. Left alone,
+// Ollama makes a prompt that is too long fit by dropping its oldest messages,
+// the task first, and says nothing; and when an answer runs into the end of
+// the window, it makes room by dropping the oldest tokens. `truncate: false`
+// makes the first an error, which the loop can act on, and `shift: false`
+// ends the answer there, as at any other length limit.
 
 export interface OllamaOptions {
   host: string
@@ -48,6 +55,11 @@ export class OllamaProvider implements Provider {
 
   get contextWindow(): number {
     return this.numCtx
+  }
+
+  /** Never: toOllamaMessages leaves it out. */
+  sendsThinking(): boolean {
+    return false
   }
 
   endpoint(): string {
@@ -80,7 +92,7 @@ export class OllamaProvider implements Provider {
     return this.info ? this.info.capabilities.includes('tools') : true
   }
 
-  buildBody(request: Omit<ModelRequest, 'signal'>): ChatRequest {
+  buildBody(request: Omit<ModelRequest, 'signal'>): ChatRequest & { truncate: boolean; shift: boolean } {
     const thinks = this.info?.capabilities.includes('thinking') ?? false
     return {
       model: this.model,
@@ -96,6 +108,8 @@ export class OllamaProvider implements Provider {
       ...(thinks ? { think: true } : {}),
       stream: true,
       keep_alive: '30m',
+      truncate: false,
+      shift: false,
       options: { num_ctx: this.numCtx, num_predict: request.maxTokens }
     }
   }
@@ -155,9 +169,6 @@ export class OllamaProvider implements Provider {
     blocks.push(...toolCalls)
 
     const promptTokens = last?.prompt_eval_count ?? 0
-    if (promptTokens >= this.numCtx - 16) {
-      notes.push(`The prompt filled the whole ${this.numCtx}-token window; Ollama may have cut the start of the conversation.`)
-    }
     // prompt_eval_count is the whole prompt; prompt_eval_cached_count (not in
     // the client's types) is the start of it that Ollama still had processed
     // from the last request, and did not read again.
@@ -196,6 +207,8 @@ export function toOllamaMessages(system: string, messages: Message[]): OllamaMes
 
 function toProviderError(error: unknown, host: string, model: string): Error {
   const message = error instanceof Error ? error.message : String(error)
+  const overflow = contextOverflow(message)
+  if (overflow) return overflow
   if (/ECONNREFUSED|fetch failed|connect/i.test(message)) {
     return new ProviderError(`Ollama is not running at ${host}.`, 'Start it with `ollama serve` (or open the Ollama app).', true)
   }

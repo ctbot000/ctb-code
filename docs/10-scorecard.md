@@ -91,7 +91,8 @@ ornith-1.5:9b` for the layout.
 ornith-1.5:9b read for 33 minutes and never made an edit that applied, and
 GLM-5.4 never started, because Z.ai's plan had run out. The run also tested
 the wrong CTB Code: the app had been open since the first run, so none of
-the changes that run led to were in it.
+the changes that run led to were in it. Tried again by hand on the loop as
+changed since, the same model did most of the task.
 
 **See it** as CTB Code showed it:
 [the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-22-streak-stickers/),
@@ -162,11 +163,10 @@ task, so it gets no score.
 Its first answer read all five files it was to change and the three test
 files it was only to run: eight reads at once, about 117,000 characters.
 The next prompt came to some 46,800 tokens, in a window of 32,768.
-Trimming could not help: it never touches the results of the last two
-requests ([trimToolResults](../src/main/agent/loop.ts#const%20protect)).
-Ollama makes
-such a prompt fit by dropping whole messages from the front, keeping the
-system prompt and as many of the newest as fit, without an error
+Trimming could not help: it left the results of the last two requests alone
+([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
+Ollama makes such a prompt fit by dropping whole messages from the front,
+keeping the system prompt and as many of the newest as fit, without an error
 ([prompt.go](https://github.com/ollama/ollama/blob/v0.40.22/server/prompt.go)).
 The task was the first to go. The model's next answer: *"I'll explore the
 project structure to understand what we're working with before deciding how
@@ -179,10 +179,9 @@ Then it did one thing well. One test file failed with
 The rest was reading: 47 reads of 12 files, 7 of them files it had been told
 not to read. It read `profile.js` 12 times and `daily.test.js` 8, getting
 back what trimming had taken: 16 trims stubbed 62 of the 73 results, one
-of them before each of requests 35 to 39. At request 24 it
-wrote its first edit, to `STAT_KEYS`, as if the list were wrapped over
-several lines; it is one line of 1,462 characters, so the edit did not
-apply. It saw why, read the line, and went back to reading. Its last
+of them before each of requests 35 to 39. At request 24 it wrote its first
+edit, to `STAT_KEYS`, as if the list were wrapped over several lines; it is
+one line of 1,455 characters, so the edit did not apply. It saw why, read the line, and went back to reading. Its last
 request sent the same edit again, word for word.
 
 The harness got in its way three more times:
@@ -198,8 +197,7 @@ The harness got in its way three more times:
   about 2,800 to 12,400 in the other seven.
 - **A read past the end.** At request 10 it went to read `profile.js`
   "around line 2712"; the file has 784 lines. Two reads, from lines 2,680
-  and 2,690, came back empty, with no word that the file ended
-  ([readTool](../src/main/tools/files.ts#const%20wanted%20=%20all.slice)).
+  and 2,690, came back empty, with no word that the file ended.
 - **Reading again after every trim.** After a trim, Ollama went back to a
   checkpoint (2,429 tokens in, and later 7,423) and read the rest again:
   27 seconds on average, against 9 seconds without a trim, in requests 14
@@ -224,29 +222,69 @@ memory, twice.
 **Harness 2/5.** The build was the one the first run had already found
 wanting. It let one answer's reads push the task out of the window, told
 the model a cut was 50 characters when it was thousands, answered a read
-past the end with nothing, and trimmed 16 times. The model's own failures
-decided the outcome, but the harness gave it little chance.
+past the end with nothing, and trimmed 16 times. What the same model did on
+the changed loop, below, says that this decided the outcome.
 
-### What this run says about CTB Code now
+### What changed in CTB Code after this run
 
-Three of these problems are still in the current loop:
+All of these problems are fixed, and with them the loop's estimate of a
+prompt, which replaying the runs had found to be wrong.
 
-- **The double cut** still happens to any result its tool clipped. A
-  `Read` no longer is (it stops at whole lines, about 9,000 characters),
-  but a long `Bash` or `Grep` result still is.
-- **A read past the end** still returns nothing.
-- **One answer's results can still overflow the window.** Reads are
-  smaller now, so these eight would have fit, just; ten would not, and the
-  newest results are still never trimmed. CTB Code warns only when the
-  prompt fills the window to its last 16 tokens
-  ([ollama.ts](../src/main/providers/ollama.ts#filled%20the%20whole)), and a
-  prompt Ollama made fit by dropping messages never does.
+- **Every prompt fits, with the task in it.** The results of one answer
+  share at most half the window, so these eight reads would come back at
+  some 5,700 characters each, in whole lines
+  ([resultRoom](../src/main/agent/loop.ts#private%20resultRoom)). A prompt
+  leaves 15% of the window for the answer. When it would not, the loop
+  gives up what matters least until it does: older results become stubs,
+  the newest are cut, and the oldest calls go; what you asked for stays
+  ([fit](../src/main/agent/loop.ts#private%20fit)). Ollama is told to
+  refuse a prompt that is too long instead of cutting it
+  ([ollama.ts](../src/main/providers/ollama.ts#truncate:%20false)). If it
+  does, its error gives the prompt's length, and the loop shortens the
+  prompt by that and sends it again
+  ([send](../src/main/agent/loop.ts#private%20async%20send)).
+- **An estimate that starts from the server's count.** Each answer comes
+  with the length of its prompt in tokens. The loop now starts from the
+  last one and estimates only what changed since
+  ([PromptSize](../src/shared/prompt-size.ts#export%20class%20PromptSize)).
+  Against what Ollama counted in this run, the old estimate, which counted
+  thinking that a local model is never sent, was off by 49% on average; the
+  new one is off by 2%. Leaving out the thinking would not have been enough:
+  at 3.5 characters a token, the estimate then falls 24% short.
+- **Cuts that keep count.** The note about a cut takes up room inside the
+  limit, so a second cut of the same size changes nothing, and a smaller
+  one adds up what both took
+  ([clip](../src/shared/clip.ts#export%20function%20clip)). A long `Bash`
+  output, which was also cut while the command ran, is counted whole.
+- **A read past the end** says at which line the file ends, and does not
+  count as having read it
+  ([readTool](../src/main/tools/files.ts#ends%20at%20line)).
+- **Code 1113, by endpoint.** On the Coding Plan's endpoint the message is
+  about the plan, and on the general one about credit
+  ([noZaiCredit](../src/main/providers/openai.ts#function%20noZaiCredit)).
+  A new session then looks for the right endpoint again.
+- **The build, on record.** Each message records the commit that CTB Code
+  was built from, and a lane says when the app's folder has newer code
+  ([build.ts](../src/main/build.ts)).
 
-Two more are about setting up a run: nothing in a session says which build
-of CTB Code made it, and the hint for code 1113 assumes a key that is not a
-Coding Plan's. None of these has been fixed yet. The book tells the story
-in [The window and the cache](../book/the-window-and-the-cache.md) and
-[Tool calls are text too](../book/tool-calls.md).
+Replayed over this run, the new rules trim 8 times instead of 16, read
+prompts for 9.5 minutes instead of 17.4, and never send one longer than 69%
+of the window, where the longest was 146%. The book has the replay, in
+[The window and the cache](../book/the-window-and-the-cache.md), and the
+cuts, in [Tool calls are text too](../book/tool-calls.md).
+
+**Tried by hand, not scored.** The same prompt at the same commit, twice,
+with ornith on the changed loop: outside the app, with kids-world's packages
+installed, and with commands limited to running tests and looking around.
+The first try was stopped after 14 requests, as planned. In those six
+minutes it had made the changes in all four source files, with one sticker
+too many. The second ended at request 39, after 52 minutes: it had changed
+four of the five files, forgotten `levels.js`, written the new test, and run
+the tests itself. 42 of 44 passed; one failure was the forgotten file, the
+other a mistake in its own test. Three answers in which it thought for 7,000
+to 13,500 tokens took 34 of the 52 minutes, and the last of them ran into
+the end of the window. No prompt was longer than 79% of the window, and
+Ollama refused none. A scored run is still to come.
 
 ## 2026-12-16 · A daily reward
 
@@ -390,8 +428,8 @@ what they are worth: it ran on the build from before them.
   sum up; on the last request it asks for the summary instead of more tool
   calls ([addReminders](../src/main/agent/loop.ts#private%20addReminders)).
   The cap itself is still 40 requests, a setting.
-- **Reads sized to the window.** A `Read` returns at most about 8% of the
-  window, in whole lines, and says which `offset` to read on from: some
+- **Reads sized to the window.** A `Read` returns at most about a tenth of
+  the window, in whole lines, and says which `offset` to read on from: some
   9,000 characters in a 32K window, where it used to return up to 17,000
   with the middle cut out
   ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)).
@@ -416,14 +454,19 @@ Not tried yet: sending ornith the sampling settings its card suggests.
 
 ## Adding a run
 
-For each run, write down the date and time (KST), the project and commit,
-the prompt word for word, the lanes and their permission mode, and the turn
-summary each lane ends with: requests, tool calls, tokens, cost, time, and
-why it stopped. Then check the work yourself: read each diff and run the
-tests, the lane's own included. Score each lane's model and harness with the
-table above, giving a reason for each score, add a row to Results, and put
-the run's section at the top. A model that is new here goes into The models,
-from its maker's pages, with how the run served it.
+Before the run, make sure that the app runs the code you mean to test: a
+lane says so when the app's folder has newer code, and restarting CTB Code
+brings it in.
+
+For each run, write down the date and time (KST), the build of CTB Code
+(every message records it), the project and commit, the prompt word for
+word, the lanes and their permission mode, and the turn summary each lane
+ends with: requests, tool calls, tokens, cost, time, and why it stopped.
+Then check the work yourself: read each diff and run the tests, the lane's
+own included. Score each lane's model and harness with the table above,
+giving a reason for each score, add a row to Results, and put the run's
+section at the top. A model that is new here goes into The models, from its
+maker's pages, with how the run served it.
 
 Then publish the session, before removing its lanes (their changes go with
 them):

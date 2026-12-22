@@ -1,3 +1,4 @@
+import { CHARS_PER_TOKEN } from '@shared/loop-limits'
 import type { ProviderKind } from '@shared/types'
 
 // A provider-neutral conversation.
@@ -59,19 +60,26 @@ export function textOf(message: Message): string {
     .join('')
 }
 
-/** Rough token estimate (about 3.5 characters per token for English and code). */
+/** A rough token count for a piece of text on its own. For a whole prompt, see PromptSize. */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 3.5)
+  return Math.ceil(text.length / CHARS_PER_TOKEN)
 }
 
-export function estimateMessageTokens(messages: Message[]): number {
+/**
+ * Characters of the conversation as a model is sent it. What an answer
+ * thought is left out unless `sendsThinking` says it goes back with the
+ * answer: a local model never sees its own thinking again.
+ */
+export function sentChars(messages: Message[], sendsThinking: (message: AssistantMessage) => boolean): number {
   let chars = 0
   for (const m of messages) {
+    const thinking = m.role === 'assistant' && sendsThinking(m)
     for (const b of m.blocks) {
-      if (b.type === 'text' || b.type === 'thinking') chars += b.text.length
+      if (b.type === 'text') chars += b.text.length
+      else if (b.type === 'thinking') chars += thinking ? b.text.length : 0
       else if (b.type === 'tool_call') chars += JSON.stringify(b.input).length + b.name.length
       else chars += b.content.length
     }
   }
-  return Math.ceil(chars / 3.5)
+  return chars
 }

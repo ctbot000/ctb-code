@@ -92,7 +92,7 @@ A result is text too, and the model believes it: it cannot see the file,
 only what came back. So every step that touches a result has to keep it
 true, and the second scored run found two that did not.
 
-- **A cut that undercounts itself.** A result too long for the window is
+- **A cut that undercounted itself.** A result too long for the window is
   cut in the middle, with a note that says how much is missing
   ([clip](../src/shared/clip.ts#export%20function%20clip)). CTB Code's
   `Read` cut the result to fit, and then the loop cut every result again at
@@ -102,19 +102,26 @@ true, and the second scored run found two that did not.
   characters omitted to save context]"* where 18,385 characters, lines 202
   to 620 of `profile.js`, were missing.
 - **An empty answer.** Asked for line 2,680 of a file of 784 lines, `Read`
-  returned nothing at all, not even that the file had ended
-  ([readTool](../src/main/tools/files.ts#const%20wanted%20=%20all.slice)).
-  The model asked again from line 2,690, and got nothing again.
+  returned nothing at all, not even that the file had ended. The model
+  asked again from line 2,690, and got nothing again.
 
 ```widget double-clip
-What ornith read of each file the run cut: the tool's cut, the loop's cut
-on top of it, and the note the model was left with.
+What ornith read of each file the run cut, and the note the model was left
+with. Then a result of any length, cut by the tool and again by the loop:
+as in the run, and as CTB Code does it now.
 ```
+
+Both are fixed. A cut's note now takes up room inside the limit, so cutting
+again at the same size changes nothing, and cutting shorter adds up what
+every cut took. A read past the end says at which line the file ends
+([readTool](../src/main/tools/files.ts#ends%20at%20line)). The rule behind
+both: a result has to say what it leaves out, and go on saying it, whoever
+cuts it next.
 
 The model's own part in a call has to be exact too. An `Edit` names the
 text to replace, and it must match the file character for character.
 ornith's one edit in that run described the line as it remembered it,
-wrapped over several lines, when the file has it as one line of 1,462
+wrapped over several lines, when the file has it as one line of 1,455
 characters. The tool said the text was not found, and to read the file
 again and copy it exactly. The model read the line, then went on reading
 other files, and in its last request sent the same edit again, word for

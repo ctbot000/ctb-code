@@ -29,7 +29,7 @@ export function recordingApi(recording: Recording, openLink: (url: string) => vo
     updatedAt: session.updatedAt,
     lanes: session.lanes.map((lane) => ({ id: lane.id, label: lane.profile.label, status: lane.status }))
   }
-  const info: AppInfo = { version: recording.app?.version ?? '', platform: 'web', workspacesRoot: '', electron: '', node: '', claudeCodeVersion: '' }
+  const info: AppInfo = { version: recording.app?.version ?? '', build: null, platform: 'web', workspacesRoot: '', electron: '', node: '', claudeCodeVersion: '' }
 
   return {
     appInfo: async () => info,

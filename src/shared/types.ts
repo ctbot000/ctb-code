@@ -137,8 +137,25 @@ export interface TurnStats {
   stopReason: string
 }
 
+/** Which code an app runs: fixed when it is built, however long it stays open. */
+export interface BuildInfo {
+  /** The commit it was built from, shortened. */
+  commit: string
+  /** When that commit was made (ISO 8601). */
+  date: string
+  /** The source had changes of its own on top of the commit. */
+  changed?: boolean
+}
+
 export type TranscriptItem =
-  | { kind: 'user'; id: string; text: string; at: number }
+  | {
+      kind: 'user'
+      id: string
+      text: string
+      at: number
+      /** The build of CTB Code that took the message. */
+      build?: BuildInfo
+    }
   | { kind: 'assistant'; id: string; text: string; streaming?: boolean }
   | { kind: 'thinking'; id: string; text: string; streaming?: boolean }
   | {

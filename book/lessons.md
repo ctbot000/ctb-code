@@ -13,26 +13,43 @@ never started, because Z.ai's plan had run out, and ornith-1.5:9b changed
 nothing in 40 requests. The replay of the book's figures trims where this
 run did too, all 16 times.
 
+- **What looks like the model may be the harness.** With the problems
+  below fixed, the same prompt was tried again by hand. ornith, which had
+  changed nothing in 40 requests, edited all four source files within 14 in
+  one try, and in another changed four of the five files and ran the tests,
+  42 of 44 passing. *Changed:* the scorecard says that the harness decided
+  this run. *Explained in* [Checking an agent's work](checking-the-work.md).
 - **Know which build ran.** The app had been open since the first run, and
   an app keeps the code it started with, so this run tested the loop the
   first run had already found wanting. Its reads, its trims and its missing
-  cache counts gave it away. *Changed:* not yet; a session does not record
-  its build. *Explained in*
-  [Checking an agent's work](checking-the-work.md).
+  cache counts gave it away. *Changed:* every message records the build
+  that took it, and a lane says when the app's folder has newer code.
+  *Explained in* [Checking an agent's work](checking-the-work.md).
 - **Too much at once pushes the task out.** One answer read eight files.
   The next prompt came to 143% of the window, and Ollama made it fit by
   dropping the oldest messages, the task first, without an error.
   For two requests the model did not know what it had been asked.
-  *Changed:* not yet. *Explained in*
+  *Changed:* one answer's results share at most half the window, the loop
+  shortens a prompt that would not fit and keeps the task, and Ollama is
+  told to refuse a prompt that is too long, not to cut it. *Explained in*
   [The window and the cache](the-window-and-the-cache.md).
 - **A note about a cut must survive the next cut.** A tool cut a long
   result and said how much; the loop cut it again at the same size, which
   removed exactly that note. The model read that 50 characters were
-  missing when 18,385 were. *Changed:* not yet. *Explained in*
+  missing when 18,385 were. *Changed:* a second cut of the same size does
+  nothing, and a shorter one adds up what both took. *Explained in*
   [Tool calls are text too](tool-calls.md).
 - **An empty answer says nothing.** A read past the end of a file came back
-  empty, twice, without saying the file had ended. *Changed:* not yet.
-  *Explained in* [Tool calls are text too](tool-calls.md).
+  empty, twice, without saying the file had ended. *Changed:* it says at
+  which line the file ends. *Explained in*
+  [Tool calls are text too](tool-calls.md).
+- **Two errors can hide each other.** The loop's estimate of a prompt
+  counted thinking that is never sent, and took a token for 3.5 characters
+  when it was 2.8. One made it too high and the other too low. Fixing only
+  the first, the one the replay had found, would have left it 24% short.
+  *Changed:* the estimate starts from the server's count of the last
+  prompt, and was off by 2% when checked against this run. *Explained in*
+  [The window and the cache](the-window-and-the-cache.md).
 - **A checkpoint, not the first change, decides what a trim costs.** The
   book had cited the wrong code for it: Ollama runs ornith with llama.cpp,
   which saves checkpoints as it reads. In this run the point a trim went
@@ -68,7 +85,8 @@ kept only its last 200 entries.
   model's thinking, but a local model is never sent its thinking again. By
   the last request the estimate was 21% over the real prompt. Counting
   only what is sent, the replay trims 5 times instead of 8.
-  *Changed:* not yet; the estimate still counts thinking.
+  *Changed:* on 2026-12-22, and not by leaving out the thinking alone; see
+  *Two errors can hide each other* above.
   *Explained in* [The window and the cache](the-window-and-the-cache.md).
 
 ## 2026-12-19 · Finishing the daily reward

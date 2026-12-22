@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
-import { maxReadChars, maxResultChars } from '@shared/loop-limits'
 import { ORNITH_2 } from '../data'
-import { ollamaKeeps, secondPrompt, type Part, type PartKind } from '../logic/overflow'
+import { ollamaKeeps, secondPrompt, type Part, type PartKind, type Reads } from '../logic/overflow'
 import { calibrate } from '../logic/run'
 import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, SERIES, Segmented, Stat, Stats } from '../kit'
 
@@ -19,8 +18,6 @@ const COLOR: Record<PartKind, string> = {
 
 const WINDOWS = [8192, 16384, 32768, 65536]
 const RUN_WINDOW = ORNITH_2.window
-
-type Reads = 'run' | 'now'
 
 function Bar({ parts, scale, onHover, label }: { parts: ReadonlyArray<Part & { i: number }>; scale: number; onHover: (i: number | null) => void; label: string }) {
   return (
@@ -46,8 +43,8 @@ export default function WindowOverflow() {
   const [size, setSize] = useState(RUN_WINDOW)
   const [reads, setReads] = useState<Reads>('run')
   const [hover, setHover] = useState<number | null>(null)
-  const cap = reads === 'run' ? maxResultChars(size) : maxReadChars(size)
-  const parts = secondPrompt(ORNITH_2, fit, cap).map((p, i) => ({ ...p, i }))
+  const second = secondPrompt(ORNITH_2, fit, size, reads)
+  const parts = second.parts.map((p, i) => ({ ...p, i }))
   const keeps = ollamaKeeps(parts, size)
   const kept = parts.filter((_, i) => keeps[i])
   const dropped = parts.filter((_, i) => !keeps[i])
@@ -134,7 +131,7 @@ export default function WindowOverflow() {
       <Note>
         The trace did not keep this request, so its size is estimated from the characters sent, at {fit.perToken.toFixed(2)} a token plus{' '}
         {fmt.int(fit.base)}, as fitted to the prompts the run did measure (within {fmt.pct(fit.meanError)} on average). In each window, a read is cut as
-        CTB Code would cut it there: at most {fmt.int(cap)} characters. Which messages are kept follows Ollama&apos;s own rule: drop the oldest until the
+        CTB Code would cut it there: at most {fmt.int(second.cap)} characters. Which messages are kept follows Ollama&apos;s own rule: drop the oldest until the
         rest fits, but keep the system prompt and the newest message.
       </Note>
     </div>

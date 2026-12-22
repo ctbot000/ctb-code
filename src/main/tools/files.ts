@@ -16,6 +16,8 @@ import { clip, ToolError, type Tool, type ToolContext } from './types'
 
 const MAX_LINES = 2000
 const MAX_LINE_LENGTH = 2000
+/** Room for the line that says where a read stopped and how to go on. */
+const WHERE_NEXT = 200
 
 function diffDisplay(path: string, before: string, after: string): ToolDisplay {
   const patch = createTwoFilesPatch(path, path, before, after, '', '', { context: 3 })
@@ -99,16 +101,20 @@ export const readTool: Tool<z.infer<typeof ReadInput>> = {
     if (info.isDirectory()) throw new ToolError(`${shown} is a directory. Use Glob or Bash (ls) to list it.`)
     const buffer = await readFile(path)
     if (buffer.subarray(0, 8000).includes(0)) throw new ToolError(`${shown} is a binary file and cannot be shown as text.`)
-    ctx.fileState.record(path, info.mtimeMs)
     const text = buffer.toString('utf8')
-    if (text.length === 0) return { content: `${shown} is empty.`, display: { kind: 'file', path: shown, lines: 0, startLine: 1 } }
     const all = text.split('\n')
     if (all.at(-1) === '') all.pop()
     const start = (input.offset ?? 1) - 1
+    if (start > 0 && start >= all.length) {
+      // Nothing was shown, so it does not count as a read of the file.
+      throw new ToolError(`${shown} ends at line ${all.length}, so there is nothing at line ${start + 1}. Use an offset of ${all.length} or less.`)
+    }
+    ctx.fileState.record(path, info.mtimeMs)
+    if (text.length === 0) return { content: `${shown} is empty.`, display: { kind: 'file', path: shown, lines: 0, startLine: 1 } }
     // Whole lines, as many as the window allows: a small window gets a short
     // read it can continue, rather than a long one cut in the middle.
     const wanted = all.slice(start, start + (input.limit ?? MAX_LINES))
-    const slice = wanted.slice(0, linesThatFit(wanted, ctx.readChars))
+    const slice = wanted.slice(0, linesThatFit(wanted, Math.min(ctx.readChars, ctx.maxResultChars - WHERE_NEXT)))
     let content = numbered(slice, start + 1)
     const end = start + slice.length
     if (slice.length < wanted.length) {

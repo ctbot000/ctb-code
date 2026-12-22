@@ -61,7 +61,8 @@ field, with `arguments` as a JSON *string*, and each result is its own
     { "role": "assistant", "content": "",
       "tool_calls": [{ "function": { "name": "Read", "arguments": { "file_path": "math.js" } } }] },
     { "role": "tool", "tool_name": "Read", "content": "     1\tfunction add(a, b) {…" } ],
-  "options": { "num_ctx": 16384, "num_predict": 4096 }, "keep_alive": "30m" }
+  "options": { "num_ctx": 16384, "num_predict": 4096 }, "keep_alive": "30m",
+  "truncate": false, "shift": false }
 ```
 
 Like OpenAI's, but `arguments` is an object, calls have no ids (a result
@@ -115,7 +116,9 @@ goes to the same provider.
 - **Any OpenAI-compatible server**: `stream_options.include_usage`, so the
   last chunk carries token counts (retried without it if a server refuses).
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think: true` for
-  models that can.
+  models that can; `truncate: false` and `shift: false`, so that it never
+  drops the start of a conversation that is too long
+  ([The context window](05-context-window.md)).
 
 Z.ai has two OpenAI-compatible endpoints, pay-as-you-go and the GLM Coding
 Plan, and a key works on only one. CTB Code tries each with a one-token

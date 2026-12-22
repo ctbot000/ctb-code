@@ -1,0 +1,340 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { CHARS_PER_TOKEN, maxPromptTokens, RESULTS_SHARE } from '@shared/loop-limits'
+import { PromptSize } from '@shared/prompt-size'
+import type { TranscriptItem } from '@shared/types'
+import { sentChars, type AssistantMessage, type Message } from '../src/main/agent/conversation'
+import { AgentLoop, cutNewestResults, dropOldestCalls } from '../src/main/agent/loop'
+import { PermissionGate } from '../src/main/agent/permissions'
+import { AnthropicProvider } from '../src/main/providers/anthropic'
+import { OllamaProvider } from '../src/main/providers/ollama'
+import { OpenAIProvider } from '../src/main/providers/openai'
+import { TOOLS } from '../src/main/tools'
+import { recordingHost } from './helpers/loop-host'
+import { startMockOpenAI, type MockAnswer, type MockScript } from './helpers/mock-openai'
+
+// Every prompt has to fit the window with the task in it. In the second
+// scored run one answer read eight files, the next prompt was 143% of the
+// window, and Ollama made it fit by dropping the task (docs/10-scorecard.md).
+
+const TASK = 'Add three stickers for the daily reward.'
+const WINDOW = 32768
+const FILES = Array.from({ length: 8 }, (_, i) => `file${i}.js`)
+
+let dir: string
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ctb-window-'))
+  for (const file of FILES) writeFileSync(join(dir, file), Array.from({ length: 800 }, (_, i) => `const ${file.slice(0, 5)}_${i} = 'some code, line ${i}'`).join('\n') + '\n')
+})
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+type Body = { messages?: Array<{ role: string; content?: unknown }>; tools?: unknown }
+
+/**
+ * A model server with a window of `size.window` tokens. Like llama.cpp's, it
+ * counts each prompt, and refuses one that does not fit. Tool results come to
+ * `perToken` characters a token, and the rest, English and JSON, to 3.2.
+ */
+function server(perToken: number, answer: (body: Body, answered: number) => MockAnswer, size = { window: WINDOW }) {
+  const prompts: Array<{ tokens: number; refused: boolean; messages: string }> = []
+  let answered = 0
+  const script: MockScript = (body) => {
+    const { window } = size
+    const results = strings(body.messages?.filter((m) => m.role === 'tool'))
+    const rest = strings(body.messages) - results + JSON.stringify((body as Body).tools ?? '').length
+    const tokens = Math.ceil(results / perToken + rest / 3.2)
+    const refused = tokens > window
+    prompts.push({ tokens, refused, messages: JSON.stringify(body.messages) })
+    if (refused) {
+      const message = `request (${tokens} tokens) exceeds the available context size (${window} tokens), try increasing it`
+      return { error: { status: 400, body: { error: { code: 400, type: 'exceed_context_size_error', message } } } }
+    }
+    return { ...answer(body, ++answered), promptTokens: tokens }
+  }
+  return { prompts, script }
+}
+
+function strings(value: unknown): number {
+  if (typeof value === 'string') return value.length
+  if (value && typeof value === 'object') return Object.values(value).reduce((sum: number, v) => sum + strings(v), 0)
+  return 0
+}
+
+const readAll: MockAnswer = { text: 'I will read them all.', calls: FILES.map((file_path) => ({ name: 'Read', args: { file_path } })) }
+
+async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop: AgentLoop) => Promise<void>) {
+  const mock = await startMockOpenAI(script, 0)
+  const recorded = recordingHost()
+  const loop = new AgentLoop(
+    {
+      provider: new OpenAIProvider('mock-model', { baseURL: mock.url, apiKey: '', flavor: 'generic' }),
+      tools: TOOLS,
+      cwd: dir,
+      system: () => 'You are a test agent.',
+      gate: new PermissionGate('default'),
+      maxSteps: 12,
+      maxTokens: 16384,
+      contextWindow: WINDOW,
+      env: process.env,
+      canTrimHistory: true
+    },
+    recorded.host
+  )
+  try {
+    const stats = []
+    for (const prompt of prompts) stats.push(await loop.runTurn(prompt, new AbortController().signal))
+    await after?.(loop)
+    return { loop, stats, items: [...recorded.items.values()], notices: recorded.notices() }
+  } finally {
+    await mock.close()
+  }
+}
+
+const toolItems = (items: TranscriptItem[]) => items.filter((i): i is Extract<TranscriptItem, { kind: 'tool' }> => i.kind === 'tool')
+
+describe('one answer that asks for a lot', () => {
+  it('shares half the window among its results, in whole lines, and keeps the task', async () => {
+    const { prompts, script } = server(2.7, (_, n) => (n === 1 ? readAll : { text: 'Done.' }))
+    const { items, stats } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts.map((p) => p.refused)).toEqual([false, false])
+    expect(prompts[1]!.messages).toContain(TASK)
+    expect(prompts[1]!.tokens).toBeLessThan(WINDOW * 0.65)
+    const results = toolItems(items).map((i) => i.result!)
+    expect(results).toHaveLength(8)
+    const together = results.reduce((sum, r) => sum + r.length, 0)
+    expect(together).toBeLessThanOrEqual(WINDOW * RESULTS_SHARE * CHARS_PER_TOKEN)
+    expect(together).toBeGreaterThan(WINDOW * RESULTS_SHARE * CHARS_PER_TOKEN * 0.9)
+    // Shorter reads, not reads with a hole in them.
+    for (const result of results) {
+      expect(result).not.toContain('omitted')
+      expect(result).toMatch(/\(800 lines in total; showing 1-(\d+), as many as fit in one read here\. Read on with offset \d+\.\)$/)
+    }
+  })
+
+  it('does not shorten reads that fit', async () => {
+    const { script } = server(2.7, (_, n) => (n === 1 ? { calls: readAll.calls!.slice(0, 3) } : { text: 'Done.' }))
+    const { items } = await run(script)
+    // A tenth of the window each, as when one is read alone.
+    for (const item of toolItems(items)) expect(item.result!.length).toBeGreaterThan(9000)
+  })
+})
+
+describe('a prompt the server refuses', () => {
+  // Dense text, Korean for one, takes twice the tokens the loop expects.
+  const dense = 1.3
+
+  it('is shortened by the server’s own count and sent again, with the task still in it', async () => {
+    const { prompts, script } = server(dense, (_, n) => (n === 1 ? readAll : { text: 'Done.' }))
+    const { items, stats, notices } = await run(script)
+    expect(stats[0]!).toMatchObject({ steps: 2, stopReason: 'stop' })
+    expect(prompts.map((p) => p.refused)).toEqual([false, true, false])
+    const { tokens, messages } = prompts[2]!
+    expect(messages).toContain(TASK)
+    expect(tokens).toBeLessThanOrEqual(maxPromptTokens(WINDOW, 16384) * 1.02)
+    expect(tokens).toBeGreaterThan(WINDOW * 0.75)
+    expect(notices).toContain(`The prompt is ${prompts[1]!.tokens} tokens long, and the model's window holds ${WINDOW}. Shortening it to fit.`)
+    // The transcript shows what the model got in the end.
+    for (const item of toolItems(items)) {
+      expect(item.result).toContain('characters omitted to save context')
+      expect(messages).toContain(JSON.stringify(item.result).slice(1, -1))
+    }
+  })
+
+  it('teaches the loop how dense the conversation is, so the next ones fit', async () => {
+    const { prompts, script } = server(dense, (_, n) =>
+      n === 1 ? readAll : n < 9 ? { calls: [{ name: 'Read', args: { file_path: FILES[n - 2]!, offset: 100 * n } }] } : { text: 'Done.' }
+    )
+    const { stats } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts.filter((p) => p.refused)).toHaveLength(1)
+    for (const prompt of prompts) expect(prompt.messages).toContain(TASK)
+  })
+
+  it('tells the loop the real window, when it is smaller than the profile says', async () => {
+    const { prompts, script } = server(2.7, (_, n) => (n === 1 ? readAll : { text: 'Done.' }), { window: 16384 })
+    const { stats } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts.at(-1)!.tokens).toBeLessThanOrEqual(maxPromptTokens(16384, 16384) * 1.02)
+    expect(prompts.at(-1)!.messages).toContain(TASK)
+  })
+
+  it('ends the turn when nothing can be shortened, and leaves the message that is too long out', async () => {
+    const { prompts, script } = server(2.7, () => ({ text: 'Hello.' }))
+    const { loop, stats, notices } = await run(script, ['x'.repeat(200_000), 'Are you there?'])
+    expect(stats.map((s) => s.stopReason)).toEqual(['error', 'stop'])
+    expect(prompts.map((p) => p.refused)).toEqual([true, false])
+    expect(notices.some((n) => n.includes('Start a new session, or give this model a larger context window'))).toBe(true)
+    expect(notices).toContain('Your message was left out of the conversation, because there is no room for it.')
+    expect(loop.history).toHaveLength(2)
+  })
+})
+
+describe('an answer that is cut off', () => {
+  it('says whether the window ended, or only the answer’s own limit', async () => {
+    const cutAt = async (promptTokens: number, outputTokens: number) =>
+      (await run(() => ({ text: 'Thinking on and on', cut: true, promptTokens, outputTokens }))).notices.filter((n) => n.includes('cut off'))
+    // Request 39 of a try at the second run's task: the model thought until the window was full.
+    expect(await cutAt(19306, 13462)).toEqual(['The answer was cut off where the context window ends.'])
+    expect(await cutAt(2423, 16384)).toEqual(['The answer was cut off at the output token limit.'])
+  })
+})
+
+describe('compacting a conversation that no longer fits', () => {
+  it('shortens it enough to be summarized', async () => {
+    const asksForSummary = (messages: string) => messages.includes('Summarize this conversation')
+    const size = { window: WINDOW }
+    const { prompts, script } = server(
+      2.7,
+      (body, n) => (asksForSummary(JSON.stringify(body.messages)) ? { text: 'The goal: three stickers.' } : n === 1 ? readAll : { text: 'Done.' }),
+      size
+    )
+    const { loop } = await run(script, [TASK], async (loop) => {
+      // The model is served with half the window from here on.
+      size.window = 16384
+      await loop.compact(new AbortController().signal, 'manual')
+    })
+    const summaries = prompts.filter((p) => asksForSummary(p.messages))
+    expect(summaries.map((p) => p.refused)).toEqual([true, false])
+    expect(summaries[1]!.messages).toContain(TASK)
+    // It gave up no more of the reads than it had to.
+    expect(summaries[1]!.tokens).toBeGreaterThan(16384 * 0.7)
+    expect(loop.history).toHaveLength(1)
+    expect(JSON.stringify(loop.history)).toContain('The goal: three stickers.')
+  })
+})
+
+describe('PromptSize', () => {
+  it('starts from the last count, and guesses only at what changed since', () => {
+    const size = new PromptSize()
+    expect(size.tokens(28_000)).toBe(10_000)
+    // A server that fits more into a token than the guess: the count holds, and new text is guessed as usual.
+    size.counted(28_000, 8000)
+    expect(size.tokens(28_000)).toBe(8000)
+    expect(size.tokens(28_000 + 2800)).toBe(9000)
+    // Denser text than the guess: what comes next is taken to be as dense.
+    size.counted(30_000, 20_000)
+    expect(size.tokens(33_000)).toBe(22_000)
+    expect(size.tokens(15_000)).toBe(10_000)
+  })
+
+  it('ignores a count that leaves out what the server had cached', () => {
+    const size = new PromptSize()
+    size.counted(28_000, 9000)
+    size.counted(31_000, 300)
+    expect(size.tokens(28_000)).toBe(9000)
+    size.forget()
+    expect(size.tokens(28_000)).toBe(10_000)
+  })
+})
+
+describe('what counts as sent', () => {
+  const thought = 'Let me think about it. '.repeat(100)
+  const answer = (provider?: 'openai' | 'anthropic'): AssistantMessage => ({
+    role: 'assistant',
+    blocks: [
+      { type: 'thinking', text: thought },
+      { type: 'text', text: 'Reading.' },
+      { type: 'tool_call', id: 'c1', name: 'Read', input: { file_path: 'a.js' } }
+    ],
+    ...(provider ? { native: { provider, model: 'm', message: {} } } : {})
+  })
+  const without = 'Reading.'.length + 'Read'.length + '{"file_path":"a.js"}'.length
+  const ollama = new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: WINDOW })
+  const generic = new OpenAIProvider('m', { baseURL: 'http://127.0.0.1:1/v1', apiKey: '', flavor: 'generic' })
+  const glm = new OpenAIProvider('glm-5.4', { baseURL: 'http://127.0.0.1:1/v1', apiKey: 'k', flavor: 'zai' })
+  const claude = new AnthropicProvider('claude-opus-5-5', { apiKey: 'k' })
+
+  it.each([
+    ['Ollama', ollama, answer(), false],
+    ['an OpenAI-format server', generic, answer('openai'), false],
+    ['GLM', glm, answer('openai'), true],
+    ['Claude', claude, answer('anthropic'), true],
+    ['Claude, given another model’s answer', claude, answer('openai'), false]
+  ])('includes thinking only where it goes back: %s', (_, provider, message, sent) => {
+    const chars = sentChars([message], (m) => provider.sendsThinking(m))
+    expect(chars).toBe(without + (sent ? thought.length : 0))
+    // And the request agrees.
+    const native = {
+      openai: { role: 'assistant', content: 'Reading.', reasoning_content: thought },
+      anthropic: { role: 'assistant', content: [{ type: 'thinking', thinking: thought, signature: 's' }] }
+    }
+    const by = message.native?.provider as keyof typeof native | undefined
+    const real: AssistantMessage = by ? { ...message, native: { provider: by, model: 'm', message: native[by] } } : message
+    const body = JSON.stringify(provider.buildBody({ system: '', messages: [real], tools: [], maxTokens: 1 }))
+    expect(body.includes(thought.slice(0, 50))).toBe(sent)
+  })
+})
+
+describe('cutNewestResults', () => {
+  const results = (lengths: number[]): Message[] => [
+    { role: 'user', blocks: [{ type: 'text', text: TASK }] },
+    { role: 'user', blocks: lengths.map((n, i) => ({ type: 'tool_result', callId: `c${i}`, name: 'Read', content: 'x'.repeat(n) })) }
+  ]
+  const lengthsOf = (messages: Message[]) => messages.at(-1)!.blocks.map((b) => (b.type === 'tool_result' ? b.content.length : 0))
+
+  it('cuts the longest to one common length, and leaves the short ones whole', () => {
+    const messages = results([9000, 300, 5000, 8000])
+    const seen: string[] = []
+    const { cut, longest, chars } = cutNewestResults(messages, 5000, 1000, (id) => seen.push(id))
+    expect({ cut, longest, chars, seen }).toEqual({ cut: 2, longest: 6000, chars: 5000, seen: ['c0', 'c3'] })
+    expect(lengthsOf(messages)).toEqual([6000, 300, 5000, 6000])
+  })
+
+  it('leaves each at least what it is told to', () => {
+    const messages = results([9000, 300, 5000])
+    expect(cutNewestResults(messages, 14_000, 1000, () => {})).toEqual({ cut: 2, longest: 1000, chars: 12_000 })
+    expect(lengthsOf(messages)).toEqual([1000, 300, 1000])
+  })
+
+  it('touches only the last message', () => {
+    const messages = [...results([5000]), { role: 'assistant', blocks: [] } as Message]
+    expect(cutNewestResults(messages, 4000, 1000, () => {}).cut).toBe(0)
+  })
+})
+
+describe('dropOldestCalls', () => {
+  const say = (text: string): Message => ({ role: 'user', blocks: [{ type: 'text', text }] })
+  const exchange = (id: string, calls = 1): Message[] => [
+    { role: 'assistant', blocks: Array.from({ length: calls }, (_, i) => ({ type: 'tool_call' as const, id: `${id}${i}`, name: 'Read', input: { file_path: `${id}.js` } })) },
+    { role: 'user', blocks: Array.from({ length: calls }, (_, i) => ({ type: 'tool_result' as const, callId: `${id}${i}`, name: 'Read', content: 'x'.repeat(280) })) }
+  ]
+  const answer = (text: string): Message => ({ role: 'assistant', blocks: [{ type: 'text', text }] })
+  const kept = (messages: Message[]) =>
+    messages.map((m) => m.blocks.map((b) => (b.type === 'text' ? b.text : b.type === 'tool_call' ? `${b.id}()` : b.type === 'tool_result' ? `=${b.callId}` : '')).join(' | '))
+
+  it('drops whole exchanges, oldest first, keeps what was said, and notes what is gone once', () => {
+    const messages = [say(TASK), ...exchange('a', 2), ...exchange('b'), answer('Done.'), say('Now the tests.'), ...exchange('c'), ...exchange('d')]
+    const total = sentChars(messages, () => false) / 2.8
+    const first = dropOldestCalls([...messages], { total, charsPerToken: 2.8, to: total - 150 })
+    expect(first.dropped).toBe(2)
+
+    const { dropped, total: left } = dropOldestCalls(messages, { total, charsPerToken: 2.8, to: 0 })
+    expect(dropped).toBe(4)
+    expect(kept(messages)).toEqual([
+      `${TASK} | [CTB Code: 3 earlier tool calls and what came back were left out here, to save context.]`,
+      'Done.',
+      'Now the tests. | [CTB Code: 1 earlier tool call and what came back were left out here, to save context.]',
+      'd0()',
+      '=d0'
+    ])
+    const notes = 2 * '[CTB Code: 3 earlier tool calls and what came back were left out here, to save context.]'.length
+    expect(Math.abs(left - (sentChars(messages, () => false) - notes) / 2.8)).toBeLessThan(2)
+  })
+
+  it('lets a long turn go on in a very small window, where stubs alone fill it', async () => {
+    const small = { window: 6000 }
+    const { prompts, script } = server(
+      2.5,
+      (_, n) => (n < 12 ? { text: 'Next.', calls: FILES.map((file_path) => ({ name: 'Read', args: { file_path, offset: 10 * n, limit: 5 } })) } : { text: 'Done.' }),
+      small
+    )
+    const { stats, notices } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(notices.some((n) => /^Context full: left out the \d+ oldest tool call/.test(n))).toBe(true)
+    for (const { messages } of prompts) expect(messages).toContain(TASK)
+    expect(prompts.at(-1)!.messages).toMatch(/\[CTB Code: \d+ earlier tool calls and what came back were left out here/)
+  })
+})

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { maxReadChars, maxResultChars } from '@shared/loop-limits'
 import { LOCAL_RUNS } from '../data'
-import { calibrate, nowRules, runRules, simulateRun } from '../logic/run'
+import { calibrate, firstChanges, nowRules, runRules, simulateRun } from '../logic/run'
 import type { Rules } from '../logic/trim'
 import { AXIS, ChartOrTable, Controls, DataTable, fmt, GRID, Legend, Note, SERIES, Segmented, Stat, Stats, SURFACE, Tip } from '../kit'
 
@@ -15,13 +15,18 @@ import { AXIS, ChartOrTable, Controls, DataTable, fmt, GRID, Legend, Note, SERIE
 // Both runs had a window of 32K, so the presets hold for each.
 const W = LOCAL_RUNS[0]!.lane.window
 const RUN = runRules(W)
-const NOW = nowRules(W)
 
 const PRESETS = {
   run: { label: 'As in the run', rules: RUN },
-  now: { label: 'CTB Code now', rules: NOW },
-  sent: { label: 'Now, counting only what is sent', rules: { ...NOW, countThinking: false } }
+  first: { label: 'After the first run', rules: firstChanges(W) },
+  now: { label: 'CTB Code now', rules: nowRules(W) }
 } as const
+
+const ESTIMATES: ReadonlyArray<{ value: Rules['estimate']; label: string }> = [
+  { value: 'all', label: 'All it wrote, at 3.5 characters a token' },
+  { value: 'sent', label: 'Only what is sent, at 3.5' },
+  { value: 'count', label: 'The server’s last count' }
+]
 
 export default function TrimSim() {
   const [at, setAt] = useState(0)
@@ -34,6 +39,8 @@ export default function TrimSim() {
   const rows = result.steps.map((s) => ({ ...s, reused: s.cached }))
   const delta = result.seconds - baseline.seconds
   const largest = Math.max(...result.steps.map((s) => s.prompt))
+  // The first request has nothing before it to estimate from.
+  const off = result.steps.slice(1).reduce((sum, s) => sum + Math.abs(s.estimate - s.prompt) / s.prompt, 0) / (result.steps.length - 1)
   const largestInRun = Math.max(...baseline.steps.map((s) => s.prompt))
   const top = Math.max(W, largest)
   return (
@@ -71,9 +78,15 @@ export default function TrimSim() {
           />
         </div>
         <label className="flex items-center gap-2 pb-1 text-[12.5px] text-ink">
-          <input type="checkbox" checked={rules.countThinking} onChange={(e) => set({ countThinking: e.target.checked })} className="accent-[var(--c-accent)]" />
-          The estimate counts thinking
+          <input type="checkbox" checked={rules.shareRoom} onChange={(e) => set({ shareRoom: e.target.checked })} className="accent-[var(--c-accent)]" />
+          One answer’s results share half the window
         </label>
+      </Controls>
+      <Controls>
+        <div className="flex flex-col gap-1">
+          <span className="text-[12px] text-muted">The loop estimates the prompt from</span>
+          <Segmented label="The estimate" options={ESTIMATES} value={rules.estimate} onChange={(estimate) => set({ estimate })} />
+        </div>
       </Controls>
       <Stats>
         <Stat label="Trims" value={result.trims} hint={`the run: ${baseline.trims}`} />
@@ -84,6 +97,7 @@ export default function TrimSim() {
           hint={Math.abs(delta) < 1 ? 'same as the run' : `${delta < 0 ? '−' : '+'}${fmt.minutes(Math.abs(delta) * 1000)} against the run`}
         />
         <Stat label="Largest prompt" value={fmt.pct(largest / W, 0)} hint={`of the window; the run: ${fmt.pct(largestInRun / W, 0)}`} />
+        <Stat label="Estimate off by" value={fmt.pct(off, off < 0.1 ? 1 : 0)} hint="on average" />
       </Stats>
       <ChartOrTable
         label="The replayed turn"
@@ -147,6 +161,13 @@ export default function TrimSim() {
           <>
             {' '}
             The largest prompts are more than the window holds: Ollama would read only the newest messages that fit, and the system prompt.
+          </>
+        )}
+        {rules.estimate === 'count' && (
+          <>
+            {' '}
+            The server&apos;s counts are worked out here too, so an estimate from them looks better than it was against the real ones: the table
+            below has those.
           </>
         )}
       </Note>

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type {
+  BuildInfo,
   LaneDiff,
   LaneEvent,
   LaneSnapshot,
@@ -64,7 +65,8 @@ export class SessionManager {
   constructor(
     private readonly dir: string,
     private readonly settings: SettingsStore,
-    private readonly send: (channel: string, payload: unknown) => void
+    private readonly send: (channel: string, payload: unknown) => void,
+    private readonly build?: { info: BuildInfo; isBehind(): Promise<boolean> }
   ) {
     mkdirSync(dir, { recursive: true })
     for (const file of readdirSync(dir)) {
@@ -221,7 +223,8 @@ export class SessionManager {
     return new Lane(snapshot, engineState, {
       emit: (laneId, seq, body) => this.queue({ sessionId, laneId, seq, body }),
       changed: () => this.markDirty(sessionId),
-      createEngine: (lane) => this.createEngine(lane, lane.snapshot.profile, workdir)
+      createEngine: (lane) => this.createEngine(lane, lane.snapshot.profile, workdir),
+      build: this.build
     })
   }
 

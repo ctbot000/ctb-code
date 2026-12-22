@@ -60,6 +60,11 @@ export class AnthropicProvider implements Provider {
     return `POST ${this.baseURL.replace(/\/$/, '')}/v1/messages`
   }
 
+  /** Inside the native copy, where its signature holds. */
+  sendsThinking(message: AssistantMessage): boolean {
+    return message.native?.provider === 'anthropic'
+  }
+
   buildBody(request: Omit<ModelRequest, 'signal'>): Record<string, unknown> {
     return {
       model: this.model,

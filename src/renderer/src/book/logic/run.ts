@@ -1,21 +1,30 @@
-// The ornith lane of the recorded run, ready for the trim replay.
+// ornith's lane of a recorded run, ready for the trim replay.
 import { ORNITH, type RunLane } from '../data'
-import { maxReadChars, maxResultChars, TRIM_AT } from '@shared/loop-limits'
-import { cost, fitPrompt, replay, type Exchange, type Rules } from './trim'
+import { maxReadChars, maxResultChars, TRIM_AT, TRIM_TO } from '@shared/loop-limits'
+import { cost, fitPrompt, replay, type Exchange, type Fit, type Rules } from './trim'
 
 export function exchangesOf(lane: RunLane): Exchange[] {
   return lane.requests.map((r) => ({ ...r.said, results: r.tools.map((t) => ({ name: t.name, chars: t.chars })) }))
 }
 
-/** The rules the run was made under, before the changes it led to. */
+/** The rules both runs were made under. */
 export function runRules(window: number): Rules {
-  return { window, trimAt: TRIM_AT, trimTo: 0.5, readCap: maxResultChars(window), resultCap: maxResultChars(window), countThinking: true }
+  const cap = maxResultChars(window)
+  return { window, trimAt: TRIM_AT, trimTo: 0.5, readCap: cap, resultCap: cap, estimate: 'all', shareRoom: false }
 }
 
-/** The rules CTB Code has now. */
-export function nowRules(window: number): Rules {
-  return { window, trimAt: TRIM_AT, trimTo: 0.3, readCap: maxReadChars(window), resultCap: maxResultChars(window), countThinking: true }
+/** The rules after the first run: deeper trims and shorter reads. The second run was to test them, but ran on the build before. */
+export function firstChanges(window: number): Rules {
+  return { ...runRules(window), trimTo: TRIM_TO, readCap: maxReadChars(window) }
 }
+
+/** The rules CTB Code has now, after the second. */
+export function nowRules(window: number): Rules {
+  return { ...firstChanges(window), estimate: 'count', shareRoom: true }
+}
+
+/** What the server counts for so many characters sent, by the fit to the counts it gave. */
+const countBy = (fit: Fit) => (sent: number) => Math.round(fit.base + sent / fit.perToken)
 
 /** Everything the replay needs from a lane, fitted to what it recorded. */
 export function calibrate(lane: RunLane = ORNITH) {
@@ -28,7 +37,7 @@ export function calibrate(lane: RunLane = ORNITH) {
   })
   const fit = fitPrompt(points)
   const known = lane.requests.filter((r) => r.prompt && r.cached != null)
-  // After a trim, the server went back to the same point every time.
+  // The earliest point the server went back to after a trim.
   const restore = Math.min(...known.filter((r) => r.trimmedBefore).map((r) => r.cached!))
   // With no trim, it reused the request before but for its last few tokens.
   const carries = known.flatMap((r) => {
@@ -45,7 +54,7 @@ export function calibrate(lane: RunLane = ORNITH) {
 export type Calibration = ReturnType<typeof calibrate>
 
 export function simulateRun(c: Calibration, rules: Rules) {
-  const steps = cost(replay(c.fixed, c.lane.task, c.exchanges, rules), c.fit, c.restore, c.carry)
+  const steps = cost(replay(c.fixed, c.lane.task, c.exchanges, rules, countBy(c.fit)), c.fit, c.restore, c.carry)
   const trims = steps.filter((s) => s.trimmed)
   const read = steps.reduce((s, x) => s + x.read, 0)
   return { steps, trims: trims.length, read, seconds: read / c.speed }

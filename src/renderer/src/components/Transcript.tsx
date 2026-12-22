@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Brain, Check, ChevronDown, ChevronRight, CircleX, Info, OctagonX, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PermissionPrompt, TranscriptItem, TurnStats } from '@shared/types'
-import { formatCost, formatDuration, formatTokens } from '../lib/format'
+import { buildLabel, formatCost, formatDuration, formatTokens } from '../lib/format'
 import { toolIcon, toolSummary } from '../lib/tools'
 import { DiffView } from './DiffView'
 import { JsonView } from './JsonView'
@@ -50,7 +50,11 @@ const Item = memo(function Item({ item, sessionId, laneId, color, workdir }: { i
   switch (item.kind) {
     case 'user':
       return (
-        <div className="rounded-xl bg-subtle px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap ring-1 ring-line" style={{ borderLeft: `3px solid ${color}` }}>
+        <div
+          title={`Sent ${new Date(item.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${item.build ? ` · CTB Code ${buildLabel(item.build)}` : ''}`}
+          className="rounded-xl bg-subtle px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap ring-1 ring-line"
+          style={{ borderLeft: `3px solid ${color}` }}
+        >
           {item.text}
         </div>
       )

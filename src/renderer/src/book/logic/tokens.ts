@@ -1,7 +1,8 @@
-// CTB Code's own token estimate: about 3.5 characters a token for English
-// and code (estimateTokens in src/main/agent/conversation.ts).
-export const CHARS_PER_TOKEN = 3.5
+// CTB Code's estimate of a text's tokens in the first two scored runs: 3.5
+// characters a token, for everything. Now it starts from the server's count
+// of the last prompt (src/shared/prompt-size.ts).
+export const CHARS_PER_TOKEN_THEN = 3.5
 
-export function estimate(chars: number): number {
-  return Math.ceil(chars / CHARS_PER_TOKEN)
+export function estimateThen(chars: number): number {
+  return Math.ceil(chars / CHARS_PER_TOKEN_THEN)
 }

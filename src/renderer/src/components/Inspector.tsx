@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { BookOpen, ChevronDown, ChevronRight, FolderOpen, Footprints, RefreshCw, StepForward, X } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CHARS_PER_TOKEN } from '@shared/loop-limits'
 import { LANE_COLORS } from '@shared/models'
 import type { LaneDiff, LaneSnapshot, LoopPhase, TraceEntry } from '@shared/types'
 import { clockTime, formatCost, formatDuration, formatTokens } from '../lib/format'
@@ -372,8 +373,8 @@ function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
         why: c.kind === 'deferred' ? 'not loaded until the model searches for one of these tools' : 'kept free so the conversation can be compacted in time'
       }))
   } else if (data?.system !== undefined) {
-    const system = Math.round(data.system.length / 3.5)
-    const tools = Math.round(JSON.stringify(data.tools ?? []).length / 3.5)
+    const system = Math.round(data.system.length / CHARS_PER_TOKEN)
+    const tools = Math.round(JSON.stringify(data.tools ?? []).length / CHARS_PER_TOKEN)
     parts = [
       { name: 'System prompt', tokens: system },
       { name: 'Tool schemas', tokens: tools },
@@ -425,7 +426,7 @@ function ContextTab({ lane, color }: { lane: LaneSnapshot; color: string }) {
         <p className="mt-2 text-[12px] leading-relaxed text-muted">
           {sdk
             ? 'Measured by Claude Code itself after each turn (its /context command). Note how much is there before you type anything: the system prompt, tool definitions and memory files.'
-            : 'Estimated at ~3.5 characters per token. All of it is sent again with every request; the conversation part grows with every tool call and result.'}
+            : `How it splits is an estimate, at about ${CHARS_PER_TOKEN} characters a token. All of it is sent again with every request; the conversation part grows with every tool call and result.`}
         </p>
       </div>
 

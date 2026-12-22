@@ -12,13 +12,38 @@ export const REREAD_TIMES = 3
 export const TRIM_AT = 0.7
 /** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */
 export const TRIM_TO = 0.3
+/** The share of the window a prompt leaves free for the answer. */
+export const ANSWER_SHARE = 0.15
+/** The most of the window the results of one answer's calls take together… */
+export const RESULTS_SHARE = 0.5
+/** …though each may have at least this many characters. */
+export const MIN_RESULT_CHARS = 1000
 
-/** The longest tool result handed back, in characters, for a window of `tokens`. */
+/**
+ * Characters to a token, for text no server has counted yet (prompt-size.ts).
+ * In the first two scored runs, code and command output came to 2.8 a token
+ * for ornith-1.5 and 3.5 for GLM-5.4. This is the lower of the two, because
+ * guessing too few tokens is what overflows a window.
+ */
+export const CHARS_PER_TOKEN = 2.8
+
+/** The longest tool result handed back, in characters, for a window of `tokens`: a little under a fifth of it. */
 export function maxResultChars(tokens: number): number {
-  return Math.max(3000, Math.min(60_000, Math.floor(tokens * 3.5 * 0.15)))
+  return Math.max(3000, Math.min(60_000, Math.floor(tokens * CHARS_PER_TOKEN * 0.1875)))
 }
 
-/** The most one Read returns: about 8% of the window, so a small window holds several files. */
+/** The most one Read returns: about a tenth of the window, so a small window holds several files. */
 export function maxReadChars(tokens: number): number {
-  return Math.min(maxResultChars(tokens), Math.max(3000, Math.floor(tokens * 3.5 * 0.08)))
+  return Math.min(maxResultChars(tokens), Math.max(3000, Math.floor(tokens * CHARS_PER_TOKEN * 0.1)))
+}
+
+/** The longest prompt, in tokens, that leaves room for an answer of up to `maxAnswer` tokens. */
+export function maxPromptTokens(window: number, maxAnswer: number): number {
+  return window - Math.min(maxAnswer, Math.floor(window * ANSWER_SHARE))
+}
+
+/** The tokens one answer's results may take together, when the rest of the next prompt takes `kept`. */
+export function resultsRoom(window: number, maxAnswer: number, kept: number): number {
+  // A little less than what is left: the loop's own remarks take some room too.
+  return Math.min(window * RESULTS_SHARE, maxPromptTokens(window, maxAnswer) - kept - window * 0.02)
 }

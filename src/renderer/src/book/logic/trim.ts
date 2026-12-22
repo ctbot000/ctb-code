@@ -1,13 +1,15 @@
 // A replay of CTB Code's trimming over a recorded turn (The window and the
-// cache). Before each request the loop estimates the conversation at 3.5
-// characters a token; past TRIM_AT of the window it turns the oldest bulky
-// tool results into stubs until the estimate is under TRIM_TO, never
-// touching the last two exchanges (trimToolResults in src/main/agent/loop.ts).
-// The model's answers and calls stay as they were recorded: only the rules
-// change. Over the recorded run, with the rules it ran under, this gives
-// the same trims at the same requests as the run itself.
+// cache). Before each request the loop estimates the prompt; past TRIM_AT of
+// the window it turns the oldest bulky tool results into stubs until the
+// estimate is under TRIM_TO, never touching the last two exchanges
+// (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
+// stay as they were recorded: only the rules change. Over a recorded run,
+// with the rules it ran under, this gives the same trims at the same
+// requests as the run itself.
 
-import { estimate } from './tokens'
+import { maxPromptTokens, MIN_RESULT_CHARS, resultsRoom } from '@shared/loop-limits'
+import { PromptSize } from '@shared/prompt-size'
+import { CHARS_PER_TOKEN_THEN, estimateThen } from './tokens'
 
 export interface Rules {
   /** The window, in tokens. */
@@ -20,8 +22,15 @@ export interface Rules {
   readCap: number
   /** The most characters any other tool returns. */
   resultCap: number
-  /** Whether the estimate counts the model's thinking, as CTB Code's did. */
-  countThinking: boolean
+  /**
+   * How the loop sizes the next prompt: from all the model wrote, its
+   * thinking included, at 3.5 characters a token, as in the runs; from only
+   * what is sent, at the same 3.5; or from the server's count of the last
+   * prompt, as CTB Code does now.
+   */
+  estimate: 'all' | 'sent' | 'count'
+  /** Whether the results of one answer share the room the window has for them. */
+  shareRoom: boolean
 }
 
 export interface Exchange {
@@ -47,44 +56,69 @@ export interface Replayed {
 export const STUB_CHARS = 96
 /** Results shorter than this are never stubbed. */
 export const KEEP_UNDER = 400
+/** The most a local lane's answer may take (its profile's maxOutputTokens). */
+const MAX_ANSWER = 16384
 
-export function replay(fixed: number, task: number, exchanges: readonly Exchange[], rules: Rules): Replayed[] {
+/**
+ * `fixed` is the system prompt and tool schemas, in tokens of 3.5
+ * characters. `count` gives the tokens a server counts for so many
+ * characters sent; only the estimate from its counts needs it.
+ */
+export function replay(fixed: number, task: number, exchanges: readonly Exchange[], rules: Rules, count?: (sent: number) => number): Replayed[] {
   interface Held {
     thinking: number
     text: number
     calls: number
     results: Array<{ chars: number; stubbed: boolean }>
   }
+  const { window, estimate: from } = rules
   const history: Held[] = []
   const chars = (thinking: boolean) =>
     history.reduce((sum, h) => sum + (thinking ? h.thinking : 0) + h.text + h.calls + h.results.reduce((s, r) => s + r.chars, 0), task)
+
+  // As the loop does now: the last count, plus or minus what changed since.
+  const size = new PromptSize()
+  const fixedChars = fixed * CHARS_PER_TOKEN_THEN
+  const estimate = () => (from === 'count' ? size.tokens(fixedChars + chars(false)) : fixed + estimateThen(chars(from === 'all')))
+  const tokensIn = (n: number) => (from === 'count' ? n / size.charsPerToken : estimateThen(n))
+
   const out: Replayed[] = []
   for (let i = 0; i < exchanges.length; i++) {
-    let total = fixed + estimate(chars(rules.countThinking))
+    let total = estimate()
     let trimmed = 0
-    if (total >= rules.window * rules.trimAt) {
-      for (let x = 0; x < history.length - 2 && total > rules.window * rules.trimTo; x++) {
+    if (total >= window * rules.trimAt) {
+      for (let x = 0; x < history.length - 2 && total > window * rules.trimTo; x++) {
         for (const result of history[x]!.results) {
-          if (total <= rules.window * rules.trimTo) break
+          if (total <= window * rules.trimTo) break
           if (result.stubbed || result.chars < KEEP_UNDER) continue
-          total -= estimate(result.chars) - estimate(STUB_CHARS)
+          total -= tokensIn(result.chars) - tokensIn(STUB_CHARS)
           result.chars = STUB_CHARS
           result.stubbed = true
           trimmed++
         }
       }
     }
-    out.push({ n: i + 1, trimmed, estimate: fixed + estimate(chars(rules.countThinking)), sent: chars(false) })
+    const sent = chars(false)
+    out.push({ n: i + 1, trimmed, estimate: estimate(), sent })
+    if (from === 'count' && count) size.counted(fixedChars + sent, count(sent))
+
     const exchange = exchanges[i]!
-    history.push({
-      thinking: exchange.thinking,
-      text: exchange.text,
-      calls: exchange.calls,
-      results: exchange.results.map((r) => ({ chars: Math.min(r.chars, r.name === 'Read' ? rules.readCap : rules.resultCap), stubbed: false }))
-    })
+    const held: Held = { thinking: exchange.thinking, text: exchange.text, calls: exchange.calls, results: [] }
+    history.push(held)
+    let share = Infinity
+    if (rules.shareRoom && exchange.results.length) {
+      // What the next trim can free counts as free; it spares this exchange and the one before.
+      const freeable = history.slice(0, -2).reduce((sum, h) => sum + h.results.reduce((s, r) => s + (r.stubbed || r.chars < KEEP_UNDER ? 0 : r.chars - STUB_CHARS), 0), 0)
+      const room = resultsRoom(window, MAX_ANSWER, size.tokens(fixedChars + chars(false) - freeable)) * size.charsPerToken
+      share = Math.max(MIN_RESULT_CHARS, Math.floor(room / exchange.results.length))
+    }
+    held.results = exchange.results.map((r) => ({ chars: Math.min(r.chars, r.name === 'Read' ? rules.readCap : rules.resultCap, share), stubbed: false }))
   }
   return out
 }
+
+/** The longest prompt the loop sends now, in tokens. */
+export const longestPrompt = (window: number) => maxPromptTokens(window, MAX_ANSWER)
 
 /** prompt ≈ base + sent / perToken, fitted by least squares. */
 export interface Fit {

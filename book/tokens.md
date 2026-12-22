@@ -46,8 +46,10 @@ the local model's tokenizer, and these are its counts for ornith-1.5:9b:
 | `·strawberry`, with the space before it | 11 | 1 |
 
 English prose and code both come to about 3.3 characters per token here.
-CTB Code estimates 3.5 when it has no count of its own
-([estimateTokens](../src/main/agent/conversation.ts#export%20function%20estimateTokens)).
+What a coding agent reads is denser: file contents with line numbers and
+command output came to 2.8 in the scored runs, by ornith's tokenizer. That
+is what CTB Code guesses for text no server has counted yet
+([CHARS_PER_TOKEN](../src/shared/loop-limits.ts#export%20const%20CHARS_PER_TOKEN)).
 Korean is about two characters per token, because this vocabulary holds
 whole Korean syllables and words. The emoji is three tokens. It is four bytes in UTF-8, and
 the vocabulary has no single piece for it.

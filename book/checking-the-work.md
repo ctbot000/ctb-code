@@ -93,6 +93,21 @@ A `Read` came back at 17,250 characters, where the changed loop stops near
 9,000; the session had no trace file; and the meters counted none of
 Ollama's cache.
 
+It should not take detective work. Now every message records the commit
+CTB Code was built from, and when the app's folder has newer code than the
+app runs, the lane says so before the turn begins
+([build.ts](../src/main/build.ts)).
+
+How much of a poor result is the model, and how much the harness? The same
+model on another harness can tell. After that run's problems were fixed, its
+prompt was tried again by hand, twice, with ornith on the changed loop. In
+the run it had changed nothing in 40 requests. Now it had edited all four
+source files within 14 requests the first time; the second time it changed
+four of the five files, wrote the test and ran it, with two of 44 tests
+failing at the end. It still forgot a file and still thought in circles, so
+not everything was the harness. But a score for a model is always a score
+for the pair ([the scorecard](../docs/10-scorecard.md) has both tries).
+
 A task can be checked too, by doing it. Following that run's prompt by hand
 took 34 lines in its five files, and found one trap the prompt did not
 mention: the game keeps a sticker only if its key is letters and hyphens,
@@ -120,3 +135,5 @@ prompt did not list catches it.
   answer. Then read the answer. What does it leave out?
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
+- Rest the pointer on a message you sent, to see when it went out and
+  which build of CTB Code took it.

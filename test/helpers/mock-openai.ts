@@ -15,10 +15,23 @@ export interface MockServer {
   close(): Promise<void>
 }
 
-/** One answer: some text, and optionally one tool call. */
+interface MockCall {
+  name: string
+  args: Record<string, unknown>
+}
+
+/** One answer: some text, and optionally tool calls. Or a refusal. */
 export interface MockAnswer {
   text?: string
-  call?: { name: string; args: Record<string, unknown> }
+  call?: MockCall
+  calls?: MockCall[]
+  /** What the server says the prompt came to (1,200 unless told), and the answer (40). */
+  promptTokens?: number
+  outputTokens?: number
+  /** Cut off at a length limit. */
+  cut?: boolean
+  /** Answer with this HTTP status and JSON body instead. */
+  error?: { status: number; body: unknown }
 }
 
 export type MockScript = (body: { messages?: Array<{ role: string; content?: unknown }> }, requestNumber: number) => MockAnswer
@@ -46,19 +59,28 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
     req.on('end', () => {
       const body = JSON.parse(raw || '{}') as { messages?: Array<{ role: string; content?: unknown }> }
       requests.push(body)
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       const answer = script(body, requests.length)
+      if (answer.error) {
+        res.writeHead(answer.error.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.error.body))
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       const out: string[] = [chunk({ role: 'assistant', content: '' })]
       for (const word of (answer.text ?? '').split(/(?<= )/)) if (word) out.push(chunk({ content: word }))
-      if (answer.call) {
-        const args = JSON.stringify(answer.call.args)
-        out.push(chunk({ tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: answer.call.name, arguments: '' } }] }))
-        for (let i = 0; i < args.length; i += 8) out.push(chunk({ tool_calls: [{ index: 0, function: { arguments: args.slice(i, i + 8) } }] }))
+      const calls = answer.calls ?? (answer.call ? [answer.call] : [])
+      if (calls.length) {
+        for (const [index, call] of calls.entries()) {
+          const args = JSON.stringify(call.args)
+          const id = `call_${requests.length}${index ? `_${index}` : ''}`
+          out.push(chunk({ tool_calls: [{ index, id, type: 'function', function: { name: call.name, arguments: '' } }] }))
+          for (let i = 0; i < args.length; i += 8) out.push(chunk({ tool_calls: [{ index, function: { arguments: args.slice(i, i + 8) } }] }))
+        }
         out.push(chunk({}, 'tool_calls'))
       } else {
-        out.push(chunk({}, 'stop'))
+        out.push(chunk({}, answer.cut ? 'length' : 'stop'))
       }
-      out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240 } })}\n\n`)
+      const [prompt, output] = [answer.promptTokens ?? 1200, answer.outputTokens ?? 40]
+      out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: prompt, completion_tokens: output, total_tokens: prompt + output } })}\n\n`)
       out.push('data: [DONE]\n\n')
       let i = 0
       const timer = setInterval(() => {

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHANNELS, type AppInfo } from '@shared/api'
 import type { AppSettings, NewSessionRequest, PermissionMode, PermissionResponse } from '@shared/types'
+import { BUILD, isBehind } from './build'
 import { SessionManager } from './sessions'
 import { providerStatus, SettingsStore } from './settings'
 import { folderInfo, workspacesRoot } from './workspace'
@@ -68,6 +69,7 @@ function registerIpc(): void {
 
   handle(CHANNELS.appInfo, (): AppInfo => ({
     version: app.getVersion(),
+    build: BUILD,
     platform: process.platform,
     workspacesRoot: workspacesRoot(),
     electron: process.versions.electron ?? '',
@@ -117,7 +119,9 @@ if (process.env['CTB_CODE_USER_DATA']) app.setPath('userData', process.env['CTB_
 
 void app.whenReady().then(() => {
   settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'))
-  sessions = new SessionManager(join(app.getPath('userData'), 'sessions'), settings, send)
+  // The folder the app was started from is the repository it was built in.
+  const build = BUILD ? { info: BUILD, isBehind: () => isBehind(BUILD!, app.getAppPath()) } : undefined
+  sessions = new SessionManager(join(app.getPath('userData'), 'sessions'), settings, send, build)
   registerIpc()
   createWindow()
   app.on('activate', () => {

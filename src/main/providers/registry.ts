@@ -2,7 +2,7 @@ import type { AppSettings, ModelProfile } from '@shared/types'
 import { ZAI_OPENAI_URLS } from '@shared/models'
 import { AnthropicProvider } from './anthropic'
 import { OllamaProvider } from './ollama'
-import { OpenAIProvider } from './openai'
+import { NO_CREDIT, OpenAIProvider } from './openai'
 import type { Provider } from './types'
 import { ProviderError } from './types'
 import { tracingFetch, type WireTap } from './wire'
@@ -21,6 +21,7 @@ export async function findZaiEndpoint(apiKey: string): Promise<string> {
   const cached = zaiEndpointByKey.get(apiKey)
   if (cached) return cached
   const problems: string[] = []
+  let noCredit = 0
   for (const url of ZAI_OPENAI_URLS) {
     try {
       const res = await fetch(`${url}/chat/completions`, {
@@ -33,10 +34,18 @@ export async function findZaiEndpoint(apiKey: string): Promise<string> {
         zaiEndpointByKey.set(apiKey, url)
         return url
       }
-      problems.push(`${url}: HTTP ${res.status} ${(await res.text()).slice(0, 160)}`)
+      const answer = await res.text()
+      if (answer.includes(`"${NO_CREDIT}"`)) noCredit++
+      problems.push(`${url}: HTTP ${res.status} ${answer.slice(0, 160)}`)
     } catch (error) {
       problems.push(`${url}: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+  if (noCredit === ZAI_OPENAI_URLS.length) {
+    throw new ProviderError(
+      `Z.ai finds neither an active GLM Coding Plan nor any pay-as-you-go credit for this key (code ${NO_CREDIT}).`,
+      'Renew the plan or add credit at z.ai, then send again.'
+    )
   }
   throw new ProviderError('No Z.ai endpoint accepted the key.', problems.join('\n'))
 }
@@ -68,7 +77,14 @@ export async function createProvider(profile: ModelProfile, settings: AppSetting
         )
       }
       const baseURL = profile.baseUrl || (await findZaiEndpoint(apiKey!))
-      return new OpenAIProvider(profile.model, { baseURL, apiKey: apiKey ?? '', flavor: isZai ? 'zai' : 'generic', fetch })
+      return new OpenAIProvider(profile.model, {
+        baseURL,
+        apiKey: apiKey ?? '',
+        flavor: isZai ? 'zai' : 'generic',
+        fetch,
+        // The plan ended or the credit ran out: ask both endpoints again next time.
+        onNoCredit: profile.baseUrl ? undefined : () => zaiEndpointByKey.delete(apiKey!)
+      })
     }
     default:
       throw new ProviderError(`Unknown provider "${String(profile.provider)}" in profile ${profile.id}.`)

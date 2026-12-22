@@ -1,4 +1,4 @@
-import type { LaneStatus } from '@shared/types'
+import type { BuildInfo, LaneStatus } from '@shared/types'
 
 export { formatCost, formatTokens } from '@shared/models'
 
@@ -19,6 +19,12 @@ export function timeAgo(at: number): string {
 
 export function clockTime(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+/** "6f8e8e3 of Dec 16, 2026, 1:39 AM": the code an app runs, by its commit. */
+export function buildLabel(build: BuildInfo): string {
+  const when = new Date(build.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  return `${build.commit} of ${when}${build.changed ? ', plus uncommitted changes' : ''}`
 }
 
 export function basename(path: string): string {

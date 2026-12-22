@@ -3,7 +3,7 @@ import { ArrowUp, FolderGit2, GitCompareArrows, Plus, RefreshCw, Square } from '
 import { useEffect, useRef, useState } from 'react'
 import { LANE_COLORS } from '@shared/models'
 import { PERMISSION_MODES, type LaneDiff, type PermissionMode, type SessionSnapshot } from '@shared/types'
-import { isBusy } from '../lib/format'
+import { buildLabel, isBusy } from '../lib/format'
 import { useStore } from '../state/store'
 import { DiffView } from './DiffView'
 import { Inspector } from './Inspector'
@@ -133,9 +133,11 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
 /** In place of the composer when the session is a recording. */
 function RecordingNote({ session }: { session: SessionSnapshot }) {
   const when = new Date(session.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  const builds = new Set(session.lanes.flatMap((lane) => lane.items.flatMap((item) => (item.kind === 'user' && item.build ? [buildLabel(item.build)] : []))))
   return (
     <div className="shrink-0 border-t border-line px-6 py-3 text-[12.5px] leading-relaxed text-muted">
-      Recorded {when} and shown here read-only. Open a tool call to see what went back to the model, and a lane’s inspector (the microscope) for its
+      Recorded {when}
+      {builds.size > 0 && ` by CTB Code ${[...builds].join(' and ')},`} and shown here read-only. Open a tool call to see what went back to the model, and a lane’s inspector (the microscope) for its
       trace, context window and changes.
     </div>
   )

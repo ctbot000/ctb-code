@@ -96,6 +96,12 @@ length scaled to the model's context window (a model with a 16k window cannot
 take a 60 kB file), and errors written as instructions ("…does not
 exist. Use Glob to find files.").
 
+It also has to be true, because the model cannot check it: a result that was
+cut says how much is missing, however many times it was cut on the way
+([clip](../src/shared/clip.ts#export%20function%20clip)), and a `Read` past
+the end of a file says where the file ends, instead of returning nothing.
+[The book](../book/tool-calls.md) has the run that showed why.
+
 ## When a model writes a tool call as text
 
 Small open models sometimes *write* a call instead of making one:

@@ -71,7 +71,10 @@ tool result saying it was denied, and why, and adapts.
 The loop validates the model's arguments against the tool's schema (they are
 untrusted input), then runs the tool. Consecutive read-only calls — say, three
 `Read`s — run in parallel; anything that changes things runs alone, in order
-([`runTools`](../src/main/agent/loop.ts#private%20async%20runTools)).
+([`runTools`](../src/main/agent/loop.ts#private%20async%20runTools)). The
+results share the room the context window has for them, so that asking for
+ten files at once cannot push your task out of it
+([The context window](05-context-window.md)).
 
 ## 7. Append
 

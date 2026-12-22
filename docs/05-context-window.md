@@ -47,24 +47,40 @@ answer and the tool results. A turn that reads ten files sends the first file
 ten times. Tool results are by far the biggest part: a test log or a large
 file is thousands of tokens, and once in the conversation it stays.
 
+## How full is it?
+
+Only the model's server can say, and only afterwards: each answer comes with
+the count of the prompt it answered. So CTB Code starts from the last count
+and estimates just what changed since, at 2.8 characters a token, or fewer
+if the conversation has turned out denser
+([PromptSize](../src/shared/prompt-size.ts#export%20class%20PromptSize)).
+It estimates what the model is sent, and no more. A model's thinking goes
+back to Claude and GLM, and takes up room there; a local model never sees
+its own again
+([sentChars](../src/main/agent/conversation.ts#export%20function%20sentChars)).
+
 ## What CTB Code does about it
 
-Three mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
+Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 
-1. **Cap each result.** No tool result may exceed about 15% of the window
-   (between 3,000 and 60,000 characters). A longer one is cut in the
-   middle, keeping its start and end, where errors and summaries usually are
+1. **Cap each result.** No tool result may exceed about a fifth of the
+   window (between 3,000 and 60,000 characters). A longer one is cut in the
+   middle, keeping its start and end, where errors and summaries usually
+   are, and a note there says how much is missing
    ([clip](../src/shared/clip.ts#export%20function%20clip)). A `Read`
-   gets less, about 8% of the window, in whole lines: in a 32K window that
-   is some 9,000 characters, so several files fit at once, and a read that
-   stops early says which `offset` to go on from
-   ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)).
+   gets less, about a tenth of the window, in whole lines: in a 32K window
+   that is some 9,000 characters, so several files fit at once, and a read
+   that stops early says which `offset` to go on from
+   ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)). A model
+   may ask for many results in one answer: together they get at most half
+   the window
+   ([resultRoom](../src/main/agent/loop.ts#private%20resultRoom)).
 2. **Shorten old results.** When the conversation passes 70% of the window,
    the oldest bulky tool results become one-line stubs until it is under 30%.
    Each stub says what it replaced ("Earlier output of Read src/app.ts,
    lines 1-240, removed to save context… Read those lines again only if you
    still need them"), so the model knows what it has seen. The latest
-   exchanges are never touched
+   exchanges are not touched
    ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
    A model that reads the same lines a third time in a turn is told so
    ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)): a
@@ -75,7 +91,17 @@ Three mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    often. This is done only for providers where history may be edited: GLM's
    preserved reasoning and Claude's signed thinking need the conversation
    exactly as it was.
-3. **Compact.** Between turns, when the last request used more than 80% of
+3. **Never send more than fits.** A prompt leaves room for the answer: 15%
+   of the window, or the longest answer the lane allows, if that is less.
+   When a trim is not enough, the loop gives up what matters least until the
+   prompt fits: the previous exchange's results become stubs too, the newest
+   are cut shorter, and then the oldest calls go altogether, with a note in
+   their place. What you asked for always stays
+   ([fit](../src/main/agent/loop.ts#private%20fit)). If the server still
+   finds the prompt too long, its error says by how much, and the loop
+   shortens it by that and sends it again
+   ([send](../src/main/agent/loop.ts#private%20async%20send)).
+4. **Compact.** Between turns, when the last request used more than 80% of
    the window, the model is asked to summarize the conversation, and the
    summary replaces it ([compact](../src/main/agent/loop.ts#async%20compact)).
    Type `/compact`, or use the lane's menu, to do it yourself. Claude Code
@@ -96,8 +122,15 @@ and the model forgets it is an agent.
 Only Ollama's native API takes the window size (`num_ctx`) per request; its
 OpenAI-compatible endpoint ignores it. That is why the local lane uses the
 native API ([ollama.ts](../src/main/providers/ollama.ts)). It also asks
-Ollama for the model's maximum and never requests more, and warns you when a
-prompt filled the whole window.
+Ollama for the model's maximum and never requests more.
+
+A larger window can still fill up, and Ollama then does what it did at
+4,096: it drops the oldest messages, your task first, and says nothing. Two
+fields of the native API turn that off. With `truncate: false`, a prompt
+that is too long is an error, which the loop can act on; with
+`shift: false`, an answer that reaches the end of the window ends there,
+instead of pushing out the start of the conversation. (Both need Ollama
+0.12.6 or later; an older one ignores them.)
 
 Claude Code on a local model talks to Ollama's Anthropic-compatible endpoint,
 which cannot set `num_ctx` either. Its prompt alone is ~20k tokens, so start

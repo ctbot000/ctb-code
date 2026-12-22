@@ -69,6 +69,8 @@ export interface Provider {
   prepare?(): Promise<string[]>
   /** The context window actually in effect, when prepare() learned it from the server. */
   readonly contextWindow?: number
+  /** Whether what `message` thought goes back to the model with it, and so takes up room in the window. */
+  sendsThinking(message: AssistantMessage): boolean
   stream(request: ModelRequest, sink: StreamSink): Promise<ModelResponse>
 }
 
@@ -82,4 +84,30 @@ export class ProviderError extends Error {
     super(message)
     this.name = 'ProviderError'
   }
+}
+
+/** The prompt does not fit the model's window. The loop shortens it and sends it again. */
+export class ContextOverflowError extends ProviderError {
+  constructor(
+    /** The prompt and the window in tokens, when the server gave them. */
+    readonly promptTokens?: number,
+    readonly window?: number
+  ) {
+    super(
+      promptTokens && window ? `The prompt is ${promptTokens} tokens long, and the model's window holds ${window}.` : "The prompt is longer than the model's window.",
+      'Start a new session, or give this model a larger context window in Settings.'
+    )
+    this.name = 'ContextOverflowError'
+  }
+}
+
+/**
+ * A server's error, when it says that the prompt is too long: in the words of
+ * llama.cpp's server, which gives both sizes and which Ollama passes on, or
+ * in Ollama's own, which give neither.
+ */
+export function contextOverflow(message: string): ContextOverflowError | null {
+  const sizes = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)/.exec(message)
+  if (sizes) return new ContextOverflowError(Number(sizes[1]), Number(sizes[2]))
+  return /prompt is longer than the context length/.test(message) ? new ContextOverflowError() : null
 }

@@ -13,7 +13,7 @@ Every turn spends four things at once:
 | Budget | What runs out | In CTB Code's own loop |
 |---|---|---|
 | Requests | the loop's patience | a cap, 40 requests a turn unless you set another |
-| Tokens | the window | trims, and a warning when a prompt fills the window |
+| Tokens | the window | trims, and shorter results when a prompt would not fit |
 | Time | yours | each request's time in the transcript, the turn's in its summary |
 | Money | yours | the cost so far, in the meters under the lane's name |
 

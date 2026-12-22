@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { clip } from '../src/main/tools/types'
+import { clip } from '@shared/clip'
+import { PromptSize } from '@shared/prompt-size'
 import { ORNITH, ORNITH_2 } from '../src/renderer/src/book/data'
-import { CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
+import type { RunLane } from '../src/renderer/src/book/data'
+import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
-import { calibrate, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
+import { calibrate, firstChanges, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
+import { replay } from '../src/renderer/src/book/logic/trim'
 
 describe('sampling', () => {
   const candidates = [
@@ -83,20 +86,65 @@ describe('the trim replay', () => {
   })
 
   it('finds what the chapter says the rules change', () => {
-    const at = (rules: ReturnType<typeof runRules>) => simulateRun(c, rules).trims
-    expect(at(runRules(ORNITH.window))).toBe(10)
-    expect(at(nowRules(ORNITH.window))).toBe(8)
-    expect(at({ ...nowRules(ORNITH.window), countThinking: false })).toBe(5)
+    const W = ORNITH.window
+    const at = (rules: ReturnType<typeof runRules>) => {
+      const { trims, seconds } = simulateRun(c, rules)
+      return `${trims} trims, ${(seconds / 60).toFixed(1)} min`
+    }
+    expect(at(runRules(W))).toBe('10 trims, 13.2 min')
+    expect(at(firstChanges(W))).toBe('8 trims, 10.5 min')
+    expect(at(nowRules(W))).toBe('7 trims, 9.7 min')
   })
 
-  it('leaves room for the longest answer when only what is sent is counted', () => {
-    const largest = (rules: ReturnType<typeof runRules>) => Math.max(...simulateRun(c, rules).steps.map((s) => s.prompt))
-    const sent = largest({ ...nowRules(ORNITH.window), countThinking: false })
-    expect(sent).toBe(27014)
-    expect(Math.round((sent / ORNITH.window) * 100)).toBe(82)
-    expect(Math.round((largest(runRules(ORNITH.window)) / ORNITH.window) * 100)).toBe(76)
+  it('leaves room for the longest answer', () => {
+    const largest = (rules: ReturnType<typeof runRules>) => Math.max(...simulateRun(c, rules).steps.map((s) => s.prompt)) / ORNITH.window
+    expect(Math.round(largest(runRules(ORNITH.window)) * 100)).toBe(76)
+    expect(Math.round(largest(nowRules(ORNITH.window)) * 100)).toBe(68)
+    // Counting only what is sent, but still at 3.5 characters a token, comes closest to the window.
+    expect(Math.round(largest({ ...firstChanges(ORNITH.window), estimate: 'sent' }) * 100)).toBe(82)
     expect(Math.max(...ORNITH.requests.map((r) => r.output ?? 0))).toBe(955)
-    expect(ORNITH.window - sent).toBe(5754)
+  })
+})
+
+describe('the loop’s estimates, against what Ollama counted', () => {
+  /** How far each way of estimating was off at the requests with a count, and one before, to compare: mean, then worst. */
+  function errors(lane: RunLane) {
+    const c = calibrate(lane)
+    const size = new PromptSize()
+    const off: Record<'all' | 'sent' | 'count', number[]> = { all: [], sent: [], count: [] }
+    for (const step of replay(c.fixed, lane.task, c.exchanges, runRules(lane.window))) {
+      const counted = lane.requests[step.n - 1]!.prompt
+      const chars = c.fixed * 3.5 + step.sent
+      if (!counted) continue
+      if (lane.requests[step.n - 2]?.prompt) {
+        off.all.push(step.estimate / counted - 1)
+        off.sent.push(chars / 3.5 / counted - 1)
+        off.count.push(size.tokens(chars) / counted - 1)
+      }
+      size.counted(chars, counted)
+    }
+    const pct = (x: number) => Math.round(x * 1000) / 10
+    const summary = (all: number[]) => ({
+      n: all.length,
+      mean: pct(all.reduce((sum, x) => sum + Math.abs(x), 0) / all.length),
+      low: pct(Math.min(...all)),
+      high: pct(Math.max(...all)),
+      last: pct(all.at(-1)!)
+    })
+    return { all: summary(off.all), sent: summary(off.sent), count: summary(off.count) }
+  }
+
+  it('were far off in both runs, and are not from the last count', () => {
+    expect(errors(ORNITH)).toEqual({
+      all: { n: 27, mean: 13.6, low: -15.3, high: 37.5, last: 20.8 },
+      sent: { n: 27, mean: 22.2, low: -25.4, high: -18.2, last: -19.3 },
+      count: { n: 27, mean: 1.6, low: -7.4, high: 6.3, last: -0.2 }
+    })
+    expect(errors(ORNITH_2)).toEqual({
+      all: { n: 26, mean: 49, low: 13.6, high: 109.2, last: 33 },
+      sent: { n: 26, mean: 24.1, low: -27, high: -21.4, last: -24.5 },
+      count: { n: 26, mean: 2, low: -6.1, high: 5.4, last: 3.1 }
+    })
   })
 })
 
@@ -121,8 +169,10 @@ describe('the second run', () => {
     const second = run.steps[1]!.prompt
     expect(second).toBeGreaterThan(ORNITH_2.window * 1.4)
     expect(Math.round(second / 100) * 100).toBe(46800)
-    expect(simulateRun(c, nowRules(ORNITH_2.window)).trims).toBe(14)
-    expect(simulateRun(c, { ...nowRules(ORNITH_2.window), countThinking: false }).trims).toBe(6)
+    const rules = [runRules(ORNITH_2.window), firstChanges(ORNITH_2.window), nowRules(ORNITH_2.window)].map((r) => simulateRun(c, r))
+    expect(rules.map((r) => r.trims)).toEqual([16, 14, 8])
+    expect(rules.map((r) => (r.seconds / 60).toFixed(1))).toEqual(['17.4', '13.7', '9.5'])
+    expect(rules.map((r) => Math.round((Math.max(...r.steps.map((s) => s.prompt)) / ORNITH_2.window) * 100))).toEqual([146, 95, 69])
   })
 })
 
@@ -137,13 +187,22 @@ describe('an overflowing chat', () => {
     expect(ollamaKeeps(parts, 5)).toEqual([true, false, false, false, true])
   })
 
-  it('lost the second run its task, and would not with the reads of now', () => {
+  it('lost the second run its task, and would not with the reads of now, in any window', () => {
     const { fit } = calibrate(ORNITH_2)
-    const at = (cap: number) => ollamaKeeps(secondPrompt(ORNITH_2, fit, cap), ORNITH_2.window)
+    const second = (window: number, reads: 'run' | 'now') => {
+      const { parts, cap } = secondPrompt(ORNITH_2, fit, window, reads)
+      return { cap, keeps: ollamaKeeps(parts, window), share: parts.reduce((sum, p) => sum + p.tokens, 0) / window }
+    }
     // That build: whole-file reads cut at 17,203 characters.
-    expect(at(17203)).toEqual([true, false, false, false, false, false, true, true, true, true, true])
-    // Now: at most 9,175 characters a read.
-    expect(at(9175).every(Boolean)).toBe(true)
+    const then = second(ORNITH_2.window, 'run')
+    expect(then.cap).toBe(17203)
+    expect(then.keeps).toEqual([true, false, false, false, false, false, true, true, true, true, true])
+    for (const window of [8192, 16384, 32768, 65536]) {
+      const now = second(window, 'now')
+      expect(now.keeps.every(Boolean), `${window}`).toBe(true)
+      expect(now.share, `${window}`).toBeLessThan(0.87)
+    }
+    expect(second(ORNITH_2.window, 'now').cap).toBe(5734)
   })
 })
 
@@ -161,9 +220,11 @@ describe('the cuts the second run made twice', () => {
     expect(found).toEqual(CUTS.map((c) => [c.n, c.file, c.said]))
   })
 
-  it('say only how long the first note was, as the loop cuts now', () => {
-    const once = clip('x'.repeat(35588), CUT_TO)
-    expect(noteSays(once)).toBe(35588 - CUT_TO)
-    expect(noteSays(clip(once, CUT_TO))).toBe(50)
+  it('said only how long the first note was, and say what is missing now', () => {
+    const text = 'x'.repeat(35588)
+    const then = clipThen(text, CUT_TO)
+    expect([then, clipThen(then, CUT_TO)].map(noteSays)).toEqual([18385, 50])
+    const now = clip(text, CUT_TO)
+    expect([now, clip(now, CUT_TO)].map(noteSays)).toEqual([18435, 18435])
   })
 })

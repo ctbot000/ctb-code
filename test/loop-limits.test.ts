@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionMode } from '@shared/types'
+import { CHARS_PER_TOKEN } from '@shared/loop-limits'
 import { AgentLoop, IDLE_REQUESTS, TRIM_AT, TRIM_TO, trimToolResults, WRAP_UP_LEFT, type LoopHost } from '../src/main/agent/loop'
-import type { Message } from '../src/main/agent/conversation'
+import { sentChars, type Message } from '../src/main/agent/conversation'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
@@ -136,6 +137,16 @@ describe('reads sized to the window', () => {
 })
 
 describe('trimToolResults', () => {
+  /** Trim as the loop does before a request, for a window of `window` tokens. */
+  const trim = (history: Message[], window: number) =>
+    trimToolResults(history, {
+      total: sentChars(history, () => false) / CHARS_PER_TOKEN,
+      charsPerToken: CHARS_PER_TOKEN,
+      from: window * TRIM_AT,
+      to: window * TRIM_TO,
+      spare: 4,
+      tools: TOOLS
+    })
   const numbered = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => `${String(from + i).padStart(6)}\tconst line${from + i} = '${'x'.repeat(30)}'`).join('\n')
   const exchange = (id: string, name: string, input: Record<string, unknown>, content: string): Message[] => [
@@ -151,7 +162,7 @@ describe('trimToolResults', () => {
       ...exchange('c3', 'Read', { file_path: 'src/main.js', offset: 100 }, numbered(100, 340)),
       ...exchange('c4', 'Read', { file_path: 'src/ui.js' }, numbered(1, 240))
     ]
-    const { trimmed } = trimToolResults(history, 16_000, 1000, TOOLS)
+    const { trimmed } = trim(history, 18_000)
     expect(trimmed).toBe(2)
     const results = history.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.content] : [])))
     expect(results[0]).toMatch(
@@ -170,12 +181,13 @@ describe('trimToolResults', () => {
       ...exchange('last2', 'Glob', { pattern: '*' }, 'b.js')
     ]
     const roomy = make()
-    expect(trimToolResults(roomy, 100_000, 0, TOOLS).trimmed).toBe(0)
+    expect(trim(roomy, 100_000).trimmed).toBe(0)
 
     const history = make()
-    const budget = 9000
-    const { trimmed, total } = trimToolResults(history, budget, 0, TOOLS)
-    expect(total).toBeLessThanOrEqual(budget * TRIM_TO)
+    const window = 12_000
+    const { trimmed, total } = trim(history, window)
+    expect(total).toBeLessThanOrEqual(window * TRIM_TO)
+    expect(Math.abs(total - sentChars(history, () => false) / CHARS_PER_TOKEN)).toBeLessThan(1)
     const results = history.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.content] : [])))
     // Oldest first: the trimmed ones are a prefix, and the newest old reads survive.
     expect(results.slice(0, trimmed).every((r) => r.startsWith('[Earlier output of Read'))).toBe(true)

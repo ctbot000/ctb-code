@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  BuildInfo,
   LaneEventBody,
   LaneSnapshot,
   LaneStatus,
@@ -27,6 +28,8 @@ export interface LaneDeps {
   /** Something worth saving changed. */
   changed(): void
   createEngine(lane: Lane): Promise<Engine>
+  /** The code this app runs, when known, and whether its folder has newer code. */
+  build?: { info: BuildInfo; isBehind(): Promise<boolean> }
 }
 
 const abortError = () => new DOMException('Interrupted', 'AbortError')
@@ -37,6 +40,7 @@ export class Lane implements LaneHost {
   private readonly permissions = new Map<string, { itemId: string | null; resolve(response: PermissionResponse): void }>()
   private gateWaiter: { gateId: string; resolve(): void; reject(error: Error): void } | null = null
   private traceSeq: number
+  private saidBehind = false
   busy = false
 
   constructor(
@@ -156,9 +160,15 @@ export class Lane implements LaneHost {
     this.busy = true
     const abort = new AbortController()
     this.abort = abort
-    this.addItem({ kind: 'user', id: this.newId(), text, at: Date.now() })
+    const build = this.deps.build
+    this.addItem({ kind: 'user', id: this.newId(), text, at: Date.now(), ...(build ? { build: build.info } : {}) })
     try {
       this.setStatus('starting')
+      if (build && !this.saidBehind && (await build.isBehind())) {
+        this.saidBehind = true
+        const { commit, date } = build.info
+        this.notice('warn', `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`)
+      }
       const engine = await this.ensureEngine()
       const stats = await engine.send(text, abort.signal)
       if (stats) this.addItem({ kind: 'turn', id: this.newId(), stats })

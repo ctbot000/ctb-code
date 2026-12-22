@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { estimate } from '../logic/tokens'
+import { CHARS_PER_TOKEN } from '@shared/loop-limits'
 import { Controls, Note, SERIES, Segmented, showToken, Stat, Stats, tint } from '../kit'
 
 // Type anything and watch it come apart into tokens. ornith's vocabulary
@@ -120,7 +120,7 @@ export default function Tokenizer() {
         <Stat label={`Tokens, ${encoding}`} value={ready ? tokens.length : '…'} />
         <Stat label="Characters" value={characters} />
         <Stat label="Characters a token" value={ready && tokens.length ? (characters / tokens.length).toFixed(1) : '–'} />
-        <Stat label="CTB Code's estimate" value={estimate(text.length)} hint="3.5 characters a token" />
+        <Stat label="CTB Code’s guess" value={Math.ceil(text.length / CHARS_PER_TOKEN)} hint={`${CHARS_PER_TOKEN} characters a token`} />
         {example && <Stat label="ornith-1.5:9b" value={example.ornith} hint="counted by Ollama" />}
       </Stats>
       <Note>

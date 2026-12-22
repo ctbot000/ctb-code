@@ -13,14 +13,26 @@ import type {
   TurnStats,
   Usage
 } from '@shared/types'
-import { IDLE_REQUESTS, maxReadChars, maxResultChars, REREAD_TIMES, TRIM_AT, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
+import {
+  IDLE_REQUESTS,
+  maxPromptTokens,
+  maxReadChars,
+  maxResultChars,
+  MIN_RESULT_CHARS,
+  REREAD_TIMES,
+  resultsRoom,
+  TRIM_AT,
+  TRIM_TO,
+  WRAP_UP_LEFT
+} from '@shared/loop-limits'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
-import type { Provider, StreamSink, ToolSpec, ModelResponse } from '../providers/types'
-import { ProviderError } from '../providers/types'
+import { PromptSize } from '@shared/prompt-size'
+import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
+import { ContextOverflowError, ProviderError } from '../providers/types'
 import { clip, FileState, toolSpec, ToolError, type Tool } from '../tools/types'
 import {
-  estimateMessageTokens,
   estimateTokens,
+  sentChars,
   textOf,
   toolCallsOf,
   userText,
@@ -88,8 +100,9 @@ export interface LoopConfig {
   env: NodeJS.ProcessEnv
   /**
    * Whether old tool results may be shortened when the window fills up.
-   * Providers that sign or preserve reasoning (Claude, GLM) need the history
-   * unchanged, so for them we only compact between turns.
+   * Providers that sign or preserve reasoning (Claude, GLM) need what they
+   * were sent unchanged, so for them we only compact between turns, and cut
+   * results that have not gone out yet.
    */
   canTrimHistory: boolean
 }
@@ -111,6 +124,9 @@ export class AgentLoop {
   history: Message[] = []
   private readonly fileState = new FileState()
   private readonly specs: ToolSpec[]
+  /** The size of the next prompt, from what the server counted in the last one. */
+  private readonly size = new PromptSize()
+  /** How full the window was when the last answer ended. */
   private lastPromptTokens = 0
   /** The model request under way (0 between turns), for trace entries made while composing it. */
   private step = 0
@@ -118,6 +134,8 @@ export class AgentLoop {
   private lastSystemPrompt = ''
   /** Tool items the current answer created while it streamed, in order. */
   private streamedToolItems: string[] = []
+  /** The transcript item of each call in the latest answer, by call id. */
+  private itemOf = new Map<string, string>()
   /** This turn's Reads: the line ranges each file returned, to notice the same lines read again. */
   private reads = new Map<string, Array<[number, number]>>()
   /** Files whose re-reading the transcript has already mentioned this turn. */
@@ -138,7 +156,7 @@ export class AgentLoop {
     return maxResultChars(this.config.contextWindow)
   }
 
-  /** The most one Read returns: about 8% of the window, so a small window holds several files. */
+  /** The most one Read returns: about a tenth of the window, so a small window holds several files. */
   get maxReadChars(): number {
     return maxReadChars(this.config.contextWindow)
   }
@@ -163,12 +181,13 @@ export class AgentLoop {
     this.rereadNoticed.clear()
     this.lastEditStep = 0
     this.idleNudged = false
+    const asked = userText(prompt)
 
     try {
       await this.prepare()
       // Between turns is the safe moment to shrink a long conversation.
       if (this.lastPromptTokens > this.config.contextWindow * 0.8) await this.compact(signal, 'auto')
-      this.history.push(userText(prompt))
+      this.history.push(asked)
 
       for (let step = 1; ; step++) {
         if (step > this.config.maxSteps) {
@@ -188,7 +207,7 @@ export class AgentLoop {
         const system = this.config.system()
         this.traceSystemPrompt(system)
         if (step > 1) this.addReminders(step)
-        if (this.config.canTrimHistory) this.trimOldToolResults(system)
+        this.fit(system, this.history)
         const request = {
           system,
           messages: this.history,
@@ -205,15 +224,11 @@ export class AgentLoop {
         const { response, durationMs } = await this.callModel({ ...request, signal }, signal, step)
         stats.steps++
         turnUsage = addUsage(turnUsage, response.usage)
-        const promptTokens = response.usage.inputTokens + response.usage.cacheReadTokens + response.usage.cacheWriteTokens
+        const promptTokens = promptTokensOf(response.usage)
         this.host.patchItem(marker, { promptTokens, outputTokens: response.usage.outputTokens, durationMs })
-        // A server may count only the tokens it had to evaluate, leaving out a
-        // prefix it had cached, so never let the meter fall below our own
-        // estimate.
-        this.lastPromptTokens = Math.max(
-          promptTokens + response.usage.outputTokens,
-          estimateTokens(system) + estimateTokens(JSON.stringify(this.specs)) + estimateMessageTokens(this.history)
-        )
+        // The server's count, or our estimate where its count cannot be the
+        // whole prompt (PromptSize.counted).
+        this.lastPromptTokens = this.size.tokens(this.promptChars(system, this.history)) + response.usage.outputTokens
         this.host.usage(response.usage, this.lastPromptTokens, costOf(this.config.pricing, response.usage))
 
         // 4. PARSE: keep the answer in the conversation, then look for tool calls.
@@ -236,7 +251,10 @@ export class AgentLoop {
         }
         if (calls.length === 0) {
           // No tool calls: the model considers the task done (or is asking you something).
-          if (response.stopReason === 'max_tokens') this.notice('warn', 'The answer was cut off at the output token limit.')
+          if (response.stopReason === 'max_tokens') {
+            const full = this.lastPromptTokens >= this.config.contextWindow - 16
+            this.notice('warn', full ? 'The answer was cut off where the context window ends.' : 'The answer was cut off at the output token limit.')
+          }
           const said = textOf(response.message).trim()
           if (!said && response.stopReason !== 'max_tokens') {
             this.notice('warn', 'The model ended its turn without saying anything.')
@@ -270,6 +288,11 @@ export class AgentLoop {
         const hint = error instanceof ProviderError && error.hint ? `\n${error.hint}` : ''
         this.notice('error', message + hint)
         this.host.trace({ kind: 'error', title: 'Turn failed', summary: message, data: { message, hint } })
+        if (error instanceof ContextOverflowError && this.history.at(-1) === asked) {
+          // Kept, a message too long for the window would fail every later one too.
+          this.history.pop()
+          this.notice('warn', 'Your message was left out of the conversation, because there is no room for it.')
+        }
       }
       this.repairHistory()
     } finally {
@@ -293,9 +316,35 @@ export class AgentLoop {
     this.prepared = true
     for (const note of notes) this.notice('info', note)
     const window = this.config.provider.contextWindow
-    if (window && window !== this.config.contextWindow) {
-      this.config.contextWindow = window
-      this.host.setContextWindow(window)
+    if (window && window !== this.config.contextWindow) this.setWindow(window)
+  }
+
+  private setWindow(tokens: number): void {
+    this.config.contextWindow = tokens
+    this.host.setContextWindow(tokens)
+  }
+
+  /**
+   * Send a request, and learn from it: the server's count of the prompt
+   * corrects the next estimate. A prompt the window cannot hold is shortened
+   * by that count and sent again. That costs little, because the server
+   * refuses it before reading it. `trim` is passed on to fit().
+   */
+  private async send(request: ModelRequest, sink: StreamSink, trim = true): Promise<ModelResponse> {
+    for (let attempt = 1; ; attempt++) {
+      const chars = this.promptChars(request.system, request.messages)
+      try {
+        const response = await this.config.provider.stream(request, sink)
+        this.size.counted(chars, promptTokensOf(response.usage))
+        return response
+      } catch (error) {
+        if (!(error instanceof ContextOverflowError) || attempt > 3) throw error
+        if (error.window && error.window < this.config.contextWindow) this.setWindow(error.window)
+        // A server that gives no count has still said that it is over the window.
+        this.size.counted(chars, error.promptTokens ?? Math.max(this.size.tokens(chars), this.config.contextWindow))
+        this.notice('info', `${error.message} Shortening it to fit.`)
+        if (!this.fit(request.system, request.messages, trim)) throw error
+      }
     }
   }
 
@@ -311,7 +360,7 @@ export class AgentLoop {
       const view = new StreamView(this.host, (itemId) => this.streamedToolItems.push(itemId))
       const started = performance.now()
       try {
-        const response = await this.config.provider.stream(request, view)
+        const response = await this.send(request, view)
         view.finish(response)
         const durationMs = performance.now() - started
         this.host.trace({
@@ -351,6 +400,9 @@ export class AgentLoop {
       return results
     }
 
+    // The results share what room the window has for them, so that many calls
+    // in one answer cannot push the rest of the conversation out of it.
+    let room = this.resultRoom()
     let i = 0
     while (i < calls.length) {
       // Group consecutive read-only calls; run anything else on its own.
@@ -358,13 +410,16 @@ export class AgentLoop {
       while (isReadOnly(this.config.tools, calls[batch[0]!]!) && i + batch.length < calls.length && isReadOnly(this.config.tools, calls[i + batch.length]!)) {
         batch.push(i + batch.length)
       }
-      await Promise.all(batch.map(async (k) => (results[k] = await this.runOne(calls[k]!, itemIds[k]!, signal, step))))
+      const share = Math.max(MIN_RESULT_CHARS, Math.floor(room / (calls.length - i)))
+      await Promise.all(batch.map(async (k) => (results[k] = await this.runOne(calls[k]!, itemIds[k]!, signal, step, share))))
+      for (const k of batch) room -= results[k]!.content.length
       i += batch.length
     }
     return results
   }
 
-  private async runOne(call: ToolCallBlock, itemId: string, signal: AbortSignal, step: number): Promise<ToolResultBlock> {
+  /** Run one call. Its result may have `share` characters at most. */
+  private async runOne(call: ToolCallBlock, itemId: string, signal: AbortSignal, step: number, share: number): Promise<ToolResultBlock> {
     const fail = (content: string, status: 'error' | 'denied' = 'error', decision?: string): ToolResultBlock => {
       this.host.patchItem(itemId, { status, result: content, isError: true, ...(decision ? { decision } : {}) })
       this.host.trace({ kind: 'tool', step, title: `${call.name} ${status}`, summary: content.slice(0, 200), data: { input: call.input, result: content } })
@@ -409,18 +464,19 @@ export class AgentLoop {
     this.host.setStatus('running_tool', `${tool.name} ${tool.summarize(input)}`)
     this.host.patchItem(itemId, { status: 'running' })
     const started = Date.now()
+    const longest = Math.min(this.maxResultChars, share)
     try {
       const result = await tool.run(input, {
         cwd: this.config.cwd,
         signal,
         fileState: this.fileState,
-        maxResultChars: this.maxResultChars,
-        readChars: this.maxReadChars,
+        maxResultChars: longest,
+        readChars: Math.min(this.maxReadChars, share),
         env: this.config.env,
         setTodos: (todos) => this.host.setTodos(todos)
       })
       const durationMs = Date.now() - started
-      let content = clip(result.content, this.maxResultChars)
+      let content = clip(result.content, longest)
       if (!result.isError) {
         if (tool.kind === 'edit') this.lastEditStep = step
         const remark = this.rereadRemark(result.display)
@@ -453,7 +509,7 @@ export class AgentLoop {
   private itemIdsFor(calls: ToolCallBlock[]): string[] {
     const streamed = [...this.streamedToolItems]
     this.streamedToolItems = []
-    return calls.map((call) => {
+    const ids = calls.map((call) => {
       if (!call.recovered && streamed.length) {
         // Some providers name a call only once it is complete; keep the final id.
         const id = streamed.shift()!
@@ -464,6 +520,8 @@ export class AgentLoop {
       this.host.addItem({ kind: 'tool', id, callId: call.id, name: call.name, input: call.input, status: 'pending', recovered: call.recovered })
       return id
     })
+    this.itemOf = new Map(calls.map((call, i) => [call.id, ids[i]!]))
+    return ids
   }
 
   /**
@@ -521,15 +579,80 @@ export class AgentLoop {
     return `You have now read these lines of ${display.path} ${times} times in this turn. If you already know enough, go on with the task instead of reading them again.`
   }
 
-  /** Shrink the oldest tool results when the conversation nears the window (see trimToolResults). */
-  private trimOldToolResults(system: string): void {
-    const budget = this.config.contextWindow
-    const fixed = estimateTokens(system) + estimateTokens(JSON.stringify(this.specs))
-    const { trimmed, total } = trimToolResults(this.history, budget, fixed, this.config.tools)
-    if (trimmed) {
-      this.notice('info', `Context nearly full: replaced ${trimmed} old tool result(s) with short stubs that say what each held.`)
-      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Trimmed ${trimmed} old tool results`, summary: `~${total} tokens now, window ${budget}` })
+  /** A prompt's length in characters, as this provider sends it: instructions, tool schemas, conversation. */
+  private promptChars(system: string, messages: Message[]): number {
+    return system.length + JSON.stringify(this.specs).length + sentChars(messages, (m) => this.config.provider.sendsThinking(m))
+  }
+
+  /**
+   * Keep a prompt inside the window, with room left for the answer, and say
+   * whether that changed anything. First the usual trim, unless `trim` is
+   * false: past TRIM_AT of the window, the oldest results become stubs. If
+   * the prompt is still too long, give up what matters least until it fits:
+   * the results of the exchange before this one become stubs as well; the
+   * newest, which the model has not seen yet, are cut shorter; the oldest
+   * calls go, stubs and all; and the newest results are cut to almost
+   * nothing. What you asked for always stays.
+   */
+  private fit(system: string, messages: Message[], trim = true): boolean {
+    const { contextWindow: window, maxTokens, canTrimHistory, tools } = this.config
+    const limit = maxPromptTokens(window, maxTokens)
+    const charsPerToken = this.size.charsPerToken
+    let total = this.size.tokens(this.promptChars(system, messages))
+    let changed = false
+
+    const stub = (from: number, to: number, spare: number): void => {
+      const done = trimToolResults(messages, { total, charsPerToken, from, to, spare, tools })
+      if (!done.trimmed) return
+      total = done.total
+      changed = true
+      this.notice('info', `Context nearly full: replaced ${done.trimmed} old tool result(s) with short stubs that say what each held.`)
+      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Trimmed ${done.trimmed} old tool results`, summary: `~${total} tokens now, window ${window}` })
     }
+    const cutNewest = (atLeast: number): void => {
+      const done = cutNewestResults(messages, (total - limit) * charsPerToken, atLeast, (callId, content) => {
+        // The transcript shows each result as the model gets it.
+        const item = this.itemOf.get(callId)
+        if (item) this.host.patchItem(item, { result: content })
+      })
+      if (!done.cut) return
+      total -= done.chars / charsPerToken
+      changed = true
+      this.notice('info', `The latest results do not fit the window: cut ${done.cut} of them to ${done.longest.toLocaleString('en-US')} characters.`)
+      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Cut ${done.cut} new tool results to fit`, summary: `~${Math.round(total)} tokens now, window ${window}` })
+    }
+    const drop = (): void => {
+      const done = dropOldestCalls(messages, { total, charsPerToken, to: limit })
+      if (!done.dropped) return
+      total = done.total
+      changed = true
+      this.notice('info', `Context full: left out the ${done.dropped} oldest tool call(s) with their results.`)
+      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Left out ${done.dropped} old tool calls`, summary: `~${total} tokens now, window ${window}` })
+    }
+
+    if (canTrimHistory && trim) stub(window * TRIM_AT, window * TRIM_TO, 4)
+    if (canTrimHistory && total > limit) stub(limit, limit, 1)
+    if (total > limit) cutNewest(MIN_RESULT_CHARS)
+    if (canTrimHistory && total > limit) drop()
+    if (total > limit) cutNewest(100)
+    return changed
+  }
+
+  /**
+   * How many characters the results of the latest answer may have together:
+   * half the window's worth, or less when the rest of the conversation leaves
+   * less (resultsRoom). Room that the next trim can make counts as there.
+   */
+  private resultRoom(): number {
+    const { contextWindow: window, maxTokens, canTrimHistory } = this.config
+    let chars = this.promptChars(this.lastSystemPrompt, this.history)
+    if (canTrimHistory) {
+      // The trim spares the exchange before this one, and this answer.
+      for (const message of this.history.slice(0, -3)) {
+        for (const block of message.blocks) if (isTrimmable(block)) chars -= block.content.length - STUB_CHARS
+      }
+    }
+    return resultsRoom(window, maxTokens, this.size.tokens(chars)) * this.size.charsPerToken
   }
 
   /** Replace the conversation with a summary written by the model itself. */
@@ -537,25 +660,25 @@ export class AgentLoop {
     if (this.history.length === 0) return
     this.host.setStatus('compacting')
     this.host.setPhase('compose')
-    const before = this.lastPromptTokens || estimateMessageTokens(this.history)
+    const system = this.config.system()
+    const before = this.lastPromptTokens || this.size.tokens(this.promptChars(system, this.history))
     this.notice('info', `Compacting the conversation (${trigger}): asking the model to summarize it…`)
-    const response = await this.config.provider.stream(
-      {
-        system: this.config.system(),
-        messages: [...this.history, userText(SUMMARY_PROMPT)],
-        tools: this.specs,
-        maxTokens: Math.min(8000, this.config.maxTokens),
-        effort: 'low',
-        signal
-      },
-      SILENT_SINK
+    // The more of the conversation it sees, the better the summary: shorten
+    // only what does not fit.
+    const messages = [...this.history, userText(SUMMARY_PROMPT)]
+    this.fit(system, messages, false)
+    const response = await this.send(
+      { system, messages, tools: this.specs, maxTokens: Math.min(8000, this.config.maxTokens), effort: 'low', signal },
+      SILENT_SINK,
+      false
     )
     const summary = textOf(response.message).trim()
     if (!summary) throw new Error('Compaction failed: the model returned no summary.')
     this.history = [userText(`[This conversation was compacted to save context. Summary of the work so far:]\n\n${summary}`)]
-    this.lastPromptTokens = estimateMessageTokens(this.history)
+    this.size.forget()
+    this.lastPromptTokens = this.size.tokens(this.promptChars(system, this.history))
     this.host.usage(response.usage, this.lastPromptTokens, costOf(this.config.pricing, response.usage))
-    this.notice('info', `Compacted: ~${before} tokens of conversation became a ~${this.lastPromptTokens}-token summary.`)
+    this.notice('info', `Compacted: a prompt of ~${before} tokens is now ~${this.lastPromptTokens}, with a summary in place of the conversation.`)
     this.host.trace({ kind: 'context', title: `Compacted conversation (${trigger})`, summary: `${before} → ${this.lastPromptTokens} tokens`, data: { summary } })
   }
 
@@ -661,35 +784,122 @@ class StreamView implements StreamSink {
 
 const SILENT_SINK: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
 
+/** The prompt's tokens as the server counted them, from its cache or not. */
+function promptTokensOf(usage: Usage): number {
+  return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
+}
+
+/** About how long a stub is. */
+const STUB_CHARS = 150
+/** Results shorter than this are not worth a stub, and a stub is never made one again. */
+const isTrimmable = (block: Block): block is ToolResultBlock => block.type === 'tool_result' && block.content.length >= 400
+
+export interface TrimOptions {
+  /** The whole prompt's tokens, as estimated, and how many characters make one. */
+  total: number
+  charsPerToken: number
+  /** Trim a prompt of this many tokens or more… */
+  from: number
+  /** …until it has no more than this. */
+  to: number
+  /** How many of the latest messages to leave alone. */
+  spare: number
+  tools: Tool<any>[]
+}
+
 /**
- * Shrink the oldest tool results when the conversation nears the window:
- * past TRIM_AT of it, bulky results become one-line stubs, oldest first,
- * until it is under TRIM_TO. The calls and their order stay intact, the last
- * four messages are never touched, and each stub says what it replaced, so
- * the model knows what it had seen. `budget` is the window and `fixed` the
- * system prompt and tool schemas, both in tokens.
+ * Turn bulky tool results into one-line stubs, oldest first, until the prompt
+ * is short enough. The calls and their order stay intact, and each stub says
+ * what it replaced, so the model knows what it had seen.
  */
-export function trimToolResults(history: Message[], budget: number, fixed: number, tools: Tool<any>[]): { trimmed: number; total: number } {
-  let total = fixed + estimateMessageTokens(history)
-  if (total < budget * TRIM_AT) return { trimmed: 0, total }
+export function trimToolResults(messages: Message[], options: TrimOptions): { trimmed: number; total: number } {
+  const { charsPerToken, from, to, spare, tools } = options
+  let total = options.total
+  if (total < from) return { trimmed: 0, total }
   const calls = new Map<string, ToolCallBlock>()
-  for (const message of history) {
+  for (const message of messages) {
     if (message.role === 'assistant') for (const call of toolCallsOf(message)) calls.set(call.id, call)
   }
-  const protect = history.length - 4 // leave the latest exchanges alone
   let trimmed = 0
-  for (let m = 0; m < protect && total > budget * TRIM_TO; m++) {
-    const message = history[m]!
+  for (const message of messages.slice(0, -spare)) {
+    if (total <= to) break
     if (message.role !== 'user') continue
     message.blocks = message.blocks.map((block): Block => {
-      if (block.type !== 'tool_result' || block.content.length < 400 || total <= budget * TRIM_TO) return block
+      if (!isTrimmable(block) || total <= to) return block
       const stub = stubFor(block, calls.get(block.callId), tools)
-      total -= estimateTokens(block.content) - estimateTokens(stub)
+      total -= (block.content.length - stub.length) / charsPerToken
       trimmed++
       return { ...block, content: stub }
     })
   }
-  return { trimmed, total }
+  return { trimmed, total: Math.round(total) }
+}
+
+/**
+ * Take `over` characters out of the last message's tool results: the short
+ * ones stay whole, and the long ones are cut to one common length, of
+ * `atLeast` characters or more. Reports each new content to `changed`.
+ */
+export function cutNewestResults(
+  messages: Message[],
+  over: number,
+  atLeast: number,
+  changed: (callId: string, content: string) => void
+): { cut: number; longest: number; chars: number } {
+  const newest = messages.at(-1)
+  const lengths = newest?.role === 'user' ? newest.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.content.length] : [])).sort((a, b) => a - b) : []
+  let room = lengths.reduce((sum, n) => sum + n, 0) - over
+  let longest = Infinity
+  for (const [i, length] of lengths.entries()) {
+    const share = Math.floor(room / (lengths.length - i))
+    if (length > share) {
+      longest = Math.max(atLeast, share)
+      break
+    }
+    room -= length
+  }
+  const done = { cut: 0, longest, chars: 0 }
+  if (newest) {
+    newest.blocks = newest.blocks.map((block): Block => {
+      if (block.type !== 'tool_result' || block.content.length <= longest) return block
+      const content = clip(block.content, longest)
+      done.cut++
+      done.chars += block.content.length - content.length
+      changed(block.callId, content)
+      return { ...block, content }
+    })
+  }
+  return done
+}
+
+const LEFT_OUT = /^\[CTB Code: (\d+) earlier tool calls?/
+
+/**
+ * Leave out the oldest answers that called tools, each with its results,
+ * until the prompt has no more than `to` tokens. The latest answer stays, and
+ * so does everything the user said, with a note where calls are missing.
+ */
+export function dropOldestCalls(messages: Message[], options: Pick<TrimOptions, 'total' | 'charsPerToken' | 'to'>): { dropped: number; total: number } {
+  let { total } = options
+  let dropped = 0
+  let i = 1
+  while (i < messages.length - 2 && total > options.to) {
+    const [before, answer, results] = messages.slice(i - 1, i + 2) as [Message, Message, Message]
+    const calls = answer.role === 'assistant' ? toolCallsOf(answer).length : 0
+    if (!calls || before.role !== 'user') {
+      i++
+      continue
+    }
+    messages.splice(i, 2)
+    total -= sentChars([answer, results], () => false) / options.charsPerToken
+    dropped += calls
+    // Say so where they were, in one note for all that went from there.
+    const noted = before.blocks.findIndex((b) => b.type === 'text' && LEFT_OUT.test(b.text))
+    const earlier = noted < 0 ? 0 : Number(LEFT_OUT.exec((before.blocks[noted] as { text: string }).text)![1])
+    const note: Block = { type: 'text', text: `[CTB Code: ${earlier + calls} earlier tool call${earlier + calls === 1 ? '' : 's'} and what came back were left out here, to save context.]` }
+    messages[i - 1] = { ...before, blocks: [...before.blocks.filter((_, k) => k !== noted), note] }
+  }
+  return { dropped, total: Math.round(total) }
 }
 
 /** "[Earlier output of Read src/app.ts, lines 1-240, removed …]": what the stub replaced. */

@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  BuildInfo,
   FolderInfo,
   LaneDiff,
   LaneEvent,
@@ -18,6 +19,8 @@ import type {
 
 export interface AppInfo {
   version: string
+  /** Null when it was built outside git. */
+  build: BuildInfo | null
   platform: string
   workspacesRoot: string
   electron: string

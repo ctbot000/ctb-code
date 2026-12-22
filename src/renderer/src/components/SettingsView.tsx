@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { CircleX, Pencil, Plus, RefreshCw, Settings, ShieldCheck, Trash } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AppSettings, Effort, ModelProfile, ProviderStatus } from '@shared/types'
-import { formatTokens } from '../lib/format'
+import { buildLabel, formatTokens } from '../lib/format'
 import { useStore } from '../state/store'
 import { EngineBadge } from './NewSession'
 import { Badge, Button, IconButton, Modal, Spinner } from './ui'
@@ -181,7 +181,8 @@ export function SettingsView() {
 
           {info && (
             <section className="text-[12px] text-faint">
-              CTB Code {info.version} · Electron {info.electron} · Node {info.node} · Claude Code {info.claudeCodeVersion} (bundled with the Agent SDK) ·
+              CTB Code {info.version}
+              {info.build && `, built from ${buildLabel(info.build)}`} · Electron {info.electron} · Node {info.node} · Claude Code {info.claudeCodeVersion} (bundled with the Agent SDK) ·
               lane workspaces in {info.workspacesRoot}
             </section>
           )}
