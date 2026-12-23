@@ -1,11 +1,17 @@
+import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
+import { CUT_OFF_TIMES } from '@shared/loop-limits'
+import { AgentLoop } from '../src/main/agent/loop'
+import { PermissionGate } from '../src/main/agent/permissions'
 import { OllamaProvider } from '../src/main/providers/ollama'
-import { ContextOverflowError, type StreamSink } from '../src/main/providers/types'
+import { ContextOverflowError, ProviderError, type StreamSink } from '../src/main/providers/types'
+import { TOOLS } from '../src/main/tools'
+import { recordingHost } from './helpers/loop-host'
 
 // The local lane's adapter against a stand-in for Ollama: /api/show for what
 // the model can do, and /api/chat streaming newline-delimited JSON.
 
-function fakeOllama(chat: object[] | Response, sent: Array<Record<string, unknown>> = []): typeof fetch {
+function fakeOllama(chat: object[] | Response | ((request: number) => object[]), sent: Array<Record<string, unknown>> = []): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/api/show')) {
@@ -14,7 +20,8 @@ function fakeOllama(chat: object[] | Response, sent: Array<Record<string, unknow
     if (url.endsWith('/api/chat')) {
       sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
       if (chat instanceof Response) return chat
-      return new Response(chat.map((line) => JSON.stringify(line) + '\n').join(''), { headers: { 'content-type': 'application/x-ndjson' } })
+      const lines = typeof chat === 'function' ? chat(sent.length) : chat
+      return new Response(lines.map((line) => JSON.stringify(line) + '\n').join(''), { headers: { 'content-type': 'application/x-ndjson' } })
     }
     return new Response('not found', { status: 404 })
   }) as typeof fetch
@@ -22,11 +29,11 @@ function fakeOllama(chat: object[] | Response, sent: Array<Record<string, unknow
 
 const sink: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
 
-function ask(fetch: typeof globalThis.fetch) {
+function ask(fetch: typeof globalThis.fetch, into: StreamSink = sink) {
   const provider = new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch })
   return provider.stream(
     { system: 'You are a test.', messages: [{ role: 'user', blocks: [{ type: 'text', text: 'Hi' }] }], tools: [], maxTokens: 100, signal: new AbortController().signal },
-    sink
+    into
   )
 }
 
@@ -76,5 +83,95 @@ describe('a full window', () => {
 
   it('keeps other errors as they are', async () => {
     expect(await refusal('something else went wrong')).not.toBeInstanceOf(ContextOverflowError)
+  })
+})
+
+describe('an answer cut off in the middle of a tool call', () => {
+  // Ollama 0.40.22, word for word, for a Write cut off by num_predict: the
+  // text, then this in place of the last chunk.
+  const cutOff = (error: string) => [
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', thinking: 'A poem, then.' }, done: false },
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: "I'll write it." }, done: false },
+    { error }
+  ]
+
+  it('is a cut-off call, not an error, and keeps what came before it', async () => {
+    const started: string[] = []
+    const response = await ask(fakeOllama(cutOff('llama-server returned invalid tool call arguments for "Write": unexpected end of JSON input')), {
+      ...sink,
+      toolCallStart: (_index, _id, name) => void started.push(name)
+    })
+    expect(response).toMatchObject({ stopReason: 'max_tokens', rawStopReason: 'length' })
+    expect(response.message.blocks).toEqual([
+      { type: 'thinking', text: 'A poem, then.' },
+      { type: 'text', text: "I'll write it." },
+      { type: 'tool_call', id: expect.any(String), name: 'Write', input: {} }
+    ])
+    expect(started).toEqual(['Write'])
+    expect(response.notes).toEqual(["The answer was cut off in the middle of its call to Write. Ollama reports that as an error, without the answer's token counts."])
+  })
+
+  it('is told apart from a call that is broken in another way', async () => {
+    const broken = 'llama-server returned invalid tool call arguments for "Write": invalid character \'}\' after object key'
+    await expect(ask(fakeOllama(cutOff(broken)))).rejects.toThrow(new ProviderError(`Ollama error: ${broken}`))
+  })
+
+  /** A turn of the loop: what the model is sent, and what the transcript shows. */
+  async function turn(chat: (request: number) => object[]) {
+    const sent: Array<Record<string, unknown>> = []
+    const { host, items, notices } = recordingHost()
+    const loop = new AgentLoop(
+      {
+        provider: new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent) }),
+        tools: TOOLS,
+        cwd: tmpdir(),
+        system: () => 'You are a test.',
+        gate: new PermissionGate('acceptEdits'),
+        maxSteps: 12,
+        maxTokens: 16384,
+        contextWindow: 32768,
+        env: process.env,
+        canTrimHistory: true
+      },
+      host
+    )
+    const stats = await loop.runTurn('Write a poem of 400 lines.', new AbortController().signal)
+    return { loop, stats, sent, notices: notices(), items: [...items.values()] }
+  }
+  const cutIn = (tool: string) => cutOff(`llama-server returned invalid tool call arguments for "${tool}": unexpected end of JSON input`)
+
+  it('does not end the turn: the model hears how to go on', async () => {
+    const { stats, sent, items } = await turn((n) => (n === 1 ? cutIn('Write') : n === 2 ? cutIn('Edit') : chatOf({ prompt_eval_count: 900, eval_count: 12 })))
+    expect(stats).toMatchObject({ steps: 3, stopReason: 'stop' })
+    const told = (sent[2]!.messages as Array<{ role: string; content: string; tool_name?: string }>).filter((m) => m.role === 'tool')
+    expect(told.map((m) => [m.tool_name, m.content])).toEqual([
+      [
+        'Write',
+        'Not run: the answer was too long, and was cut off before this call was complete. Write the file without its long parts first ' +
+          '(empty lists, empty functions). It may be incomplete for now: add those parts with Edit, about 200 lines in each answer.'
+      ],
+      [
+        'Edit',
+        'Not run: the answer was too long, and was cut off before this call was complete. Send an Edit with just the first 200 lines of the change now. ' +
+          'The file may be incomplete for now: add the next 200 with another Edit in your next answer, and so on.'
+      ]
+    ])
+    // The transcript has one card for each call, and no made-up token counts.
+    expect(items.flatMap((i) => (i.kind === 'tool' ? [[i.name, i.status]] : []))).toEqual([['Write', 'error'], ['Edit', 'error']])
+    expect(items.flatMap((i) => (i.kind === 'step' ? [[i.promptTokens, i.outputTokens]] : []))).toEqual([[undefined, undefined], [undefined, undefined], [900, 12]])
+  })
+
+  it('ends the turn when it keeps happening', async () => {
+    const { loop, stats, notices } = await turn(() => cutIn('Write'))
+    expect(stats).toMatchObject({ steps: CUT_OFF_TIMES, stopReason: 'max_tokens' })
+    expect(notices.at(-1)).toMatch(/^3 answers in a row were too long and were cut off in the middle of a tool call, so the loop stopped\./)
+    // Every call has its result, so the conversation can go on.
+    expect(loop.history.at(-1)!.blocks).toMatchObject([{ type: 'tool_result', name: 'Write', isError: true }])
+  })
+
+  it('counts only cuts in a row', async () => {
+    const read = [{ model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Glob', arguments: { pattern: 'no-such-file' } } }] }, done: true, done_reason: 'stop', prompt_eval_count: 900 }]
+    const { stats } = await turn((n) => (n === 6 ? chatOf({ prompt_eval_count: 900 }) : n === 3 ? read : cutIn('Write')))
+    expect(stats).toMatchObject({ steps: 6, stopReason: 'stop' })
   })
 })

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionMode } from '@shared/types'
-import { CHARS_PER_TOKEN } from '@shared/loop-limits'
+import { CHARS_PER_TOKEN, linesPerCall } from '@shared/loop-limits'
 import { AgentLoop, IDLE_REQUESTS, TRIM_AT, TRIM_TO, trimToolResults, WRAP_UP_LEFT, type LoopHost } from '../src/main/agent/loop'
 import { sentChars, type Message } from '../src/main/agent/conversation'
 import { PermissionGate } from '../src/main/agent/permissions'
@@ -193,5 +193,18 @@ describe('trimToolResults', () => {
     expect(results.slice(0, trimmed).every((r) => r.startsWith('[Earlier output of Read'))).toBe(true)
     expect(results[trimmed]).toBe(numbered(1, 60))
     expect(trimmed).toBeLessThan(10)
+  })
+})
+
+describe('linesPerCall', () => {
+  it('asks for a quarter of what an answer has room for, in whole tens', () => {
+    expect(linesPerCall(4915)).toBe(80)
+    // Denser text, fewer lines.
+    expect(linesPerCall(4915, 1.4)).toBe(40)
+  })
+
+  it('but for ten lines at least, and two hundred at most', () => {
+    expect([0, 100, 600].map((room) => linesPerCall(room))).toEqual([10, 10, 10])
+    expect(linesPerCall(16_384)).toBe(200)
   })
 })

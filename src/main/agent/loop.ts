@@ -14,7 +14,9 @@ import type {
   Usage
 } from '@shared/types'
 import {
+  CUT_OFF_TIMES,
   IDLE_REQUESTS,
+  linesPerCall,
   maxPromptTokens,
   maxReadChars,
   maxResultChars,
@@ -177,6 +179,8 @@ export class AgentLoop {
       stopReason: ''
     }
     let turnUsage = emptyUsage()
+    /** Answers in a row, up to the last one, that were cut off in the middle of a tool call. */
+    let cutOff = 0
     this.reads.clear()
     this.rereadNoticed.clear()
     this.lastEditStep = 0
@@ -225,7 +229,7 @@ export class AgentLoop {
         stats.steps++
         turnUsage = addUsage(turnUsage, response.usage)
         const promptTokens = promptTokensOf(response.usage)
-        this.host.patchItem(marker, { promptTokens, outputTokens: response.usage.outputTokens, durationMs })
+        this.host.patchItem(marker, { ...(promptTokens ? { promptTokens, outputTokens: response.usage.outputTokens } : {}), durationMs })
         // The server's count, or our estimate where its count cannot be the
         // whole prompt (PromptSize.counted).
         this.lastPromptTokens = this.size.tokens(this.promptChars(system, this.history)) + response.usage.outputTokens
@@ -240,7 +244,7 @@ export class AgentLoop {
           kind: 'note',
           step,
           title: `Answer #${step}: ${response.rawStopReason}${calls.length ? `, ${calls.length} tool call${calls.length > 1 ? 's' : ''}` : ''}`,
-          summary: `${response.servedBy} · in ${promptTokens} / out ${response.usage.outputTokens} tokens`,
+          summary: `${response.servedBy} · ${promptTokens ? `in ${promptTokens} / out ${response.usage.outputTokens} tokens` : 'no token counts'}`,
           data: { stopReason: response.rawStopReason, usage: response.usage, servedBy: response.servedBy, blocks: response.message.blocks }
         })
 
@@ -277,6 +281,16 @@ export class AgentLoop {
         // 7. APPEND the results as the next user message, and go round again.
         this.host.setPhase('append')
         this.history.push({ role: 'user', blocks: results })
+        cutOff = response.stopReason === 'max_tokens' ? cutOff + 1 : 0
+        if (cutOff === CUT_OFF_TIMES) {
+          stats.stopReason = 'max_tokens'
+          this.notice(
+            'warn',
+            `${cutOff} answers in a row were too long and were cut off in the middle of a tool call, so the loop stopped. ` +
+              'Ask for the work in smaller parts, or give this model a higher output limit or a larger context window in Settings.'
+          )
+          break
+        }
       }
     } catch (error) {
       if (signal.aborted || isAbort(error)) {
@@ -392,8 +406,10 @@ export class AgentLoop {
     // A call cut off by the output limit may parse as a valid, truncated object.
     // Never run it; tell the model instead.
     if (response.stopReason === 'max_tokens') {
+      const left = this.config.contextWindow - this.size.tokens(this.promptChars(this.lastSystemPrompt, this.history))
+      const lines = linesPerCall(Math.min(this.config.maxTokens, left), this.size.charsPerToken)
       calls.forEach((call, i) => {
-        const content = 'The answer hit the output token limit before this call was complete, so it was not run. Try again in smaller steps (for example, write a long file in parts).'
+        const content = `Not run: the answer was too long, and was cut off before this call was complete. ${shorterCall(call.name, lines)}`
         this.host.patchItem(itemIds[i]!, { status: 'error', result: content, isError: true })
         results[i] = { type: 'tool_result', callId: call.id, name: call.name, content, isError: true }
       })
@@ -920,6 +936,23 @@ function stubFor(block: ToolResultBlock, call: ToolCallBlock | undefined, tools:
     return `[Earlier output of ${what}, lines ${lines[0]}-${lines.at(-1)}, removed to save context (${size}). Read those lines again only if you still need them.]`
   }
   return `[Earlier output of ${what} removed to save context (${size}). Run it again only if you still need it.]`
+}
+
+/**
+ * How to go on after a call that was cut off. "Write a long file in parts" is
+ * not enough for a small model, which sends the whole file again. It has to
+ * hear what to send first, how many lines, and that the file may be
+ * incomplete (book/tool-calls.md).
+ */
+function shorterCall(tool: string, lines: number): string {
+  switch (tool) {
+    case 'Write':
+      return `Write the file without its long parts first (empty lists, empty functions). It may be incomplete for now: add those parts with Edit, about ${lines} lines in each answer.`
+    case 'Edit':
+      return `Send an Edit with just the first ${lines} lines of the change now. The file may be incomplete for now: add the next ${lines} with another Edit in your next answer, and so on.`
+    default:
+      return 'Send a shorter call, and do the rest in your next answers.'
+  }
 }
 
 function isReadOnly(tools: Tool<any>[], call: ToolCallBlock): boolean {

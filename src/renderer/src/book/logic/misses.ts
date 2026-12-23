@@ -45,6 +45,8 @@ export interface Miss {
   part: keyof typeof PARTS
   /** What the model gave as old_string. */
   wanted: string
+  /** What it gave as new_string, where only the spaces around `wanted` are wrong: these edits go in now. */
+  changed?: string
 }
 
 export const MISSES: readonly Miss[] = [
@@ -52,13 +54,15 @@ export const MISSES: readonly Miss[] = [
     by: 'the run',
     n: 24,
     part: 'keys',
-    wanted: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys',"
+    wanted: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys',",
+    changed: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys', 'dailies', 'dailybest',"
   },
   {
     by: 'the run',
     n: 40,
     part: 'keys',
-    wanted: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys',"
+    wanted: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys',",
+    changed: "  'drilled', 'railed', 'lifts', 'escalators', 'walkways', 'stockbuys', 'dailies', 'dailybest',"
   },
   {
     by: 'try 1',
@@ -82,13 +86,15 @@ export const MISSES: readonly Miss[] = [
     by: 'try 2',
     n: 13,
     part: 'keys',
-    wanted: "  'ropejumps', 'ropebest',"
+    wanted: "  'ropejumps', 'ropebest',",
+    changed: "  'ropejumps', 'ropebest', 'dailies', 'dailybest',"
   },
   {
     by: 'try 2',
     n: 16,
     part: 'keys',
-    wanted: "  'ropejumps', 'ropebest', 'campouts',"
+    wanted: "  'ropejumps', 'ropebest', 'campouts',",
+    changed: "  'ropejumps', 'ropebest', 'dailies', 'dailybest', 'campouts',"
   },
   {
     by: 'try 2',

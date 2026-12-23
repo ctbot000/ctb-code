@@ -8,6 +8,8 @@ export const WRAP_UP_LEFT = 5
 export const IDLE_REQUESTS = 20
 /** Reading the same lines this many times in one turn earns a remark. */
 export const REREAD_TIMES = 3
+/** This many answers in a row cut off in the middle of a tool call end the turn. */
+export const CUT_OFF_TIMES = 3
 /** Old tool results are trimmed when the conversation passes this share of the window… */
 export const TRIM_AT = 0.7
 /** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */
@@ -40,6 +42,16 @@ export function maxReadChars(tokens: number): number {
 /** The longest prompt, in tokens, that leaves room for an answer of up to `maxAnswer` tokens. */
 export function maxPromptTokens(window: number, maxAnswer: number): number {
   return window - Math.min(maxAnswer, Math.floor(window * ANSWER_SHARE))
+}
+
+/**
+ * After a tool call that was cut off, the lines to ask for in one call: about
+ * a quarter of what an answer of `room` tokens holds, since the model may
+ * think first, and since asking for a part a little too large costs more
+ * than asking for one too small. A line of code comes to some 40 characters.
+ */
+export function linesPerCall(room: number, charsPerToken = CHARS_PER_TOKEN): number {
+  return Math.max(10, Math.min(200, Math.floor((room * charsPerToken) / 40 / 4 / 10) * 10))
 }
 
 /** The tokens one answer's results may take together, when the rest of the next prompt takes `kept`. */

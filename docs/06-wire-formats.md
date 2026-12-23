@@ -84,12 +84,26 @@ until the call is complete and validated.
 
 | | Tokens in | Tokens out | Cache | Why it stopped |
 |---|---|---|---|---|
-| Anthropic | `input_tokens` | `output_tokens` | `cache_read_input_tokens`, `cache_creation_input_tokens` | `stop_reason`: `tool_use`, `end_turn`, `max_tokens`, `refusal` |
-| OpenAI | `prompt_tokens` | `completion_tokens` | `prompt_tokens_details.cached_tokens` | `finish_reason`: `tool_calls`, `stop`, `length`, (Z.ai) `sensitive` |
+| Anthropic | `input_tokens` | `output_tokens` | `cache_read_input_tokens`, `cache_creation_input_tokens` | `stop_reason`: `tool_use`, `end_turn`, `max_tokens`, `model_context_window_exceeded`, `refusal` |
+| OpenAI | `prompt_tokens` | `completion_tokens` | `prompt_tokens_details.cached_tokens` | `finish_reason`: `tool_calls`, `stop`, `length`, (Z.ai) `model_context_window_exceeded`, `sensitive` |
 | Ollama | `prompt_eval_count` | `eval_count` | `prompt_eval_cached_count` | `done_reason`: `stop`, `length` |
 
 Each adapter maps these onto one neutral form, so the loop asks one question:
 did the model call a tool?
+
+An answer that is cut off in the middle of a tool call stops for the same
+reasons as any other: its own limit (`max_tokens`, `length`) or the window's
+end (`model_context_window_exceeded`). Ollama is the exception, for models
+whose calls llama.cpp's server reads, such as ornith. In place of its last
+line comes an error, without token counts
+([ollama/ollama#19493](https://github.com/ollama/ollama/issues/19493)):
+
+```json
+{ "error": "llama-server returned invalid tool call arguments for \"Write\": unexpected end of JSON input" }
+```
+
+The adapter knows this one and reports what it means, a call to `Write` that
+was cut off ([cutOffCall](../src/main/providers/ollama.ts#function%20cutOffCall)).
 
 ## Thinking
 

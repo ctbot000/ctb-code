@@ -95,7 +95,11 @@ over at step 1, with a slightly longer conversation.
   unfinished ones get "Not run: the turn was interrupted"
   ([`repairHistory`](../src/main/agent/loop.ts#private%20repairHistory)).
 - **Output limit.** If the answer is cut off mid-call, the truncated call is
-  not run (it might parse as valid but incomplete JSON).
+  not run (it might parse as valid but incomplete JSON). The model is told
+  what to send first and how many lines at a time
+  ([`shorterCall`](../src/main/agent/loop.ts#function%20shorterCall)). After
+  three such answers in a row the loop stops: each is as slow as an answer
+  can be, and leaves nothing behind.
 
 ## Try it: step mode
 

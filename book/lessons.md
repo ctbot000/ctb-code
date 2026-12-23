@@ -5,6 +5,43 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-23 · Two fixes for the local lane
+
+Not a scored run. The tries after the last one had shown two ways for
+ornith to lose a request, or the whole turn, that had little to do with its
+work. Each fix was checked against ornith itself: the first on the edits it
+had got wrong, the second in turns run for it.
+
+- **Forgive what is certain, and only that.** Shown the closest text after
+  a failed `Edit`, ornith often sent the same two extra spaces again. Where
+  only the spaces around a text are wrong, and the file has the text exactly
+  once, there is nothing to guess. *Changed:* that edit goes in, and the
+  answer says what was left out. Four of the eight real misses would have
+  gone in, and at least 30 of the 42 retries that failed in the trials after
+  them. Of 15,905 edits made up to test the rule, it let in 2,499, every one
+  in the right place.
+  *Explained in* [Tool calls are text too](tool-calls.md).
+- **An error can hide an ordinary event.** The loop had always known what to
+  do with a call that the length limit cut off, and on the local lane it
+  never got to do it: Ollama reports such a call as an error, and the turn
+  ended there. *Changed:* the adapter knows that error for what it is, and
+  the names Claude and GLM have for a full window.
+  *Explained in* [Tool calls are text too](tool-calls.md).
+- **"In parts" is not a plan.** Told to try again in smaller steps, "for
+  example, write a long file in parts", ornith's next answer was cut off
+  again in 7 of 8 tries. Told what to leave out at first, and how many lines
+  to add at a time, it was in 2 of 8. *Changed:* the model gets that
+  advice, with the lines counted from the room an answer has left, and
+  three answers cut off in a row end the turn.
+  *Explained in* [Tool calls are text too](tool-calls.md).
+- **Give both sides the same.** At first the old advice was recorded in a
+  turn of 8 requests and the new one in a turn of 14, and only the new one
+  got the file written. Given 14 as well, the old one did too, with one
+  fact more. *Changed:* the chapter's figure shows the fair pair, and its
+  text claims less. Knowing the error is what saves the turn; the new
+  advice gets ornith going sooner.
+  *Explained in* [Tool calls are text too](tool-calls.md).
+
 ## 2026-12-22 · Streak stickers
 
 The second scored run: a small follow-up to the daily reward, written for a

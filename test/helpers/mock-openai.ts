@@ -28,8 +28,8 @@ export interface MockAnswer {
   /** What the server says the prompt came to (1,200 unless told), and the answer (40). */
   promptTokens?: number
   outputTokens?: number
-  /** Cut off at a length limit. */
-  cut?: boolean
+  /** Cut off at a length limit: `length`, or the server's own word for it. */
+  cut?: boolean | string
   /** Answer with this HTTP status and JSON body instead. */
   error?: { status: number; body: unknown }
 }
@@ -68,6 +68,7 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
       const out: string[] = [chunk({ role: 'assistant', content: '' })]
       for (const word of (answer.text ?? '').split(/(?<= )/)) if (word) out.push(chunk({ content: word }))
       const calls = answer.calls ?? (answer.call ? [answer.call] : [])
+      const cut = answer.cut === true ? 'length' : answer.cut
       if (calls.length) {
         for (const [index, call] of calls.entries()) {
           const args = JSON.stringify(call.args)
@@ -75,9 +76,9 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
           out.push(chunk({ tool_calls: [{ index, id, type: 'function', function: { name: call.name, arguments: '' } }] }))
           for (let i = 0; i < args.length; i += 8) out.push(chunk({ tool_calls: [{ index, function: { arguments: args.slice(i, i + 8) } }] }))
         }
-        out.push(chunk({}, 'tool_calls'))
+        out.push(chunk({}, cut || 'tool_calls'))
       } else {
-        out.push(chunk({}, answer.cut ? 'length' : 'stop'))
+        out.push(chunk({}, cut || 'stop'))
       }
       const [prompt, output] = [answer.promptTokens ?? 1200, answer.outputTokens ?? 40]
       out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: prompt, completion_tokens: output, total_tokens: prompt + output } })}\n\n`)

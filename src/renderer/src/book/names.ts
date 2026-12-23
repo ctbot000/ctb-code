@@ -27,6 +27,7 @@ export const WIDGET_NAMES = [
   'call-parser',
   'double-clip',
   'edit-miss',
+  'cut-off',
   'turn-timeline',
   'cap-reminders',
   'streak-merge',

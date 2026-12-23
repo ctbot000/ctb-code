@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
 import { PromptSize } from '@shared/prompt-size'
-import { ORNITH, ORNITH_2 } from '../src/renderer/src/book/data'
+import { CUT_OFF, ORNITH, ORNITH_2 } from '../src/renderer/src/book/data'
 import type { RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
@@ -226,5 +226,23 @@ describe('the cuts the second run made twice', () => {
     expect([then, clipThen(then, CUT_TO)].map(noteSays)).toEqual([18385, 50])
     const now = clip(text, CUT_TO)
     expect([now, clip(now, CUT_TO)].map(noteSays)).toEqual([18435, 18435])
+  })
+})
+
+describe('the turns whose calls were cut off', () => {
+  // As the chapter tells them: requests, answers cut off, lines in the file at the end.
+  it('ended at once, or went on to write the file', () => {
+    expect(CUT_OFF.turns.map((t) => [t.requests.length, t.requests.filter((r) => r.kind === 'cut').length, t.requests.at(-1)!.lines])).toEqual([
+      [1, 1, 0],
+      [14, 3, 47],
+      [13, 3, 46]
+    ])
+  })
+
+  it('show what the model was told after each call that was cut off', () => {
+    for (const request of CUT_OFF.turns.flatMap((t) => t.requests)) {
+      if (request.kind === 'cut' && request.call) expect(request.told).toMatch(/cut off before this call was complete|hit the output token limit/)
+      else if (request.kind === 'cut') expect(request.then).toMatch(/the turn ended|The turn ended/)
+    }
   })
 })

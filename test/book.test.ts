@@ -141,6 +141,10 @@ describe('the book’s figures', () => {
     }
   })
 
+  it('publishes no path from the computer it was recorded on', () => {
+    for (const file of readdirSync(join(root, 'book/data'))) expect(read(`book/data/${file}`), file).not.toMatch(/\/(Users|home|private\/var)\//)
+  })
+
   it('draws from data that still matches the recorded sessions', async () => {
     // @ts-expect-error: a plain script, with no types of its own
     const { extractRun } = await import('../scripts/book-data.mjs')

@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react'
-import { closestText, editMiss } from '@shared/closest-text'
+import { closestText, editMiss, strayNote, withoutStraySpaces } from '@shared/closest-text'
 import { MISSES, PARTS, type FilePart } from '../logic/misses'
 import { Note, SERIES, tint } from '../kit'
 
 // The edits ornith got wrong: what it gave as old_string, where the file has
-// the closest text, and what it is told. The search and the message are
-// CTB Code's own (src/shared/closest-text.ts), over the part of the file that
-// each edit was meant for.
+// the closest text, whether the edit goes in after all, and what the model is
+// told. The search, the rule and the messages are CTB Code's own
+// (src/shared/closest-text.ts), over the part of the file that each edit was
+// meant for.
 
 const EXAMPLES = [
-  { label: 'The run’s edit', miss: MISSES[0]! },
+  { label: 'The run’s edit: spaces before it', miss: MISSES[0]! },
   { label: 'Dots for what it left out', miss: MISSES[3]! },
   { label: 'A line it made up', miss: MISSES[2]! },
-  { label: 'Other spaces', miss: MISSES[7]! }
+  { label: 'Other spaces inside', miss: MISSES[7]! }
 ] as const
+
+/** What the tool answers now. The new text is taken to have the same spaces around it as `wanted`, as it had in all eight edits. */
+function answer(part: FilePart, wanted: string): string {
+  const fixed = withoutStraySpaces(part.text, wanted, wanted.replace(/\S(.*\S)?/s, 'the new text'))
+  return fixed ? `Edited ${part.file} (1 occurrence). ${strayNote(fixed)} The changed region now reads: …` : editMiss(part.file, part.text, wanted, part.firstLine)
+}
 
 /** Where `wanted` is in the part word for word, or the closest text. */
 function find(part: FilePart, wanted: string) {
@@ -100,14 +107,15 @@ export default function EditMiss() {
           <div className="flex flex-col gap-1">
             <span className={label}>What it is told now</span>
             <pre className="m-0 max-h-72 flex-1 overflow-auto rounded-lg border border-line p-2.5 font-mono text-[11.5px] break-words whitespace-pre-wrap text-ink">
-              {editMiss(part.file, part.text, wanted, part.firstLine)}
+              {answer(part, wanted)}
             </pre>
           </div>
         </div>
       )}
       <Note>
         The closest text is the one with the fewest characters to change, add or leave out, spaces and line breaks aside. Change the text above to see
-        what is found, and when nothing is. The files are kids-world&apos;s at d1c37af; here only the lines each edit was meant for are searched.
+        what is found, when the edit goes in, and when nothing is close. The files are kids-world&apos;s at d1c37af; here only the lines each edit was
+        meant for are searched.
       </Note>
     </div>
   )

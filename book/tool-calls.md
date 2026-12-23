@@ -134,8 +134,12 @@ them that are not there. Two began with "..." for what the model had left
 out. One had its spaces inside a line wrong, and one was a line put
 together from two others. "Not found" was true each time, and no help.
 
-So now the tool looks for the closest text in the file, and shows it, with
-what is wrong with the model's own
+So now the tool looks at what the file has instead. Where only the spaces
+around the model's text are wrong, and the text itself is in the file
+exactly once, there is nothing left to guess: the edit goes in without them
+([withoutStraySpaces](../src/shared/closest-text.ts#export%20function%20withoutStraySpaces)).
+Four of the eight would have. The others are refused, but the model is shown
+the closest text in the file, and what is wrong with its own
 ([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)):
 
 ```widget edit-miss
@@ -148,24 +152,99 @@ leave out, not counting spaces and line breaks. The
 [approx-string-match](https://github.com/robertknight/approx-string-match-js)
 library finds it. Out of 4,400 pieces of two code bases with words changed,
 dropped or made up, it led back to the right place for 95%; out of 5,000
-pieces of other files, it called 2% close. The edit itself is still
-refused: a tool that guessed might change the wrong place.
+pieces of other files, it called 2% close. That is good enough to show, but
+not to change a file by: a tool that guessed might change the wrong place.
 
-Does it help a small model? ornith was put back at four of these misses,
-five times each, told what it was told then and what it is told now, and
-let go on with the real tools for up to five requests:
+Does it help a small model? At first the tool only showed the closest text,
+whatever was wrong. ornith was put back at four of these misses, five times
+each, told "not found" or shown the text, and let go on with the real tools
+for up to five requests:
 
-| | Told as then | Told as now |
+| | "Not found" | Shown the closest text |
 |---|---|---|
 | The next request got the edit in | 1 of 20 | 10 of 20 |
 | Within five requests | 16 of 20 | 18 of 20 |
 | Time, on average | 67 s | 33 s |
 
-Told as then, it mostly went to read the file again. Told as now, it mostly
-tried again at once, and six of those tries failed too. While the wording
-was being tested, 36 of 42 such tries still began with the very spaces the
-answer had said to leave out. A clear answer helps a model; it does not
-make it careful.
+Told "not found", it mostly went to read the file again. Shown the text, it
+mostly tried again at once, and six of those tries failed too. While the
+wording was being tested, 36 of 42 such tries still began with the very
+spaces the answer had said to leave out. A clear answer helps a model; it
+does not make it careful.
+
+That is why the edit now goes in where only those spaces are wrong. At least
+30 of the 42 failed tries would have. Other agents forgive more:
+[Aider](https://github.com/Aider-AI/aider/blob/7c9cff2f6e/aider/coders/editblock_coder.py)
+and [Codex](https://github.com/openai/codex/blob/685270a56a/codex-rs/apply-patch/src/seek_sequence.rs)
+also accept lines whose indentation is wrong. CTB Code does not, where it
+would have to work out how several new lines should be indented.
+
+## When the call is cut off
+
+A call can also stop halfway. An answer has a limit
+([how an answer ends](the-next-token.md)), and a new file written in one
+`Write` can be longer than that, or than what is left of the window. In the
+tries after the second run, ornith's longest answers came to 7,376, 8,533
+and 13,462 tokens, in a window of 32,768. A call that was cut off must not
+run, even where it can be read: half a file can look like a whole one.
+
+CTB Code knew that, and refused a call that stopped at the answer's limit.
+Three things were still wrong:
+
+- **On ornith's lane, the turn ended.** Ollama answers such a call with an
+  error, not with the part it has and the reason `length`
+  ([wire formats](../docs/06-wire-formats.md)). CTB Code took it for a
+  failure of the server. Now it knows that error for what it is
+  ([cutOffCall](../src/main/providers/ollama.ts#function%20cutOffCall)).
+- **The window's end went unnoticed.**
+  [Claude](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)
+  and [GLM](https://docs.z.ai/api-reference/llm/chat-completion) report it
+  under a name of its own, `model_context_window_exceeded`. CTB Code did not
+  know it, and tried to run what there was of the call.
+- **The advice was no plan.** The model was told to try again in smaller
+  steps, "for example, write a long file in parts". In one turn ornith
+  answered that with another `Write` that was too long, seven times in a
+  row.
+
+"In parts" leaves the hard question open: which part, and how long? So the
+answer now says what to send first and how many lines to add at a time,
+counted from the room an answer has left
+([shorterCall](../src/main/agent/loop.ts#function%20shorterCall)):
+
+> Write the file without its long parts first (empty lists, empty
+> functions). It may be incomplete for now: add those parts with Edit,
+> about 10 lines in each answer.
+
+```widget cut-off
+One file of 45 lines, with room for about 30 in an answer: the same task
+with CTB Code as it was, with only the error understood, and as it is now.
+```
+
+Once the error was understood, ornith wrote the file with either advice, as
+the second and third turns show. The new advice gets it going sooner. That
+shows best in the very next answer after a call that was cut off, which had
+600 tokens after a `Write` and 1,000 after an `Edit`:
+
+| Told, after a call that was cut off | Cut off or too long again |
+|---|---|
+| A `Write`: "try again in smaller steps…" | 7 of 8 |
+| A `Write`: the words above | 2 of 8 |
+| An `Edit`: "only the first part", "the first few lines" | 4 of 9 |
+| An `Edit`: "just the first 10 lines" | 0 of 3 |
+
+Not being cut off is not yet progress: of the six good answers to the new
+`Write` advice, three started the file and three first looked whether it was
+there. So in whole turns the gain is smaller. After the first call that was
+cut off, the file was started one or two requests later in three turns with
+the new advice, and three or four later in two turns with the old.
+
+Each request saved is a long one, because an answer that is cut off is as
+slow as an answer can be. On its own lane ornith may write 16,384 tokens,
+and at the [12.6 a second](a-model-on-your-computer.md) of the first run
+that is over 20 minutes, with nothing to show for it. So if three in a row
+are cut off all the same, the loop stops and says which limits to raise.
+That can be too early: in one turn with the old advice, the fourth answer
+started the file.
 
 ## Knowing how is not knowing what
 

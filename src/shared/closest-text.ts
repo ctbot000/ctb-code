@@ -1,11 +1,14 @@
 import search from 'approx-string-match'
 import { diffLines } from 'diff'
 
-// What to tell a model whose Edit names a text the file does not have. It
+// What to do with an Edit that names a text the file does not have. A model
 // writes that text from memory, and gets it slightly wrong: spaces that are
-// not there, a word, a line it remembers wrapped over several. The file has
-// something close, and seeing that is worth more than "not found". The edit
-// itself is never guessed at: the model has to send it again.
+// not there, a word, a line it remembers wrapped over several.
+//
+// Where only the spaces around the text are wrong, there is nothing to guess:
+// the edit goes in without them (withoutStraySpaces). Any other edit the
+// model has to send again. But the file has something close, and seeing that
+// is worth more than "not found" (editMiss).
 //
 // This lives here, not with the tools, so that the book can show it at work.
 
@@ -140,6 +143,70 @@ export function closestText(text: string, wanted: string): ClosestText | null {
   // A line's indentation, where the line wanted has some.
   if (/^\s/.test(wanted.slice(firstLine)) && !text.slice(lineStart(text, start), start).trim()) start = lineStart(text, start)
   return { start, end, same: errors === 0, extraBefore: wanted.slice(0, from).trim(), extraAfter: wanted.slice(to).trim() }
+}
+
+/** An edit's two texts, and what was left out of both. */
+export interface FixedEdit {
+  oldText: string
+  newText: string
+  /** The spaces and line breaks that `text` does not have before and after the old text ('' for none). */
+  strayBefore: string
+  strayAfter: string
+}
+
+/**
+ * An edit whose old text is not in `text` only because of spaces or line
+ * breaks around it, with those left out. Null when anything else is wrong
+ * with it, or when leaving them out would be a guess:
+ *
+ * - The text without them is there more than once, or as part of a longer word.
+ * - One of them is a line break, and in `text` the line goes on there: not
+ *   `return x` and a break, but `return x + 1`.
+ * - The new text does not have the same ones, so they may be what the edit is
+ *   about. (A new text that is empty has nothing to leave out.)
+ * - They indent the first of several new lines. The indentation of the others
+ *   is then likely to be wrong as well.
+ */
+export function withoutStraySpaces(text: string, oldText: string, newText: string): FixedEdit | null {
+  const core = oldText.trim()
+  const at = text.indexOf(core)
+  if (!core || at < 0 || text.indexOf(core, at + 1) >= 0) return null
+  const end = at + core.length
+  if (WORD.test(core[0]!) && WORD.test(text[at - 1] ?? '')) return null
+  if (WORD.test(core.at(-1)!) && WORD.test(text[end] ?? '')) return null
+
+  // Of the spaces around it, the ones nearest to it that the file has too are right.
+  const [before, after] = [/^\s*/.exec(oldText)![0], /\s*$/.exec(oldText)![0]]
+  let [first, last] = [0, 0]
+  while (first < before.length && text[at - 1 - first] === before.at(-1 - first)) first++
+  while (last < after.length && text[end + last] === after[last]) last++
+  const strayBefore = before.slice(0, before.length - first)
+  const strayAfter = after.slice(last)
+
+  const startsLine = !text.slice(lineStart(text, at), at).trim()
+  const endsLine = lineEnd(text, end) === end
+  if ((strayBefore.includes('\n') && !startsLine) || (strayAfter.includes('\n') && !endsLine)) return null
+
+  if (newText) {
+    if (strayBefore && /^\s*/.exec(newText)![0] !== before) return null
+    if (strayAfter && /\s*$/.exec(newText)![0] !== after) return null
+  }
+  const fixed = {
+    oldText: oldText.slice(strayBefore.length, oldText.length - strayAfter.length),
+    newText: newText && newText.slice(strayBefore.length, newText.length - strayAfter.length),
+    strayBefore,
+    strayAfter
+  }
+  const indents = startsLine && strayBefore !== '' && !strayBefore.endsWith('\n')
+  // Where the old text has several lines, the file has shown the others' indentation to be right.
+  if (indents && !core.includes('\n') && fixed.newText.trim().includes('\n')) return null
+  return fixed
+}
+
+/** What the tool's answer says of an edit that went in like that. */
+export function strayNote({ strayBefore, strayAfter }: FixedEdit): string {
+  const where = [strayBefore && 'before', strayAfter && 'after'].filter(Boolean).join(' and ')
+  return `old_string had spaces or line breaks ${where} the text that the file does not have there, so the edit was made without them.`
 }
 
 /** A text longer than this is not shown whole, only the lines that differ. */

@@ -26,6 +26,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'call-parser': lazy(() => import('./widgets/CallParser')),
   'double-clip': lazy(() => import('./widgets/DoubleClip')),
   'edit-miss': lazy(() => import('./widgets/EditMiss')),
+  'cut-off': lazy(() => import('./widgets/CutOff')),
   'turn-timeline': lazy(() => import('./widgets/TurnTimeline')),
   'cap-reminders': lazy(() => import('./widgets/CapReminders')),
   'streak-merge': lazy(() => import('./widgets/StreakMerge')),

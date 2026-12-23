@@ -174,6 +174,8 @@ function mapStopReason(reason: string | null): StopReason {
     case 'tool_use':
       return 'tool_use'
     case 'max_tokens':
+    // The window's end, not the limit the request set: cut off all the same.
+    case 'model_context_window_exceeded':
       return 'max_tokens'
     case 'refusal':
       return 'refusal'

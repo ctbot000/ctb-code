@@ -243,6 +243,8 @@ function mapFinishReason(reason: string | null, hasCalls: boolean): StopReason {
     case 'stop':
       return hasCalls ? 'tool_use' : 'end_turn'
     case 'length':
+    // Z.ai's word for the window's end.
+    case 'model_context_window_exceeded':
       return 'max_tokens'
     case 'sensitive':
     case 'content_filter':

@@ -190,4 +190,13 @@ test("the book's figures work, and keep their state while the page changes aroun
   const resend = page.locator('[data-widget="resend"]')
   await resend.getByRole('radio', { name: 'Table' }).click()
   await expect(resend.getByRole('cell', { name: '79,332' })).toBeVisible()
+
+  // Three turns, request by request: point at one for what came of it.
+  await nav.getByRole('button', { name: /Tool calls are text too/ }).click()
+  const cutOff = page.locator('[data-widget="cut-off"]')
+  await cutOff.getByRole('button', { name: 'As it was, request 1: cut off' }).hover()
+  await expect(cutOff.getByText('The turn ended with an error')).toBeVisible()
+  await cutOff.getByRole('button', { name: /^Told what to send first, request 4: changed the file/ }).hover()
+  await expect(cutOff.getByText('Request 4 of 13')).toBeVisible()
+  await page.screenshot({ path: 'test-results/09-book-cut-off.png' })
 })

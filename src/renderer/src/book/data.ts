@@ -4,6 +4,7 @@
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
 import nextToken from '@book/data/next-token.json'
+import cutOff from '@book/data/cut-off.json'
 
 export interface RunTool {
   name: string
@@ -90,6 +91,31 @@ export interface NextTokenData {
 }
 
 export const NEXT_TOKEN = nextToken as unknown as NextTokenData
+
+export interface CutOffRequest {
+  n: number
+  ms: number
+  /** Cut off, or whole: with a change to the file, or without. */
+  kind: 'cut' | 'change' | 'other'
+  said: string
+  call: string
+  /** The call's result, as the model got it. */
+  told: string
+  /** What came of it, where the call and its result do not say. */
+  then: string
+  /** Lines in the file afterwards (0: there was none). */
+  lines: number
+}
+
+export interface CutOffTurn {
+  title: string
+  /** How the turn ended. */
+  end: string
+  requests: CutOffRequest[]
+}
+
+/** One task, whose file is too long for one answer, under three versions of the loop. */
+export const CUT_OFF = cutOff as unknown as { note: string; turns: CutOffTurn[] }
 
 /** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

@@ -27,6 +27,12 @@ import { contextOverflow, ProviderError } from './types'
 // the window, it makes room by dropping the oldest tokens. `truncate: false`
 // makes the first an error, which the loop can act on, and `shift: false`
 // ends the answer there, as at any other length limit.
+//
+// An answer that ends in the middle of a tool call is an error too, for the
+// models whose calls llama.cpp's server reads (Ollama 0.40.22, and still open
+// as ollama/ollama#19493): Ollama finds the call's JSON broken, and drops the
+// answer. It names the call, so the adapter can hand the loop what the other
+// APIs do, a call that was cut off (cutOffCall).
 
 export interface OllamaOptions {
   host: string
@@ -121,6 +127,7 @@ export class OllamaProvider implements Provider {
     const splitter = new ContentSplitter(sink)
     const calls: Array<{ name: string; input: Record<string, unknown> }> = []
     let last: ChatResponse | null = null
+    let cutOff: string | null = null
 
     try {
       const stream = await this.client.chat({ ...body, stream: true })
@@ -144,7 +151,11 @@ export class OllamaProvider implements Provider {
       }
     } catch (error) {
       if (request.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-      throw toProviderError(error, this.options.host, this.model)
+      cutOff = cutOffCall(error)
+      if (!cutOff) throw toProviderError(error, this.options.host, this.model)
+      sink.toolCallStart(calls.length, `call_${calls.length}`, cutOff)
+      calls.push({ name: cutOff, input: {} })
+      notes.push(`The answer was cut off in the middle of its call to ${cutOff}. Ollama reports that as an error, without the answer's token counts.`)
     }
     splitter.flush()
 
@@ -180,8 +191,8 @@ export class OllamaProvider implements Provider {
       cacheWriteTokens: 0,
       reasoningTokens: 0
     }
-    const doneReason = last?.done_reason ?? 'null'
-    const stopReason: StopReason = toolCalls.length > 0 ? 'tool_use' : doneReason === 'length' ? 'max_tokens' : 'end_turn'
+    const doneReason = cutOff ? 'length' : (last?.done_reason ?? 'null')
+    const stopReason: StopReason = cutOff ? 'max_tokens' : toolCalls.length > 0 ? 'tool_use' : doneReason === 'length' ? 'max_tokens' : 'end_turn'
     const message: AssistantMessage = { role: 'assistant', blocks }
     return { message, stopReason, rawStopReason: doneReason, usage, servedBy: this.model, notes }
   }
@@ -203,6 +214,12 @@ export function toOllamaMessages(system: string, messages: Message[]): OllamaMes
     if (text) out.push({ role: 'user', content: text })
   }
   return out
+}
+
+/** The tool whose call an answer was cut off in, when that is what the error is about. */
+function cutOffCall(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : String(error)
+  return /invalid tool call arguments for "([^"]+)": unexpected end of JSON input/.exec(message)?.[1] ?? null
 }
 
 function toProviderError(error: unknown, host: string, model: string): Error {

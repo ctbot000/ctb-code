@@ -2,7 +2,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createTwoFilesPatch } from 'diff'
 import { z } from 'zod'
-import { editMiss } from '@shared/closest-text'
+import { editMiss, strayNote, withoutStraySpaces } from '@shared/closest-text'
 import type { ToolDisplay } from '@shared/types'
 import { displayPath, resolveInside } from './paths'
 import { clip, ToolError, type Tool, type ToolContext } from './types'
@@ -17,6 +17,8 @@ import { clip, ToolError, type Tool, type ToolContext } from './types'
 //
 // And Edit never guesses: a text that is not there word for word is not
 // replaced. The model is shown the closest text instead, to try again with.
+// The one slip it lets pass is a wrong space or line break around the text,
+// where the text itself is there, and there only once.
 
 const MAX_LINES = 2000
 const MAX_LINE_LENGTH = 2000
@@ -193,25 +195,24 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
     if (input.old_string === '') throw new ToolError('old_string is empty. Use Write to create or replace a whole file.')
     const before = await readFile(path, 'utf8')
     const count = before.split(input.old_string).length - 1
-    if (count === 0) throw new ToolError(editMiss(shown, before, input.old_string))
+    const fixed = count === 0 ? withoutStraySpaces(before, input.old_string, input.new_string) : null
+    if (count === 0 && !fixed) throw new ToolError(editMiss(shown, before, input.old_string))
+    const { oldText, newText } = fixed ?? { oldText: input.old_string, newText: input.new_string }
     if (count > 1 && !input.replace_all) {
       throw new ToolError(`old_string occurs ${count} times in ${shown}. Add surrounding lines to make it unique, or set replace_all.`)
     }
-    const after = input.replace_all
-      ? before.split(input.old_string).join(input.new_string)
-      : before.replace(input.old_string, () => input.new_string)
+    const after = input.replace_all ? before.split(oldText).join(newText) : before.replace(oldText, () => newText)
     await writeFile(path, after, 'utf8')
     ctx.fileState.record(path, (await stat(path)).mtimeMs)
 
     // Show the model the edited region, so it can check the result without a Read.
-    const at = after.indexOf(input.new_string)
-    const firstLine = after.slice(0, Math.max(0, at)).split('\n').length
+    const firstLine = before.slice(0, before.indexOf(oldText)).split('\n').length
     const lines = after.split('\n')
     const from = Math.max(1, firstLine - 3)
-    const to = Math.min(lines.length, firstLine + input.new_string.split('\n').length + 2)
+    const to = Math.min(lines.length, firstLine + newText.split('\n').length + 2)
     const snippet = numbered(lines.slice(from - 1, to), from)
     return {
-      content: `Edited ${shown} (${count > 1 ? `${count} occurrences` : '1 occurrence'}). The changed region now reads:\n${snippet}`,
+      content: `Edited ${shown} (${count > 1 ? `${count} occurrences` : '1 occurrence'}).${fixed ? ` ${strayNote(fixed)}` : ''} The changed region now reads:\n${snippet}`,
       display: diffDisplay(shown, before, after)
     }
   }

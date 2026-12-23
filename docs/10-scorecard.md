@@ -265,7 +265,15 @@ prompt, which replaying the runs had found to be wrong.
   a text the file has. The answer now gives that text, where it is and what
   is wrong with the model's own, instead of only "not found"
   ([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)).
-  This one came after the tries below.
+  Where only the spaces around the text were wrong, as in both edits of this
+  run, the edit now goes in at once
+  ([withoutStraySpaces](../src/shared/closest-text.ts#export%20function%20withoutStraySpaces)).
+- **A call that is cut off does not end the turn.** Ollama reports one as an
+  error, and CTB Code ended the lane's turn there. It did not happen in this
+  run, but answers of up to 13,462 tokens in the tries below came close. Now
+  the model is told what to send first, and how many lines at a time
+  ([shorterCall](../src/main/agent/loop.ts#function%20shorterCall)). This and
+  the changes to `Edit` came after those tries.
 - **Code 1113, by endpoint.** On the Coding Plan's endpoint the message is
   about the plan, and on the general one about credit
   ([noZaiCredit](../src/main/providers/openai.ts#function%20noZaiCredit)).

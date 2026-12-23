@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -179,6 +179,24 @@ describe('an answer that is cut off', () => {
     // Request 39 of a try at the second run's task: the model thought until the window was full.
     expect(await cutAt(19306, 13462)).toEqual(['The answer was cut off where the context window ends.'])
     expect(await cutAt(2423, 16384)).toEqual(['The answer was cut off at the output token limit.'])
+  })
+
+  it('runs no call that was cut off, even one that reads as whole, and asks for less the fuller the window is', async () => {
+    const half: MockAnswer = { calls: [{ name: 'Write', args: { file_path: 'half.js', content: 'export const a = [' } }] }
+    const asked = async (prompt: string, cut: string) => {
+      const { script } = server(2.7, (_, n) => (n === 1 ? { ...half, cut } : { text: 'Done.' }))
+      const { items, stats } = await run(script, [prompt])
+      expect(stats[0]).toMatchObject({ steps: 2, stopReason: 'stop' })
+      expect(existsSync(join(dir, 'half.js'))).toBe(false)
+      const [write] = toolItems(items)
+      expect(write).toMatchObject({ name: 'Write', status: 'error' })
+      return Number(/about (\d+) lines in each answer/.exec(write!.result!)![1])
+    }
+    expect(await asked(TASK, 'length')).toBe(200)
+    // Z.ai's word for an answer that reached the window's end.
+    const nearlyFull = await asked(`${TASK} ${'Some notes. '.repeat(6600)}`, 'model_context_window_exceeded')
+    expect(nearlyFull).toBeGreaterThan(50)
+    expect(nearlyFull).toBeLessThan(150)
   })
 })
 
