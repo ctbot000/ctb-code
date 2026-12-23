@@ -85,6 +85,26 @@ answers streamed at about 75 tokens a second.
 Both turns on one scale: reading, writing, and everything else.
 ```
 
+## One model, two windows
+
+The size of the window is fixed when a model is loaded. Ask Ollama for
+another size and it loads the model again. The third scored run had ornith in
+two lanes at once: in CTB Code's own loop, which asks for 32,768 tokens, and
+in Claude Code, which cannot ask and got Ollama's default. On this laptop
+that is 4,096
+([its rule](https://github.com/ollama/ollama/blob/v0.40.22/docs/context-length.mdx)
+goes by the graphics memory: 4K under 24 GB).
+
+So Ollama loaded the model for the first lane, again for the second, and
+again when the first lane's next request came. Each time took 3 to 5
+seconds. The larger loss was the cache, which goes with the model: the first
+lane's second request had to read its whole prompt again.
+
+The small window decided the second lane's run. Its first prompt was almost
+six times the size, and Ollama refused it. Two lanes on one local model
+should ask for the same window, and it has to be one that the larger harness
+fits ([One long prompt](one-long-prompt.md) shows both).
+
 ## Local or hosted
 
 From that one run:

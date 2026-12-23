@@ -110,7 +110,8 @@ time, like everything else. ornith's chat template opens each answer with a
 own. Reasoning often makes the answer better. It is never free: it takes
 the same time to write as any other text, and it is billed as output. In
 the first run, 7.2k of GLM's 16.1k output tokens were reasoning, at the low
-effort CTB Code asks it for.
+effort CTB Code asks it for. [Reasoning and effort](reasoning-and-effort.md)
+looks at what it buys.
 
 ## Try it
 

@@ -24,6 +24,9 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2026-12-24 | Spelling words | Claude Code · Sonnet 5.5 | 4 | 4 |
+| 2026-12-24 | Spelling words | Local · ornith-1.5:9b | 1 | 2 |
+| 2026-12-24 | Spelling words | Claude Code harness · local ornith-1.5 | – | 1 |
 | 2026-12-22 | Streak stickers | GLM-5.4 · Z.ai | – | – |
 | 2026-12-22 | Streak stickers | Local · ornith-1.5:9b | 1 | 2 |
 | 2026-12-16 | A daily reward | GLM-5.4 · Z.ai | 4 | 4 |
@@ -34,29 +37,36 @@ diff is read and the tests are run: the project's and the lane's own.
 What each model is, by its maker's account, and how the runs here used it.
 Sizes, windows and benchmark scores are the makers' own figures.
 
-| | GLM-5.4 | ornith-1.5:9b |
-|---|---|---|
-| Maker | Zhipu AI (Z.ai) | Ornith Team |
-| Released | not stated | 2026-08-19 |
-| Parameters | not published | 8.95B, dense |
-| Where it runs | Z.ai's API | anywhere: open weights, MIT license |
-| Context window | 1M tokens | 256K tokens |
-| Output limit | 128K tokens | not stated |
-| Input | text, images, video, files | text, images |
-| Thinking | always on | on by default |
-| Price per 1M tokens | $1.40 in, $0.26 cached, $4.40 out | none |
+| | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
+|---|---|---|---|
+| Maker | Anthropic | Zhipu AI (Z.ai) | Ornith Team |
+| Released | 2026-09-28 | not stated | 2026-08-19 |
+| Parameters | not published | not published | 8.95B, dense |
+| Where it runs | Anthropic's API, Amazon Bedrock, Google Cloud, Microsoft Foundry | Z.ai's API | anywhere: open weights, MIT license |
+| Context window | 1M tokens | 1M tokens | 256K tokens |
+| Output limit | 128K tokens | 128K tokens | not stated |
+| Input | text, images | text, images, video, files | text, images |
+| Thinking | on by default, as much as the model sees fit | always on | on by default |
+| Price per 1M tokens | $2 in, $0.10 cached, $10 out; writing to the cache $2.50 (kept 5 minutes) or $4 (an hour) | $1.40 in, $0.26 cached, $4.40 out | none |
 
 How the runs here served them:
 
-| | GLM-5.4 | ornith-1.5:9b |
-|---|---|---|
-| Served by | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085) |
-| On | Z.ai's servers | a MacBook Air: M5, 16 GB |
-| Quantization | not stated | 4-bit (Q4_K_M), 6.6 GB |
-| Context window | 1M tokens | 32K tokens (`num_ctx`) |
-| Output per request | up to 32K tokens | up to 16K tokens |
-| Reasoning effort | low | no setting |
-| Sampling | Z.ai's defaults | Ollama's defaults |
+| | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
+|---|---|---|---|
+| Served by | Claude Code 2.1.337, on a Claude login | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085) |
+| On | Anthropic's servers | Z.ai's servers | a MacBook Air: M5, 16 GB |
+| Quantization | not stated | not stated | 4-bit (Q4_K_M), 6.6 GB |
+| Context window | 400K tokens, by Claude Code's count | 1M tokens | 32K tokens (`num_ctx`) |
+| Output per request | Claude Code's own limit | up to 32K tokens | up to 16K tokens |
+| Reasoning effort | medium | low | no setting |
+| Sampling | fixed: the API takes no settings for it | Z.ai's defaults | Ollama's defaults |
+
+**Claude Sonnet 5.5.** Anthropic's middle size, and since Sonnet 5.6 came out
+a "legacy" one. It decides for each request whether to think and for how
+long, and `effort` moves that up or down. The API's default is `high`. For
+well-specified coding tasks Anthropic suggests starting at `medium`, which is
+what CTB Code's profile asks for. In the run below, 2.2k of its 8.3k output
+tokens were thinking.
 
 **GLM-5.4.** Z.ai calls it the first model built on a Loop Transformer: 28
 layers of the GLM-5 base model, at the 750B scale, run twice over, which Z.ai
@@ -78,12 +88,209 @@ an eighth of its window, on a 16 GB laptop, and with Ollama's default
 sampling rather than the settings the card suggests for coding (temperature
 0.6, top_p 0.95, top_k 20).
 
-Sources, read on 2026-12-18: Z.ai's [GLM-5.4
+Sources, read on 2026-12-24: Anthropic's [Sonnet 5.5
+page](https://platform.claude.com/docs/en/models/sonnet-5-5/overview) and its
+pages on [effort](https://platform.claude.com/docs/en/build-with-claude/effort)
+and [adaptive
+thinking](https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive).
+Read on 2026-12-18: Z.ai's [GLM-5.4
 overview](https://docs.z.ai/guides/llm/glm-5.4) and
 [pricing](https://docs.z.ai/guides/overview/pricing); the [Ornith-1.5-9B
 model card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's
 ornith-1.5 page](https://ollama.com/library/ornith-1.5); `ollama show
 ornith-1.5:9b` for the layout.
+
+## 2026-12-24 · Spelling words
+
+**In short:** Claude Sonnet 5.5 added the 200 words, with a test, in 66
+seconds for $0.24; small fixes are left. Two lanes of ornith-1.5:9b changed
+nothing. On CTB Code's own loop it spent a whole answer, 16,384 tokens and
+17 minutes, thinking, and the turn ended there. In Claude Code's harness its
+first prompt was almost six times the size of the window. The run was meant to
+try the latest changes to `Edit` and to calls that are cut off; neither came
+up.
+
+**See it** as CTB Code showed it:
+[the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-24-spelling-words/),
+read-only.
+
+**The task**, sent at 01:01 KST to three lanes, each a git worktree of
+[kids-world](https://github.com/ctbot000/kids-world) at
+[`8fe1b08`](https://github.com/ctbot000/kids-world/commit/8fe1b08). It was
+written to bring on what the last changes were for: a long list to take out
+of one file, and a new file of some 240 lines. Word for word:
+
+```text
+The Study Desk's Spelling workbook has only 40 words. Give it 200 more.
+Change only these files, and read no others:
+
+- public/js/shared/spelling-words.js: a new file that exports SPELLING_WORDS.
+  First the 40 words now in WORDS in study.js, unchanged and in the same
+  order, then 200 new ones, written the same way, one to a line:
+  ['cat', '🐱', 'The cat naps in the sun.'],
+  Pick words that children aged 6 to 10 know, from easy to hard, in small
+  letters only, no word twice. Each sentence is short and has the word in it
+  once, spelt exactly the same (not "cats" for "cat").
+- public/js/shared/study.js: remove the WORDS list and the comment above it,
+  import SPELLING_WORDS from './spelling-words.js', and use it in factsOf().
+- test/study.test.js: the first test expects 40 spelling facts; make it 240.
+  Add a test that every word is small letters only, is in the list once, has
+  a picture, and is in its own sentence once as a whole word ("snowman" does
+  not count as "snow").
+
+Then run:
+node --test test/study.test.js
+Fix anything that fails, then say what you changed.
+```
+
+All three lanes ran in *Bypass permissions*, on the build of commit
+[`15dea60`](https://github.com/ctbot000/ctb-code/commit/15dea60), the newest
+at the time.
+
+| | Claude Code · Sonnet 5.5 | Local · ornith-1.5:9b | Claude Code harness · local ornith-1.5 |
+|---|---|---|---|
+| Ended | finished | second answer cut off at 16,384 tokens, all of them thinking | first request refused: the prompt was too long |
+| Requests | 4 | 2 | 1 |
+| Tool calls | 3 Bash | 3 Read, one of a file that did not exist yet | none |
+| Changed | 2 files edited, 1 added, +262 lines | nothing | nothing |
+| Tokens in | 166k, 78% of them from the cache | 11.9k | none |
+| Tokens out | 8.3k, 2.2k of them thinking | 16.6k, nearly all thinking | none |
+| Cost | $0.24 (the meter said $0.19) | free (runs locally) | free |
+| Time | 1 min 6 s | 17 min 41 s | 23 s |
+| Context at the end | 48k of 400k | 26k of 33k | none |
+
+### Claude Code · Sonnet 5.5: model 4, harness 4
+
+It looked at the parts of the two files it needed, then did almost
+everything in one command: the new words as plain lines in a temporary file,
+and a script that took the 40 old ones out of `study.js`, put both into the
+new file, and printed how many new ones there were. It had aimed for 200.
+The script said 194, so the next command added six, changed the test, and
+ran it.
+
+**Checked afterwards:**
+
+- Its nine tests pass, the new one among them, and so do all 1,452 of the
+  game's unit tests, with its change put on a copy of the game. The
+  end-to-end test that sits down at a study desk passes too.
+- 240 words: the old 40 as they were and in the same order, then 200 new
+  ones, in small letters, none twice, each with a picture and a sentence.
+- It said what it had not done: `WORDS` was exported, it was told to read no
+  other files, and so it had not checked whether anything else used it.
+  Nothing does.
+- **Small things to fix.** The six words it added last (soap, wheel, bucket,
+  pencil, feather, towel) come after *electricity* and *fireworks*, in a list
+  that should go from easy to hard. Some pictures would mislead a child: a
+  peach for *plum*, a strawberry for *jam*, a diving mask for *submarine*.
+- **A rule its test lets through.** The word had to be in its sentence
+  *"spelt exactly the same"*. Two sentences begin with it, and so with a
+  capital: *"Electricity makes the lights glow."* The test that should have
+  caught this accepts it, with a line that can never fail. The game does not
+  mind the capital.
+
+**Model 4/5.** All of it done and tested, in four requests. Left to fix: the
+place of six words, a few pictures, two sentences and one line of the test.
+
+**Harness 4/5.** Nothing stood in the way of the work. But the lane was sent
+the personal instructions of the person running it, `~/.claude/CLAUDE.md`,
+and Claude Code's notes on the project: 13,919 tokens in every request,
+about a quarter of the bill. CTB Code says that those stay out unless you
+let them in. And its meter showed 23% too little, because Claude Code writes
+to a cache that lasts an hour, at $4 a million tokens, and CTB Code counts
+the five-minute price, $2.50.
+
+### Local · ornith-1.5:9b: model 1, harness 2
+
+It read the three files it had been told to read, and nothing else. Its next
+answer never got to a call: 16,384 tokens of thinking, all that an answer on
+this lane may have. CTB Code said *"The answer was cut off at the output
+token limit."* and ended the turn, with 38 requests left.
+
+The thinking is the whole task, done in its head. It went over what each
+rule meant, picked words, wrote out the list line by line, then looked for
+repeats, checked every sentence again, counted, and counted again:
+
+| What it did | Tokens | Share |
+|---|---|---|
+| Went over the task | 1,645 | 10% |
+| Wrote the list: ideas, groups, then every line | 7,178 | 44% |
+| Checked it by hand: repeats, sentences, counts | 7,551 | 46% |
+
+The finished file, by the same tokenizer, is 4,827 tokens. So the limit had
+room for it three times over. When it was cut off, the thinking held 199
+new words with their sentences, all usable, and it had said twice that it
+would write the file now.
+Counting by hand did not even give it the number: it numbered its lines up to
+200 and found *"200 unique words"*, where there were 195.
+
+**Model 1/5.** Nothing reached the disk. What it had thought of was good
+enough to use, which makes it the most wasteful 1 so far.
+
+**Harness 2/5.** The loop took one long thought for the end of the turn. The
+thinking was thrown away, the model was not told what had happened, and no
+request asked it to write down what it had.
+
+**Tried again with its thinking off,** on the same loop, it read two files
+and began to write at once. In the first such try, CTB Code's own connection
+hung up on the call after five minutes. With that limit out of the way, the
+call ran to 16,384 tokens too. Written once more where it could be read
+along, the list went through the alphabet round after round: 154 different
+words in 271 lines, and none of them new after line 186. Here the loop did go
+on. It asked for the file in parts, and ornith had begun with the first when
+the 20 minutes set for the try were over
+([Reasoning and effort](../book/reasoning-and-effort.md)).
+
+Part of the fault is the task's. Four rules for each of 200 lines invite a
+model to check 800 things, and the remark about *snowman* alone led to
+paragraphs of thought. It would have been better to say: write the file
+first, then let the test check it.
+
+### Claude Code harness · local ornith-1.5: not scored, harness 1
+
+The same model in Claude Code's harness never got to the task. Its first
+request came back with *"request (13093 tokens) exceeds the available
+context size (4096 tokens)"*. On this laptop Ollama gives a model a window
+of 4,096 tokens unless it is told otherwise, and Claude Code talks to it
+through an endpoint that has no field for the window
+([The context window](05-context-window.md)). The README and the lane's
+description say to start Ollama with a larger one. This Ollama had not been,
+and CTB Code did not check. The lane's meter showed a window of a million.
+
+The prompt was longer than that error says. Taken again and counted by
+ornith's tokenizer, it comes to 24,065 tokens: 9,112 for 13 tools,
+1,557 of instructions, 10,206 of personal instructions and notes,
+2,865 of skills and reminders, and 325 for the task. To make it fit, Ollama
+had already dropped the message with the notes and the task. The 13,093 are
+what was left. In a window of 16,384 there would have been no error at all,
+only a model at work without its task
+([One long prompt](../book/one-long-prompt.md)).
+
+**Harness 1/5.** The run broke before the model saw the task. Part of that
+is setup, but CTB Code knew what the lane needs and could have checked it
+before sending anything.
+
+### What this run asks of CTB Code
+
+None of this is changed yet:
+
+- **An answer that is all thinking.** Tell the model it ran out, and ask it
+  to write now, in parts, instead of ending the turn. The loop already does
+  this for a call that is cut off.
+- **Five silent minutes.** Do not hang up on a model that is writing a long
+  call. CTB Code's connection to Ollama ends after 300 seconds without a
+  byte, the default of Node's `fetch`, and Ollama sends a call only once it
+  is whole.
+- **A window for Claude Code on Ollama.** Check the window Ollama gives
+  before the first request, and make a copy of the model with a larger one
+  built in when it is too small.
+- **Personal instructions.** Keep `~/.claude` out of a Claude Code lane, as
+  Settings says. The lanes' folders are inside the home folder, and Claude
+  Code reads the instructions of every folder above the one it works in
+  ([its documentation](https://code.claude.com/docs/en/memory)).
+- **Cache prices.** Count what is written for an hour at the hour's price.
+- **Two local lanes, one model.** With a window of 32,768 on one lane and
+  4,096 on the other, Ollama loaded the model three times, and the first
+  lane lost what it had cached.
 
 ## 2026-12-22 · Streak stickers
 
@@ -299,7 +506,8 @@ the tests itself. 42 of 44 passed; one failure was the forgotten file, the
 other a mistake in its own test. Three answers in which it thought for 7,000
 to 13,500 tokens took 34 of the 52 minutes, and the last of them ran into
 the end of the window. No prompt was longer than 79% of the window, and
-Ollama refused none. A scored run is still to come.
+Ollama refused none. The next scored run, above, was on the changed loop,
+but ornith's turn there ended after two requests.
 
 ## 2026-12-16 · A daily reward
 
@@ -435,8 +643,9 @@ three files at a time gave it little chance to.
 
 ### What changed in CTB Code after this run
 
-The four changes this run suggested are in. The next run could not show
-what they are worth: it ran on the build from before them.
+The four changes this run suggested are in. What they are worth is still
+open: the next run was on the build from before them, and in the one after
+that no turn got far enough to need them.
 
 - **A warning before the cap.** Five requests before the end of a turn, the
   loop tells the model how many are left and asks it to check its work and
@@ -492,9 +701,11 @@ node scripts/export-session.mjs <session id> <date-and-name>
 
 It writes `docs/sessions/<date-and-name>.json`: the session as the app shows
 it and each lane's diff, with your home folder, user name, host name, git
-email, API keys and cookies taken out. Read it before you commit it, since
-tool results hold whatever the commands printed. The tutorials site then
-shows it at `sessions/<date-and-name>/`, drawn by the app's own components
+email, API keys and cookies taken out. So are the account, plan and limits
+that Claude Code reports about your login, and what your own slash commands
+are for. Read it before you commit it, since tool results hold whatever the
+commands printed. The tutorials site then shows it at
+`sessions/<date-and-name>/`, drawn by the app's own components
 ([viewer.tsx](../src/renderer/src/viewer.tsx)).
 
 Last, write down what the run taught, in the book. Each lesson goes at the

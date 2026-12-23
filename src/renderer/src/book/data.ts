@@ -1,10 +1,14 @@
 // The recorded runs the book's figures are drawn from, extracted by
 // scripts/book-data.mjs from docs/sessions/: the daily-reward task of
-// 2026-12-16, and the streak-stickers task of 2026-12-22.
+// 2026-12-16, the streak-stickers task of 2026-12-22, and the spelling words
+// of 2026-12-24.
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
+import spelling from '@book/data/2026-12-24-spelling-words.json'
 import nextToken from '@book/data/next-token.json'
 import cutOff from '@book/data/cut-off.json'
+import thinking from '@book/data/thinking.json'
+import firstPrompt from '@book/data/first-prompt.json'
 
 export interface RunTool {
   name: string
@@ -67,7 +71,12 @@ export const GLM = RUN.lanes.find((lane) => lane.model.startsWith('glm'))!
 export const RUN_2 = streak as unknown as { note: string; lanes: RunLane[] }
 export const ORNITH_2 = RUN_2.lanes.find((lane) => lane.model.startsWith('ornith'))!
 
-/** ornith's lane in each scored run, oldest first. */
+/** The third scored run. Its third lane, Claude Code with ornith, never got past its first request. */
+export const RUN_3 = spelling as unknown as { note: string; lanes: RunLane[] }
+export const ORNITH_3 = RUN_3.lanes.find((lane) => lane.model.startsWith('ornith') && lane.requests.length)!
+export const SONNET = RUN_3.lanes.find((lane) => lane.model.startsWith('claude-sonnet'))!
+
+/** ornith's lane in the scored runs long enough to need trims, oldest first. */
 export const LOCAL_RUNS: ReadonlyArray<{ title: string; lane: RunLane }> = [
   { title: 'First run: daily reward', lane: ORNITH },
   { title: 'Second run: streak stickers', lane: ORNITH_2 }
@@ -116,6 +125,51 @@ export interface CutOffTurn {
 
 /** One task, whose file is too long for one answer, under three versions of the loop. */
 export const CUT_OFF = cutOff as unknown as { note: string; turns: CutOffTurn[] }
+
+export interface Asked {
+  said: string
+  right: boolean
+  tokens: number
+  ms: number
+  /** Only with thinking on. */
+  thinking?: string
+}
+
+export interface ThinkingData {
+  model: string
+  ollama: string
+  captured: string
+  /** Tokens in each stretch of the third run's long thinking (logic/thinking.ts), by the model's own tokenizer. */
+  stretches: Array<{ title: string; tokens: number }>
+  /** The finished list, by the same tokenizer. */
+  file: { lines: number; tokens: number }
+  /** The request that ran out, sent again with thinking off. */
+  replay: { prompt: number; tokens: number; ms: number; said: string; calls: Array<{ name: string; on: string }> }
+  /** Short questions, each asked with thinking off and on. */
+  questions: Array<{ kind: 'fact' | 'sum' | 'count'; title: string; items: Array<{ ask: string; answer: string; off: Asked; on: Asked }> }>
+}
+
+/** What thinking cost and bought ornith (scripts/book-thinking.mjs). */
+export const THINKING = thinking as unknown as ThinkingData
+
+export interface FirstPromptData {
+  model: string
+  captured: string
+  /** Each harness's first request for the third run's task: the parts in the order they are sent, by the model's tokenizer. */
+  harnesses: Array<{
+    name: string
+    total: number
+    /** What the model reads of Claude Code's when it fits: its chat template leaves out the second system message. */
+    read?: number
+    /** And when it does not fit: Ollama drops your message instead. CTB Code's own loop asks for an error. */
+    kept?: number
+    /** `yours`: in your message, the one Ollama would drop. */
+    parts: Array<{ title: string; tokens: number; count?: number; yours?: boolean }>
+  }>
+}
+
+/** What goes out before your task, in CTB Code's own loop and in Claude Code (scripts/book-first-prompt.mjs). */
+export const FIRST_PROMPT = firstPrompt as unknown as FirstPromptData
 
 /** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

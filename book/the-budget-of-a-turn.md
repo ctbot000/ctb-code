@@ -23,6 +23,11 @@ would go on until something else gave out
 reaches it, the loop stops and tells you, and you can send *continue*
 ([Stopped after](../src/main/agent/loop.ts#Stopped%20after)).
 
+Inside a turn, each answer has a limit of its own, and that one is easy to
+forget: 16,384 tokens on ornith's lane. In the third run a single answer
+used it up, all of it on thinking. The turn ended after two requests, with
+38 left ([Reasoning and effort](reasoning-and-effort.md)).
+
 ## The first run hit the cap twice
 
 In the first run on the [scorecard](../docs/10-scorecard.md), both lanes
@@ -82,8 +87,9 @@ what was left undone. So the budget is not only a limit on work: part of it
 has to go to checking the work and saying what it is. A person with a
 deadline plans for that. A model can too, if it can see the deadline.
 
-Whether these reminders help is for the next runs to show. The scorecard
-will report it, and so will this chapter.
+Whether these reminders help is still to be seen. The second run went out on
+the build from before them, and in the third no turn got as far as the
+first one.
 
 ## Try it
 

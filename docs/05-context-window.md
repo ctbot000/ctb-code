@@ -135,6 +135,11 @@ instead of pushing out the start of the conversation. (Both need Ollama
 Claude Code on a local model talks to Ollama's Anthropic-compatible endpoint,
 which cannot set `num_ctx` either. Its prompt alone is ~20k tokens, so start
 Ollama with a larger default: `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`.
+With a window that is larger but still too small, the model may never see
+your task. Claude Code sends a second system message after yours, and of a
+prompt that is too long, Ollama keeps the system messages and the last
+message. Yours is dropped, and nothing says so
+([One long prompt](../book/one-long-prompt.md)).
 
 ## Prompt caching: why re-sending is affordable
 

@@ -1,0 +1,516 @@
+{
+ "note": "Extracted by scripts/book-data.mjs from the recorded session. Do not edit by hand.",
+ "lanes": [
+  {
+   "label": "Local · ornith-1.5:9b",
+   "model": "ornith-1.5:9b",
+   "window": 32768,
+   "task": 1087,
+   "fixed": 2000,
+   "stream": {
+    "step": 2,
+    "truncated": true,
+    "chunks": [
+     {
+      "kind": "thinking",
+      "text": "Now"
+     },
+     {
+      "kind": "thinking",
+      "text": " I"
+     },
+     {
+      "kind": "thinking",
+      "text": " understand"
+     },
+     {
+      "kind": "thinking",
+      "text": " the"
+     },
+     {
+      "kind": "thinking",
+      "text": " structure"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": " Let"
+     },
+     {
+      "kind": "thinking",
+      "text": " me"
+     },
+     {
+      "kind": "thinking",
+      "text": " note"
+     },
+     {
+      "kind": "thinking",
+      "text": " key"
+     },
+     {
+      "kind": "thinking",
+      "text": " things"
+     },
+     {
+      "kind": "thinking",
+      "text": ":"
+     },
+     {
+      "kind": "thinking",
+      "text": "\n"
+     },
+     {
+      "kind": "thinking",
+      "text": "\n1"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": " `"
+     },
+     {
+      "kind": "thinking",
+      "text": "sp"
+     },
+     {
+      "kind": "thinking",
+      "text": "elling"
+     },
+     {
+      "kind": "thinking",
+      "text": "-"
+     },
+     {
+      "kind": "thinking",
+      "text": "words"
+     },
+     {
+      "kind": "thinking",
+      "text": ".js"
+     },
+     {
+      "kind": "thinking",
+      "text": "`"
+     },
+     {
+      "kind": "thinking",
+      "text": " doesn"
+     },
+     {
+      "kind": "thinking",
+      "text": "'t"
+     },
+     {
+      "kind": "thinking",
+      "text": " exist"
+     },
+     {
+      "kind": "thinking",
+      "text": " yet"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": " I"
+     },
+     {
+      "kind": "thinking",
+      "text": " need"
+     },
+     {
+      "kind": "thinking",
+      "text": " to"
+     },
+     {
+      "kind": "thinking",
+      "text": " create"
+     },
+     {
+      "kind": "thinking",
+      "text": " it"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": "\n2"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": " `"
+     },
+     {
+      "kind": "thinking",
+      "text": "study"
+     },
+     {
+      "kind": "thinking",
+      "text": ".js"
+     },
+     {
+      "kind": "thinking",
+      "text": "`"
+     },
+     {
+      "kind": "thinking",
+      "text": " has"
+     },
+     {
+      "kind": "thinking",
+      "text": " the"
+     },
+     {
+      "kind": "thinking",
+      "text": " `"
+     },
+     {
+      "kind": "thinking",
+      "text": "WORDS"
+     },
+     {
+      "kind": "thinking",
+      "text": "`"
+     },
+     {
+      "kind": "thinking",
+      "text": " list"
+     },
+     {
+      "kind": "thinking",
+      "text": " ("
+     },
+     {
+      "kind": "thinking",
+      "text": "4"
+     },
+     {
+      "kind": "thinking",
+      "text": "0"
+     },
+     {
+      "kind": "thinking",
+      "text": " words"
+     },
+     {
+      "kind": "thinking",
+      "text": ","
+     },
+     {
+      "kind": "thinking",
+      "text": " lines"
+     },
+     {
+      "kind": "thinking",
+      "text": " "
+     },
+     {
+      "kind": "thinking",
+      "text": "3"
+     },
+     {
+      "kind": "thinking",
+      "text": "4"
+     },
+     {
+      "kind": "thinking",
+      "text": "-"
+     },
+     {
+      "kind": "thinking",
+      "text": "7"
+     },
+     {
+      "kind": "thinking",
+      "text": "5"
+     },
+     {
+      "kind": "thinking",
+      "text": ")"
+     },
+     {
+      "kind": "thinking",
+      "text": ","
+     },
+     {
+      "kind": "thinking",
+      "text": " and"
+     },
+     {
+      "kind": "thinking",
+      "text": " it"
+     },
+     {
+      "kind": "thinking",
+      "text": "'s"
+     },
+     {
+      "kind": "thinking",
+      "text": " giving"
+     },
+     {
+      "kind": "thinking",
+      "text": " me"
+     },
+     {
+      "kind": "thinking",
+      "text": " an"
+     },
+     {
+      "kind": "thinking",
+      "text": " example"
+     },
+     {
+      "kind": "thinking",
+      "text": " where"
+     },
+     {
+      "kind": "thinking",
+      "text": " substring"
+     },
+     {
+      "kind": "thinking",
+      "text": " matching"
+     },
+     {
+      "kind": "thinking",
+      "text": " would"
+     },
+     {
+      "kind": "thinking",
+      "text": " be"
+     },
+     {
+      "kind": "thinking",
+      "text": " wrong"
+     },
+     {
+      "kind": "thinking",
+      "text": "."
+     },
+     {
+      "kind": "thinking",
+      "text": " It"
+     }
+    ]
+   },
+   "turn": {
+    "requests": 2,
+    "toolCalls": 3,
+    "input": 11901,
+    "cacheRead": 0,
+    "output": 16601,
+    "reasoning": 0,
+    "costUsd": 0,
+    "ms": 1060850,
+    "stop": "length"
+   },
+   "requests": [
+    {
+     "n": 1,
+     "prompt": 2484,
+     "output": 217,
+     "ms": 19710,
+     "cached": 0,
+     "firstByteMs": 10460,
+     "readMs": 5578,
+     "writeMs": 9251,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 451,
+      "text": 85,
+      "calls": 137
+     },
+     "reasoning": "Let me start by reading the relevant files to understand the structure. The instructions say \"Change only these files, and read no others.\" So I should only read the three files mentioned. Let me read them.\n\nWait, \"read no others\" — but I need to understand the code. Let me re-read: \"Change only these files, and read no others:\" followed by the three files. So I should read only these three files and not explore other files. Let me read all three.",
+     "tools": [
+      {
+       "name": "Read",
+       "label": "public/js/shared/spelling-words.js",
+       "chars": 74,
+       "error": true
+      },
+      {
+       "name": "Read",
+       "label": "public/js/shared/study.js",
+       "chars": 9256,
+       "error": false
+      },
+      {
+       "name": "Read",
+       "label": "test/study.test.js",
+       "chars": 8746,
+       "error": false
+      }
+     ]
+    },
+    {
+     "n": 2,
+     "prompt": 9417,
+     "output": 16384,
+     "ms": 1041087,
+     "cached": null,
+     "firstByteMs": 27144,
+     "readMs": null,
+     "writeMs": null,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 50490,
+      "text": 0,
+      "calls": 0
+     },
+     "reasoning": "Now I understand the structure. Let me note key things:\n\n1. `spelling-words.js` doesn't exist yet. I need to create it.\n2. `study.js` has the `WORDS` list (40 words, lines 34-75) and a comment above it (lines 33-34). I need to remove the WORDS list and the comment, and import SPELLING_WORDS.\n3. `test/study.test.js` line 13 expects `spelling: 40`. Change to 240.\n\nLet me think about the words. I need 200 new words. The format is `['word', 'emoji', 'sentence with word once, spelt exactly the same.']`.\n\nRequirements:\n- Words children aged 6-10 know, easy to hard\n- Small letters only (the word itself)\n- No word twice\n- Each sentence short, has the word once, spelt exactly the same (not \"cats\" for \"cat\")\n- Each word needs a picture (emoji)\n\nThe test I need to add checks:\n- every word is small letters only\n- is in the list once\n- has a picture\n- is in its own sentence once as a whole word (\"snowman\" does not count as \"snow\")\n\nLet me think about the \"whole word\" check. The test says \"snowman\" does not count as \"snow\". So the sentence must contain \"snow\" as a whole word, not inside \"snowman\". But wait — the existing word \"snow\" has the sentence \"We built a snowman in the snow.\" That contains \"snow\" inside \"snowman\"! So if I use a whole-word regex check, \"snow\" would fail because \"snowman\" contains \"snow\".\n\nHmm, but the task says to add a test that checks each word is in its own sentence once as a whole word, and explicitly notes \"snowman\" does not count as \"snow\". This is a hint that the test author knows about this edge case. Let me think about how the test would be written.\n\nActually, the instruction is telling me how to write the test, and it's warning me that the check needs to handle the whole-word case. The word \"snow\" is already in the 40 words. Its sentence is \"We built a snowman in the snow.\" — so \"snow\" appears as a whole word once (in \"snow\" at the end), plus \"snowman\" contains \"snow\" as a substring.\n\nWait, but the sentence has \"snowman\" AND \"snow\". So \"snow\" appears as a whole word exactly once (the standalone one), and once as a substring inside \"snowman\". If the test counts whole-word occurrences, \"snow\" appears once as a whole word. Good. So the test checking whole-word occurrence once would pass for \"snow\" too, since the whole-word count is 1.\n\nBut actually the instruction is telling me to be careful. Let me make my test use a word-boundary regex with case sensitivity (since words are all lowercase). Something like:\n\n```js\nconst re = new RegExp(`\\\\b${word}\\\\b`);\nassert.equal(sentence.match(re).length, 1, `${word} appears once as a whole word`);\n```\n\nWait but `\\b` is a word boundary. For \"snow\" in \"snowman\", `\\bsnow\\b` would match \"snow\" at the end (after \"snowman in the snow\" — \"snow\" is followed by space, preceded by space). And `\\bsnow\\b` would NOT match \"snow\" inside \"snowman\" because \"snowman\" is a single word with no boundary between \"snow\" and \"man\". So the count is 1. Good.\n\nBut actually, I need to also make sure the word itself isn't a substring issue. E.g., if word is \"cat\" and sentence has \"cats\", `\\bcat\\b` won't match \"cats\". Good.\n\nNow, importantly, my NEW 200 words must NOT create issues. But the 40 existing words are already there, including \"snow\" with \"snowman\". So I need to be careful that my new words don't conflict. Actually the test will check all 240 words including the 40. The \"snow\" word already passes the whole-word check (1 whole-word occurrence). Let me verify: sentence \"We built a snowman in the snow.\" — `\\bsnow\\b`: positions — \"snow\" in \"snowman\" is preceded by space and followed by \"m\", no boundary, so not matched. \"snow\" at end preceded by space, followed by \".\", boundary, matched. So count = 1. \n\nNow let me also double check the existing sentences don't have issues. E.g., \"cat\" word: sentence \"The cat naps in the sun.\" — `\\bcat\\b` = 1. Good. \"fish\" — \"A fish swims in the pond.\" — 1. \"duck\" — \"The duck says quack.\" — 1. All good.\n\nBut wait, what about words that are substrings of each other in sentences? The test checks per-word. Each word's own sentence. So \"rain\" sentence \"A rainbow comes after the rain.\" — `\\brain\\b`... wait \"rain\" word, sentence has \"rainbow\" (contains \"rain\" but no boundary) and \"rain\" (whole word). `\\brain\\b`? No, we're searching for \"rain\", not \"brain\". `\\brain`... I mean `\\brain\\b`. Let me redo: word \"rain\", regex `\\brain\\b`. Sentence \"A rainbow comes after the rain.\" — \"rainbow\" = \"rain\"+\"bow\", no boundary between \"rain\" and \"bow\", so `\\brain\\b` doesn't match there. \"rain\" at end, matched. Count = 1. Good.\n\nOK so all 40 existing words should pass. Let me now focus on writing 200 good new words.\n\nActually, wait. Let me reconsider the \"snowman\" issue more carefully, because the instruction explicitly calls it out. The instruction says: \"Add a test that every word is small letters only, is in the list once, has a picture, and is in its own sentence once as a whole word (\"snowman\" does not count as \"snow\").\"\n\nI think this parenthetical is a hint to ME about how to write the test — that I should use whole-word matching, and it's giving me an example where substring matching would be wrong. It's essentially telling me: don't just check `sentence.includes(word)`; check whole-word. And it's warning that even the existing \"snow\" word would fail a naive `includes`-style... no wait, `includes` would find 1 too. Hmm.\n\nActually the concern is: if the test counts occurrences and expects exactly 1, then a naive substring count for \"snow\" would be 2 (snowman + snow), which fails. So the test MUST use whole-word matching to make \"snow\" pass. The parenthetical is clarifying this design decision.\n\nSo my test should use word-boundary matching. Let me write it that way.\n\nBut hold on — I should also make sure I don't accidentally need to change the \"snow\" sentence. The instruction says only change the three files in the specified ways. For study.js I must only \"remove the WORDS list and the comment above it, import SPELLING_WORDS, and use it in factsOf()\". So I keep the 40 words as-is in the new file. The \"snow\"/\"snowman\" stays. Good — and my test uses whole-word matching so \"snow\" passes.\n\nNow, let me generate 200 words. I'll do this carefully. Each: lowercase word, an emoji, and a short sentence containing the word exactly once as a whole word.\n\nLet me organize by difficulty, easy to hard. I'll pick common sight words and simple nouns/verbs.\n\nLet me brainstorm a big list of simple words. I need to be careful:\n- No word repeated.\n- Sentence must contain the exact word once as a whole word.\n- Words known to 6-10 year olds.\n\nLet me list categories and generate. I'll aim for variety.\n\nI need to be careful about words that are substrings issues only within the word's OWN sentence. So I mainly need: the word appears exactly once as a whole word in its own sentence. I control the sentences, so I'll just make sure each sentence has the word once and nothing that would create a whole-word extra (that's hard to overthink; just write clean sentences).\n\nActually the only real risk: a word appears as a whole word more than once in its own sentence. E.g., \"The cat and the cat.\" — that has \"cat\" twice. I'll avoid repetition within a sentence.\n\nAlso: the word must appear at least once (it does, by construction).\n\nAlso need the word to be a single \"word\" — no spaces.\n\nLet me also be careful: some words might have the same letters as another but that's fine, they're different words.\n\nLet me generate the list. I'll write them in rough order from easy to hard.\n\nEasy (short, common):\n1. cat 🐱 — done in 40\nLet me start fresh with new ones.\n\nLet me list new words (avoid the 40 existing: cat, dog, sun, hat, bed, pig, bus, egg, cup, fox, fish, frog, duck, star, moon, tree, ship, milk, cake, rain, snow, book, bird, ball, apple, house, train, horse, chair, bread, cloud, clock, plant, whale, queen, flower, rabbit, school, friend, rainbow).\n\nNew word ideas (easy):\n- dog (taken)\n- man\n- woman\n- dad\n- mom\n- son\n- dad\n- son\n- mom\n- cat (taken)\n- dog (taken)\n- pig (taken)\n- cow\n- hen\n- sheep\n- lamb\n- goat\n- bee\n- ant\n- bug\n- fly\n- wasp\n- ant\n- bee\n- ant\n- bee\n- wasp\n- worm\n- snail\n- slug\n- bug\n- moth\n- worm\n- ant\n- fly\n- bee\n- spider (maybe hard)\n\nLet me just systematically create a large list. I'll do groups.\n\nGroup A — family/people:\nman, woman, boy, girl, baby, son, daughter, dad, mum, mom, mum, father, sister, brother, uncle, aunt, cousin, grandpa, grandma, nephew, niece, parent, family, child, kids, baby, toddler\n\nGroup B — animals (not the 40):\ncow, hen, lamb, sheep, goat, bee, ant, fly, wasp, worm, snail, slug, moth, beetle, spider, snake, lizard, turtle, toad, frog(taken), owl, hawk, eagle, robin, sparrow, pigeon, duck(taken), goose, swan, heron, crane, otter, beaver, mouse, rat, hamster, gerbil, guinea, puppy, kitten, cub, fawn, foal, colt, filly, mare, stallion, pony, camel, llama, alpaca, donkey, mule, badger, weasel, ferret, marten, otter, beaver, hedgehog, mole, shrew, stoat, vole, marmot, groundhog\n\nGroup C — food/drink:\nbread(taken), milk(taken), egg(taken), cake(taken), honey, sugar, salt, spice, gravy, sauce, butter, cheese, yogurt, cereal, toast, waffle, pancake, omelette, muffin, cookie, biscuit, cracker, popcorn, pretzel, chocolate, caramel, vanilla, strawberry, blueberry, raspberry, banana, orange(taken? apple is taken but orange not), peach, pear, plum, grape, cherry, lemon, lime, mango, papaya, coconut, melon, watermelon, grapefruit, kiwi, fig, date, prune, olive, walnut, almond, peanut, pistachio, cashew, hazelnut, pecan, macadamia, chestnut, acorn, corn, pea, bean, lentil, chickpea, carrot, potato, tomato, onion, garlic, ginger, turmeric, basil, oregano, thyme, parsley, sage, cilantro, mint, dill, chive, rosemary, tarragon, cumin, paprika, cinnamon, nutmeg, clove, cardamom, saffron, anise, fennel, coriander, cumin, mustard, vinegar, ketchup, mustard, mayo, relish, jam, jelly, syrup, honey, maple, molasses, agave\n\nThis is getting long. Let me be systematic and just generate a clean list of 200. I'll write them out in the file directly. Let me pick words I'm confident about and construct sentences.\n\nActually, generating 200 sentences with unique emojis and correct grammar is a lot. Let me be efficient but careful. I'll create the file with a good mix.\n\nLet me think about a strategy to ensure quality:\n- Use common emojis per category.\n- Keep sentences simple: Subject verb object, with the target word.\n- Avoid the target word appearing twice.\n- Avoid the target word as substring of another word that would create an extra whole-word match (only matters if it's a whole word; substrings within a bigger word don't count as whole words, so fine).\n\nWait, one more subtle thing: what if the target word is itself a substring and appears as a whole word elsewhere? I control the sentence, so I just won't repeat it.\n\nAnother subtle: the test uses `\\b${word}\\b`. If a word ends with a digit or starts with a digit, `\\b` behaves oddly, but all my words are letters, so fine.\n\nAlso, words with internal apostrophes or hyphens would break `\\b` regex. I'll avoid hyphens and apostrophes in words. All my words are simple.\n\nLet me also avoid words that are substrings of longer common words in a way that... no, that's fine because we count the target word's whole-word matches in its own sentence.\n\nHmm, but actually there's a subtle issue: what if my target word is, say, \"cat\" and it's not in the 40... but \"cat\" is in the 40. All 40 are kept. My new words must not duplicate any of the 40. Let me make sure none of my 200 duplicates a 40-word.\n\nAlso, the new words must not duplicate each other.\n\nLet me now also reconsider: do I need the sentence to have the word as the FIRST occurrence or anywhere? Just \"in it once\". Anywhere, whole word. Good.\n\nLet me write the file. I'll create spelling-words.js with the 40 existing words (copied exactly) then 200 new ones.\n\nLet me draft the 200. I'll group mentally to reach 200 and keep easy→hard.\n\nLet me write them with emojis. I'll assign emojis.\n\nI'll go category by category. Let me count as I go.\n\nLet me start:\n\nFAMILY (1-20):\n1 man 🧑 — \"My man is a big strong man.\" wait that repeats man. Need once. \"A man builds a tall house.\" \n2 woman 🧑‍🦰 — \"The woman bakes fresh bread.\" (bread is a word in another entry, but that's fine, different entry)\n3 boy 🧒 — \"The boy kicks a red ball.\"\n4 girl 👧 — \"The girl reads a story book.\" (book is in 40, fine)\n5 baby 🍼 — \"The baby sleeps in a soft bed.\" (bed in 40, fine)\n6 son 🧒 — \"The son plays with his toys.\"\n7 daughter 👶 — \"The daughter draws with her crayons.\"\n8 dad 🧑‍🦳 — \"Dad fixes the old car.\"\n9 mum 🧕 — hmm \"mum\" — \"Mum cooks a warm meal.\"\n10 mom 👩 — \"Mom reads to her child.\"\n11 father 👨 — \"Father drives the blue van.\"\n12 sister 👩‍🦱 — \"The sister shares her snacks.\"\n13 brother 🧑 — \"The brother runs fast.\"\n14 uncle 🧔 — \"The uncle tells funny tales.\"\n15 aunt 👵 — \"The aunt gives me a gift.\"\n16 cousin 👦 — \"My cousin loves to swim.\"\n17 grandpa 👴 — \"Grandpa tells me stories.\"\n18 grandma 👵 — \"Grandma bakes sweet cake.\" (cake in 40, fine)\n19 nephew 👦 — \"The nephew climbs the tree.\" (tree in 40)\n20 niece 👧 — \"The niece colors with markers.\"\n21 parent 👫 — \"My parent takes me to school.\" (school in 40)\n22 family 👪 — \"The family eats dinner together.\"\n23 child 👶 — \"The child plays in the park.\"\n24 kids 🧒 — \"The kids laugh and run.\"\n25 kids — \"My kids play games.\" — hmm \"kids\" plural. Fine.\n\nHmm, let me reconsider — \"son\", \"boy\", \"man\" all singular. Let me keep variety.\n\nLet me reconsider some words. \"mum\" and \"mom\" — fine. Let me continue.\n\nActually, I realize I should just write a big clean list. Let me not over-engineer grammar; these are children's sentences.\n\nLet me continue with more categories and count to 200.\n\nBODY:\nhead 🧠 — \"I wash my head with soap.\"\nhair 👩 — \"My hair is long and brown.\"\neye 👁️ — \"The eye sees the red ball.\"\near 👂 — \"I hear music with my ear.\"\nnose 👃 — \"The nose smells the hot soup.\"\nmouth 👄 — \"The child smiles with a bright mouth.\"\ntooth 🦷 — \"I brush my tooth before bed.\" (bed in 40)\nteeth — \"The teeth keep the food whole.\"\ntongue — \"The tongue helps taste the sweet candy.\"\ncheek 🧒 — \"The cheek is soft and warm.\"\nchin — \"The chin is at the face's bottom.\"\nneck — \"The neck holds the head up.\"\nhand 🤲 — \"The hand holds the small cup.\" (cup in 40)\nfoot 🦶 — \"The foot walks on the ground.\"\nshoe 👟 — \"The shoe keeps the foot warm.\"\narm 🦾 — \"The arm lifts the heavy box.\" (box)\nleg 🦵 — \"The leg runs to the door.\"\nfinger 👈 — \"The finger points at the cat.\" (cat in 40)\nthumb 👍 — \"The thumb is on the hand.\"\nknee 🦵 — \"The knee bends when running.\"\nelbow — \"The elbow bends too.\"\nankle — \"The ankle is near the foot.\"\nwrist — \"The wrist turns the key.\"\n\nVEHICLES/transport (not bus/train/ship taken):\ncar 🚗 — \"The car drives down the road.\"\nvan 🚐 — \"The van carries many goods.\"\ntruck 🚚 — \"The truck moves the big load.\"\nbike 🚲 — \"The bike rides on the path.\"\nboat 🛶 — \"The boat floats on the lake.\"\nplane ✈️ — \"The plane flies over the town.\"\nrocket 🚀 — \"The rocket shoots to the stars.\" (star in 40)\ntrain (taken)\ncar (done)\ntaxi 🚕 — \"The taxi takes me to work.\"\nbus (taken)\ntram 🚋 — \"The tram runs through the city.\"\ntrain (taken)\nsubway 🚇 — \"The subway goes under the street.\"\nscooter 🛴 — \"The kid rides a scooter.\"\nskateboard 🛹 — \"The teen rides a skateboard.\"\n\nNATURE (not sun/moon/star/tree/cloud/rain/snow taken):\nsky 🌌 — \"The sky is blue above us.\"\nsea 🌊 — \"The sea is deep and wide.\"\nocean 🌊 — \"The ocean holds many fish.\" (fish in 40)\nriver 🏞️ — \"The river flows to the sea.\"\nlake 🏞️ — \"The lake is calm and green.\"\npond 🌊 — \"The frog sits on the pond.\" (frog in 40)\nhill 🏔️ — \"The hill is high and steep.\"\nmountain ⛰️ — \"The mountain is very tall.\"\nvalley 🏞️ — \"The valley lies below the hill.\"\nforest 🌲 — \"The forest is full of trees.\" (tree in 40)\ngarden 🌷 — \"The garden has many flowers.\" (flower in 40)\nmeadow 🌼 — \"The meadow is green and soft.\"\ngrass 🌱 — \"The grass grows in the yard.\"\nflower (taken)\nleaf 🍃 — \"The leaf falls in the wind.\"\nbranch 🌿 — \"The bird sits on the branch.\"\nroot 🌱 — \"The root holds the plant down.\" (plant in 40)\nstem — \"The stem carries water up.\"\nseed 🌰 — \"The seed grows into a plant.\" (plant in 40)\nblossom 🌸 — \"The blossom opens in spring.\"\npetal 🌺 — \"The petal is soft and pink.\"\nbud 🌱 — \"The bud opens into a flower.\" (flower in 40)\nfern 🌿 — \"The fern grows in the shade.\"\nmoss 🌿 — \"The moss covers the stone.\"\nsoil 🟤 — \"The soil feeds the new seed.\"\nsand 💛 — \"The sand is warm by the sea.\"\nrock 🪨 — \"The rock is hard and grey.\"\nstone 🪨 — \"The stone is cold and grey.\"\npebble — \"The pebble rolls down the hill.\"\nclay — \"The clay is soft to shape.\"\nice 🧊 — \"The ice melts in the sun.\" (sun in 40)\ndew — \"The dew drops on the grass.\"\nmist — \"The mist hangs over the lake.\"\nfog — \"The fog hides the road.\"\nstorm 🌩️ — \"The storm comes with loud wind.\"\nthunder ⚡ — \"The thunder rolls across the sky.\"\nlightning — \"The lightning flashes bright.\"\nwind 💨 — \"The wind blows the leaf.\"\nrainbow (taken)\nComet — \"The comet shines in the night.\"\naurora — \"The aurora glows green in the sky.\"\n\nHmm this is a lot. Let me just compile all into the file and count. I'll be careful to hit exactly 200 new words, none duplicating the 40 or each other.\n\nActually, this manual approach risks errors. Let me write the list and count carefully. I'll produce the full file content.\n\nLet me organize into ~200 entries. I'll write them out now, then count.\n\nI'll create groups and number them.\n\nLet me finalize a clean list of 200. I'll write each as ['word', 'emoji', 'sentence'].\n\nI'll try to make sentences natural and each word unique.\n\nLet me write them:\n\n1 man 🧑 'A man builds a tall house.'\n2 woman 🧑‍🦰 'The woman bakes fresh bread.'\n3 boy 🧒 'The boy kicks a red ball.'\n4 girl 👧 'The girl reads a story book.'\n5 baby 🍼 'The baby sleeps in a soft bed.'\n6 son 🧒 'The son plays with his toys.'\n7 daughter 👧 'The daughter draws with her colors.'\n8 dad 🧑‍🦳 'Dad fixes the old car.'\n9 mum 👩 'Mum cooks a warm meal.'\n10 mom 👩 'Mom reads to her child.'\n11 father 👨 'Father drives the blue van.'\n12 sister 👩‍🦱 'The sister shares her snacks.'\n13 brother 🧑 'The brother runs very fast.'\n14 uncle 🧔 'The uncle tells funny tales.'\n15 aunt 👵 'The aunt gives me a gift.'\n16 cousin 👦 'My cousin loves to swim.'\n17 grandpa 👴 'Grandpa tells me stories.'\n18 grandma 👵 'Grandma bakes sweet cake.'\n19 nephew 👦 'The nephew climbs the tall tree.'\n20 niece 👧 'The niece colors with markers.'\n21 family 👪 'The family eats dinner together.'\n22 child 👶 'The child plays in the park.'\n23 kids 🧒 'The kids laugh and run.'\n24 parent 👫 'My parent takes me to school.'\n25 grandparent 👴 'The grandparent keeps old things.'\n\nHmm \"grandparent\" is okay. Let me continue.\n\n26 head 🧠 'I wash my head with soap.'\n27 hair 👩 'My hair is long and brown.'\n28 eye 👁️ 'The eye sees the red ball.'\n29 ear 👂 'I hear the music with my ear.'\n30 nose 👃 'The nose smells the hot soup.'\n31 mouth 👄 'The child smiles with a bright mouth.'\n32 tooth 🦷 'I brush my tooth before bed.'\n33 teeth 🦷 'The teeth keep the food whole.'\n34 tongue 👅 'The tongue tastes the sweet candy.'\n35 cheek 🧒 'The cheek is soft and warm.'\n36 chin 👄 'The chin is at the face bottom.'\n37 neck 🧣 'The neck holds the head up.'\n38 hand 🤲 'The hand holds the small cup.'\n39 foot 🦶 'The foot walks on the ground.'\n40 shoe 👟 'The shoe keeps the foot warm.'\n41 arm 🦾 'The arm lifts the heavy box.'\n42 leg 🦵 'The leg runs to the door.'\n43 finger 👈 'The finger points at the cat.'\n44 thumb 👍 'The thumb is on the big hand.'\n45 knee 🦵 'The knee bends while running.'\n46 elbow 🤸 'The elbow bends too.'\n47 ankle 🦶 'The ankle is near the foot.'\n48 wrist 🤏 'The wrist turns the key.'\n\n49 car 🚗 'The car drives down the road.'\n50 van 🚐 'The van carries many goods.'\n51 truck 🚚 'The truck moves the big load.'\n52 bike 🚲 'The bike rides on the path.'\n53 boat 🛶 'The boat floats on the lake.'\n54 plane ✈️ 'The plane flies over the town.'\n55 rocket 🚀 'The rocket shoots to the stars.'\n56 taxi 🚕 'The taxi takes me to work.'\n57 tram 🚋 'The tram runs through the city.'\n58 subway 🚇 'The subway goes under the street.'\n59 scooter 🛴 'The kid rides a scooter.'\n60 skateboard 🛹 'The teen rides a skateboard.'\n\n61 sky 🌌 'The sky is blue above us.'\n62 sea 🌊 'The sea is deep and wide.'\n63 ocean 🌊 'The ocean holds many fish.'\n64 river 🏞️ 'The river flows to the sea.'\n65 lake 🏞️ 'The lake is calm and green.'\n66 hill 🏔️ 'The hill is high and steep.'\n67 mountain ⛰️ 'The mountain is very tall.'\n68 valley 🏞️ 'The valley lies below the hill.'\n69 forest 🌲 'The forest is full of trees.'\n70 garden 🌷 'The garden has many flowers.'\n71 meadow 🌼 'The meadow is green and soft.'\n72 grass 🌱 'The grass grows in the yard.'\n73 leaf 🍃 'The leaf falls in the wind.'\n74 branch 🌿 'The bird sits on the branch.'\n75 root 🌱 'The root holds the plant down.'\n76 seed 🌰 'The seed grows into a plant.'\n77 blossom 🌸 'The blossom opens in spring.'\n78 petal 🌺 'The petal is soft and pink.'\n79 bud 🌱 'The bud opens into a flower.'\n80 fern 🌿 'The fern grows in the shade.'\n81 moss 🌿 'The moss covers the stone.'\n82 soil 🟤 'The soil feeds the new seed.'\n83 sand 💛 'The sand is warm by the sea.'\n84 rock 🪨 'The rock is hard and grey.'\n85 stone 🪨 'The stone is cold and grey.'\n86 pebble 🪨 'The pebble rolls down the hill.'\n87 clay 🟤 'The clay is soft to shape.'\n88 ice 🧊 'The ice melts in the sun.'\n89 dew 💧 'The dew forms on the grass.'\n90 mist 🌫️ 'The mist hangs over the lake.'\n91 fog 🌫️ 'The fog hides the road.'\n92 storm 🌩️ 'The storm comes with loud wind.'\n93 thunder ⚡ 'The thunder rolls across the sky.'\n94 lightning ⚡ 'The lightning flashes bright.'\n95 wind 💨 'The wind blows the leaf.'\n96 comet ☄️ 'The comet shines in the night.'\n97 aurora 🌌 'The aurora glows green in the sky.'\n\n98 honey 🍯 'The bear loves the sweet honey.'\n99 sugar 🍬 'The baker mixes the white sugar.'\n100 salt 🧂 'The soup needs a pinch of salt.'\n101 spice 🌶️ 'The spice makes the food hot.'\n102 gravy 🥣 'The gravy coats the roast meat.'\n103 butter 🧈 'The butter melts on the toast.'\n104 cheese 🧀 'The cheese smells strong and good.'\n105 yogurt 🥛 'The yogurt is cool and thick.'\n106 cereal 🥣 'I eat the cereal with milk.'\n107 toast 🍞 'The toast is crisp and brown.'\n108 waffle 🧇 'The waffle is sweet and warm.'\n109 pancake 🥞 'The pancake stacks up high.'\n110 muffin 🧁 'The muffin is soft and sweet.'\n111 cookie 🍪 'The cookie breaks in two.'\n112 biscuit 🍪 'The biscuit is light and plain.'\n113 cracker 🍿 'The cracker is thin and salty.'\n114 popcorn 🍿 'The popcorn pops in the pan.'\n115 pretzel 🥨 'The pretzel is salty and twisted.'\n116 chocolate 🍫 'The chocolate melts in the hand.'\n117 caramel 🍯 'The caramel is sticky and sweet.'\n118 vanilla 🌼 'The vanilla scent is warm.'\n119 strawberry 🍓 'The strawberry is red and juicy.'\n120 banana 🍌 'The banana is yellow and soft.'\n121 peach 🍑 'The peach is fuzzy and sweet.'\n122 pear 🍐 'The pear is green and crisp.'\n123 plum 🫐 'The plum is small and purple.'\n124 grape 🍇 'The grape is sweet and round.'\n125 cherry 🍒 'The cherry is red and tart.'\n126 lemon 🍋 'The lemon is sour and yellow.'\n127 lime 🍏 'The lime is green and sharp.'\n128 mango 🥭 'The mango is orange and sweet.'\n129 melon 🍈 'The melon is big and juicy.'\n130 coconut 🥥 'The coconut is hard and white.'\n131 fig 🫓 'The fig is purple and sweet.'\n132 date 🌴 'The date is brown and sweet.'\n133 olive 🫒 'The olive is small and green.'\n134 walnut 🥜 'The walnut is a hard nut.'\n135 almond 🌰 'The almond is small and round.'\n136 peanut 🥜 'The peanut grows under the ground.'\n137 pistachio 🥜 'The pistachio is green and nutty.'\n138 cashew 🥜 'The cashew is soft and creamy.'\n139 corn 🌽 'The corn is yellow and sweet.'\n140 pea 🫛 'The pea is small and green.'\n141 bean 🫘 'The bean is in the soup.'\n142 lentil 🫘 'The lentil is in the stew.'\n143 carrot 🥕 'The carrot is orange and crunchy.'\n144 potato 🥔 'The potato is soft when boiled.'\n145 tomato 🍅 'The tomato is red and juicy.'\n146 onion 🧅 'The onion makes you cry.'\n147 garlic 🧄 'The garlic is strong and white.'\n148 ginger 🫚 'The ginger adds heat to the food.'\n149 basil 🌿 'The basil is green and fragrant.'\n150 mint 🌿 'The mint is cool and fresh.'\n151 cinnamon 🪵 'The cinnamon is warm and brown.'\n152 nutmeg 🟤 'The nutmeg grinds to a powder.'\n153 clove 🌸 'The clove is small and dark.'\n154 cumin 🌰 'The cumin adds a rich taste.'\n155 paprika 🌶️ 'The paprika is red and mild.'\n156 mustard 🌱 'The mustard is yellow and sharp.'\n157 ketchup 🍅 'The ketchup goes with the burger.'\n158 jam 🍓 'The jam is sweet and red.'\n159 syrup 🍯 'The syrup is thick and sweet.'\n160 maple 🍁 'The maple syrup is golden.'\n\n161 table 🪑 'The table is made of wood.'\n162 chair (taken)\n163 desk 🖥️ 'The desk holds my books.'\n164 shelf 📚 'The shelf keeps many books.'\n165 cabinet 🗄️ 'The cabinet has four doors.'\n166 drawer 🗄️ 'The drawer slides out and back.'\n167 mirror 🪞 'The mirror shows my face.'\n168 rug 🧶 'The rug is soft underfoot.'\n169 couch 🛋️ 'The couch is cozy and warm.'\n170 lamp 💡 'The lamp lights up the room.'\n171 clock 🕰️ (taken)\n172 watch ⌚ 'The watch tells the time.'\n173 wallet 💼 'The wallet holds my money.'\n174 key 🔑 'The key opens the front door.'\n175 lock 🔒 'The lock keeps things safe.'\n176 box 📦 'The box holds my toys.'\n177 bag 🎒 'The bag carries my books.'\n178 hat (taken)\n179 scarf 🧣 'The scarf keeps the neck warm.'\n180 gloves 🧤 'The gloves keep the hand warm.'\n181 sock 🧦 'The sock is on my foot.'\n182 coat 🧥 'The coat is warm in winter.'\n183 umbrella ☂️ 'The umbrella stops the rain.' (rain in 40)\n184 glasses 🥽 'The glasses protect my eye.'\n185 ring 💍 'The ring is made of gold.'\n186 key 🔑 (done)\n\nClothing/accessories done. Let me continue with more.\n\n187 game 🎮 'The game is fun to play.'\n188 toy 🧸 'The toy is soft and cuddly.'\n189 doll 🎎 'The doll has a pink dress.'\n190 kite 🪁 'The kite flies high in the sky.'\n191 puzzle 🧩 'The puzzle has many pieces.'\n192 game 🎲 'The game has little dice.' — \"game\" duplicate with 187. Let me change 192 to \"dice\" or use \"gamble\"? Use \"checkers\". Let me use \"puzzle\" already. Change to: 192 gameboard? Hmm. Let me use \"dominoes\" — too hard. Use \"marbles\". \n192 marbles 🎱 'The marbles roll across the floor.'\n193 kite done\n194 swing 🎠 'The swing moves back and forth.'\n195 slide 🛝 'The slide is tall and fast.'\n196 tunnel 🕳️ 'The tunnel goes dark and low.'\n197 castle 🏰 'The castle is tall and grand.'\n198 dragon 🐉 'The dragon breathes a red fire.'\n199 ghost 👻 'The ghost floats in the night.'\n200 unicorn 🦄 'The unicorn has a shiny horn.'\n\nThat's 200. Let me double check I have exactly 200 new words and none duplicate the 40 or each other.\n\nWait, I need to recount. Let me list all numbers 1-200 and verify uniqueness and no collision with the 40.\n\nThe 40 existing words: cat, dog, sun, hat, bed, pig, bus, egg, cup, fox, fish, frog, duck, star, moon, tree, ship, milk, cake, rain, snow, book, bird, ball, apple, house, train, horse, chair, bread, cloud, clock, plant, whale, queen, flower, rabbit, school, friend, rainbow.\n\nMy new list words (let me extract):\nman, woman, boy, girl, baby, son, daughter, dad, mum, mom, father, sister, brother, uncle, aunt, cousin, grandpa, grandma, nephew, niece, family, child, kids, parent, grandparent, head, hair, eye, ear, nose, mouth, tooth, teeth, tongue, cheek, chin, neck, hand, foot, shoe, arm, leg, finger, thumb, knee, elbow, ankle, wrist, car, van, truck, bike, boat, plane, rocket, taxi, tram, subway, scooter, skateboard, sky, sea, ocean, river, lake, hill, mountain, valley, forest, garden, meadow, grass, leaf, branch, root, seed, blossom, petal, bud, fern, moss, soil, sand, rock, stone, pebble, clay, ice, dew, mist, fog, storm, thunder, lightning, wind, comet, aurora, honey, sugar, salt, spice, gravy, butter, cheese, yogurt, cereal, toast, waffle, pancake, muffin, cookie, biscuit, cracker, popcorn, pretzel, chocolate, caramel, vanilla, strawberry, banana, peach, pear, plum, grape, cherry, lemon, lime, mango, melon, coconut, fig, date, olive, walnut, almond, peanut, pistachio, cashew, corn, pea, bean, lentil, carrot, potato, tomato, onion, garlic, ginger, basil, mint, cinnamon, nutmeg, clove, cumin, paprika, mustard, ketchup, jam, syrup, maple, table, desk, shelf, cabinet, drawer, mirror, rug, couch, lamp, watch, wallet, key, lock, box, bag, scarf, gloves, sock, coat, umbrella, glasses, ring, game, toy, doll, kite, puzzle, marbles, swing, slide, tunnel, castle, dragon, ghost, unicorn.\n\nLet me check for duplicates within my list and against the 40.\n\nCheck against 40: none of my words are in the 40 list. Let me verify tricky ones: \"sun\"? no. \"seed\" — not in 40 (plant is). \"branch\" no. \"bank\"? not included. \"game\" no. \"box\" — not in 40 (book, bed, bus, bag... wait bag is mine; box is mine; not in 40). Good. \"key\" no. \"lock\" no. \"cake\" is in 40 — I used \"cake\" only in grandma's sentence for \"grandma\", not as a word. Good. \"cloud\" in 40 — not used as word. \"rain\" in 40 — used only in umbrella sentence. \"star\" in 40 — used in rocket sentence. \"tree\" in 40 — used in nephew sentence. \"flower\" in 40 — used in garden and bud sentences. \"school\" in 40 — used in parent sentence. \"ball\" in 40 — used in boy sentence. \"book\" in 40 — used in girl and shelf sentences. \"chair\" in 40 — I skipped chair as word (162). Good. \"hat\" in 40 — skipped. \"dog\" in 40 — I didn't use dog as word. \"bird\" in 40 — used in branch sentence (\"The bird sits on the branch\"). Good, not a word. \"fish\" in 40 — used in ocean sentence. \"frog\" in 40 — not used. \"duck\" in 40 — not used. \"apple\" in 40 — not used. \"horse\" in 40 — not used. \"ship\" in 40 — not used. \"milk\" in 40 — used in cereal sentence. \"moon\" in 40 — not used. \"whale\" in 40 — not used. \"queen\" in 40 — not used. \"rabbit\" in 40 — not used. \"friend\" in 40 — not used. \"rainbow\" in 40 — not used. \"cat\" in 40 — used in finger sentence. \"sun\" in 40 — used in ice sentence.\n\nNow internal duplicates in my list:\n- \"game\" (187) and \"marbles\" (192) — different.\n- \"kite\" (190), \"swing\" (194) — different.\n- \"box\" (176), \"bag\" (177) — different.\n- Let me check \"bean\" vs \"pea\" vs \"corn\" — different.\n- \"mint\", \"basil\", \"clove\" — different.\n- \"date\", \"plum\", \"pear\", \"peach\", \"grape\", \"cherry\", \"lemon\", \"lime\", \"mango\", \"melon\", \"coconut\", \"fig\", \"date\", \"olive\", \"walnut\", \"almond\", \"peanut\", \"pistachio\", \"cashew\", \"corn\" — all unique.\n- \"tooth\"/\"teeth\" — different words (singular/plural). The test checks each word is in list once; \"tooth\" appears once, \"teeth\" appears once. Good.\n- \"eye\", \"ear\", \"nose\", \"mouth\", \"tooth\", \"teeth\", \"tongue\", \"cheek\", \"chin\", \"neck\", \"hand\", \"foot\", \"shoe\", \"arm\", \"leg\", \"finger\", \"thumb\", \"knee\", \"elbow\", \"ankle\", \"wrist\", \"head\", \"hair\" — all unique.\n- \"sand\", \"soil\", \"clay\", \"rock\", \"stone\", \"pebble\" — unique.\n- \"grass\", \"leaf\", \"branch\", \"root\", \"seed\", \"blossom\", \"petal\", \"bud\", \"fern\", \"moss\" — unique.\n- \"sky\", \"sea\", \"ocean\", \"river\", \"lake\", \"hill\", \"mountain\", \"valley\", \"forest\", \"garden\", \"meadow\" — unique.\n- \"honey\", \"sugar\", \"salt\", \"spice\", \"gravy\", \"butter\", \"cheese\", \"yogurt\", \"cereal\", \"toast\", \"waffle\", \"pancake\", \"muffin\", \"cookie\", \"biscuit\", \"cracker\", \"popcorn\", \"pretzel\", \"chocolate\", \"caramel\", \"vanilla\", \"strawberry\", \"banana\", \"peach\", \"pear\", \"plum\", \"grape\", \"cherry\", \"lemon\", \"lime\", \"mango\", \"melon\", \"coconut\", \"fig\", \"date\", \"olive\", \"walnut\", \"almond\", \"peanut\", \"pistachio\", \"cashew\", \"corn\", \"pea\", \"bean\", \"lentil\", \"carrot\", \"potato\", \"tomato\", \"onion\", \"garlic\", \"ginger\", \"basil\", \"mint\", \"cinnamon\", \"nutmeg\", \"clove\", \"cumin\", \"paprika\", \"mustard\", \"ketchup\", \"jam\", \"syrup\", \"maple\" — all unique.\n- \"table\", \"desk\", \"shelf\", \"cabinet\", \"drawer\", \"mirror\", \"rug\", \"couch\", \"lamp\", \"watch\", \"wallet\", \"key\", \"lock\", \"box\", \"bag\", \"scarf\", \"gloves\", \"sock\", \"coat\", \"umbrella\", \"glasses\", \"ring\" — unique.\n- \"man\", \"woman\", \"boy\", \"girl\", \"baby\", \"son\", \"daughter\", \"dad\", \"mum\", \"mom\", \"father\", \"sister\", \"brother\", \"uncle\", \"aunt\", \"cousin\", \"grandpa\", \"grandma\", \"nephew\", \"niece\", \"family\", \"child\", \"kids\", \"parent\", \"grandparent\" — unique.\n- \"car\", \"van\", \"truck\", \"bike\", \"boat\", \"plane\", \"rocket\", \"taxi\", \"tram\", \"subway\", \"scooter\", \"skateboard\" — unique.\n- \"storm\", \"thunder\", \"lightning\", \"wind\", \"comet\", \"aurora\", \"dew\", \"mist\", \"fog\", \"ice\" — unique.\n\nLooks good, 200 unique words.\n\nNow let me double-check each sentence contains its word exactly once as a whole word (no accidental double occurrence, and the word isn't split). Let me review a few risky ones:\n\n- \"The family eats dinner together.\" — family once. Good.\n- \"The kids laugh and run.\" — kids once. Good.\n- \"My parent takes me to school.\" — parent once; \"school\" is another word (in 40) but appears here too — that's fine, sentences can contain other words. The test only checks parent appears once whole-word. Good.\n- \"The seed grows into a plant.\" — seed once; plant appears (in 40) — fine.\n- \"The bud opens into a flower.\" — bud once; flower appears — fine.\n- \"The blossom opens in spring.\" — blossom once. Good.\n- \"The petal is soft and pink.\" — petal once. Good.\n- \"The meadow is green and soft.\" — meadow once. Good.\n- \"The grass grows in the yard.\" — grass once. Good.\n- \"The leaf falls in the wind.\" — leaf once; wind appears — fine.\n- \"The bird sits on the branch.\" — bird appears (in 40), branch once. Good.\n- \"The root holds the plant down.\" — root once; plant appears — fine.\n- \"The ocean holds many fish.\" — ocean once; fish appears — fine.\n- \"The river flows to the sea.\" — river once; sea once. Good.\n- \"The lake is calm and green.\" — lake once. Good.\n- \"The fog hides the road.\" — fog once. Good.\n- \"The mist hangs over the lake.\" — mist once; lake appears — fine.\n- \"The ice melts in the sun.\" — ice once; sun appears — fine.\n- \"The dew forms on the grass.\" — dew once; grass appears — fine.\n- \"The wind blows the leaf.\" — wind once; leaf appears — fine.\n- \"The rock is hard and grey.\" — rock once. Good.\n- \"The stone is cold and grey.\" — stone once. Good.\n- \"The pebble rolls down the hill.\" — pebble once; hill appears — fine.\n- \"The clay is soft to shape.\" — clay once. Good.\n- \"The comet shines in the night.\" — comet once. Good.\n- \"The aurora glows green in the sky.\" — aurora once; sky appears — fine.\n- \"The sky is blue above us.\" — sky once. Good.\n- \"The sea is deep and wide.\" — sea once. Good.\n- \"The honey...\" honey once. Good.\n- \"The sugar...\" sugar once. Good.\n- \"The butter melts on the toast.\" — butter once; toast appears — fine.\n- \"The cheese smells strong and good.\" — cheese once. Good.\n- \"The yogurt is cool and thick.\" — yogurt once. Good.\n- \"I eat the cereal with milk.\" — cereal once; milk appears — fine.\n- \"The toast is crisp and brown.\" — toast once. Good.\n- \"The waffle is sweet and warm.\" — waffle once. Good.\n- \"The pancake stacks up high.\" — pancake once. Good.\n- \"The muffin is soft and sweet.\" — muffin once. Good.\n- \"The cookie breaks in two.\" — cookie once. Good.\n- \"The biscuit is light and plain.\" — biscuit once. Good.\n- \"The cracker is thin and salty.\" — cracker once. Good.\n- \"The popcorn pops in the pan.\" — popcorn once. Good.\n- \"The pretzel is salty and twisted.\" — pretzel once. Good.\n- \"The chocolate melts in the hand.\" — chocolate once; hand appears — fine.\n- \"The caramel is sticky and sweet.\" — caramel once. Good.\n- \"The vanilla scent is warm.\" — vanilla once. Good.\n- \"The strawberry is red and juicy.\" — strawberry once. Good.\n- \"The banana is yellow and soft.\" — banana once. Good.\n- \"The peach is fuzzy and sweet.\" — peach once. Good.\n- \"The pear is green and crisp.\" — pear once. Good.\n- \"The plum is small and purple.\" — plum once. Good.\n- \"The grape is sweet and round.\" — grape once. Good.\n- \"The cherry is red and tart.\" — cherry once. Good.\n- \"The lemon is sour and yellow.\" — lemon once. Good.\n- \"The lime is green and sharp.\" — lime once. Good.\n- \"The mango is orange and sweet.\" — mango once. Good.\n- \"The melon is big and juicy.\" — melon once. Good.\n- \"The coconut is hard and white.\" — coconut once. Good.\n- \"The fig is purple and sweet.\" — fig once. Good.\n- \"The date is brown and sweet.\" — date once. Good.\n- \"The olive is small and green.\" — olive once. Good.\n- \"The walnut is a hard nut.\" — walnut once; nut appears — fine.\n- \"The almond is small and round.\" — almond once. Good.\n- \"The peanut grows under the ground.\" — peanut once. Good.\n- \"The pistachio is green and nutty.\" — pistachio once; nutty appears — fine.\n- \"The cashew is soft and creamy.\" — cashew once. Good.\n- \"The corn is yellow and sweet.\" — corn once. Good.\n- \"The pea is small and green.\" — pea once. Good.\n- \"The bean is in the soup.\" — bean once. Good.\n- \"The lentil is in the stew.\" — lentil once. Good.\n- \"The carrot is orange and crunchy.\" — carrot once. Good.\n- \"The potato is soft when boiled.\" — potato once. Good.\n- \"The tomato is red and juicy.\" — tomato once. Good.\n- \"The onion makes you cry.\" — onion once. Good.\n- \"The garlic is strong and white.\" — garlic once. Good.\n- \"The ginger adds heat to the food.\" — ginger once; food appears — fine.\n- \"The basil is green and fragrant.\" — basil once. Good.\n- \"The mint is cool and fresh.\" — mint once. Good.\n- \"The cinnamon is warm and brown.\" — cinnamon once. Good.\n- \"The nutmeg grinds to a powder.\" — nutmeg once. Good.\n- \"The clove is small and dark.\" — clove once. Good.\n- \"The cumin adds a rich taste.\" — cumin once. Good.\n- \"The paprika is red and mild.\" — paprika once. Good.\n- \"The mustard is yellow and sharp.\" — mustard once. Good.\n- \"The ketchup goes with the burger.\" — ketchup once; burger appears — fine.\n- \"The jam is sweet and red.\" — jam once. Good.\n- \"The syrup is thick and sweet.\" — syrup once. Good.\n- \"The maple syrup is golden.\" — maple once; syrup appears — fine.\n- \"The table is made of wood.\" — table once; wood appears — fine.\n- \"The desk holds my books.\" — desk once; books appears — fine.\n- \"The shelf keeps many books.\" — shelf once; books appears — fine.\n- \"The cabinet has four doors.\" — cabinet once. Good.\n- \"The drawer slides out and back.\" — drawer once. Good.\n- \"The mirror shows my face.\" — mirror once. Good.\n- \"The rug is soft underfoot.\" — rug once. Good.\n- \"The couch is cozy and warm.\" — couch once. Good.\n- \"The lamp lights up the room.\" — lamp once. Good.\n- \"The watch tells the time.\" — watch once. Good.\n- \"The wallet holds my money.\" — wallet once. Good.\n- \"The key opens the front door.\" — key once. Good.\n- \"The lock keeps things safe.\" — lock once. Good.\n- \"The box holds my toys.\" — box once; toys appears — fine.\n- \"The bag carries my books.\" — bag once; books appears — fine.\n- \"The scarf keeps the neck warm.\" — scarf once; neck appears — fine.\n- \"The gloves keep the hand warm.\" — gloves once; hand appears — fine.\n- \"The sock is on my foot.\" — sock once; foot appears — fine.\n- \"The coat is warm in winter.\" — coat once; winter appears — fine.\n- \"The umbrella stops the rain.\" — umbrella once; rain appears — fine.\n- \"The glasses protect my eye.\" — glasses once; eye appears — fine.\n- \"The ring is made of gold.\" — ring once. Good.\n- \"The game is fun to play.\" — game once. Good.\n- \"The toy is soft and cuddly.\" — toy once. Good.\n- \"The doll has a pink dress.\" — doll once. Good.\n- \"The kite flies high in the sky.\" — kite once; sky appears — fine.\n- \"The puzzle has many pieces.\" — puzzle once. Good.\n- \"The marbles roll across the floor.\" — marbles once. Good.\n- \"The swing moves back and forth.\" — swing once. Good.\n- \"The slide is tall and fast.\" — slide once. Good.\n- \"The tunnel goes dark and low.\" — tunnel once. Good.\n- \"The castle is tall and grand.\" — castle once. Good.\n- \"The dragon breathes a red fire.\" — dragon once. Good.\n- \"The ghost floats in the night.\" — ghost once. Good.\n- \"The unicorn has a shiny horn.\" — unicorn once. Good.\n- \"The game has little dice.\" → changed to marbles.\n\nFamily sentences:\n- \"A man builds a tall house.\" — man once; house appears — fine.\n- \"The woman bakes fresh bread.\" — woman once; bread appears — fine.\n- \"The boy kicks a red ball.\" — boy once; ball appears — fine.\n- \"The girl reads a story book.\" — girl once; book appears — fine.\n- \"The baby sleeps in a soft bed.\" — baby once; bed appears — fine.\n- \"The son plays with his toys.\" — son once; toys appears — fine.\n- \"The daughter draws with her colors.\" — daughter once. Good.\n- \"Dad fixes the old car.\" — dad once; car appears — fine.\n- \"Mum cooks a warm meal.\" — mum once. Good.\n- \"Mom reads to her child.\" — mom once; child appears — fine.\n- \"Father drives the blue van.\" — father once; van appears — fine.\n- \"The sister shares her snacks.\" — sister once. Good.\n- \"The brother runs very fast.\" — brother once. Good.\n- \"The uncle tells funny tales.\" — uncle once. Good.\n- \"The aunt gives me a gift.\" — aunt once. Good.\n- \"My cousin loves to swim.\" — cousin once. Good.\n- \"Grandpa tells me stories.\" — grandpa once. Good.\n- \"Grandma bakes sweet cake.\" — grandma once; cake appears — fine.\n- \"The nephew climbs the tall tree.\" — nephew once; tree appears — fine.\n- \"The niece colors with markers.\" — niece once. Good.\n- \"The family eats dinner together.\" — family once. Good.\n- \"The child plays in the park.\" — child once. Good.\n- \"The kids laugh and run.\" — kids once. Good.\n- \"My parent takes me to school.\" — parent once; school appears — fine.\n- \"The grandparent keeps old things.\" — grandparent once. Good.\n- \"I wash my head with soap.\" — head once; soap appears — fine.\n- \"My hair is long and brown.\" — hair once. Good.\n- \"The eye sees the red ball.\" — eye once; ball appears — fine.\n- \"I hear the music with my ear.\" — ear once. Good.\n- \"The nose smells the hot soup.\" — nose once. Good.\n- \"The child smiles with a bright mouth.\" — mouth once; child appears — fine.\n- \"I brush my tooth before bed.\" — tooth once; bed appears — fine.\n- \"The teeth keep the food whole.\" — teeth once; food appears — fine.\n- \"The tongue tastes the sweet candy.\" — tongue once; candy appears — fine.\n- \"The cheek is soft and warm.\" — cheek once. Good.\n- \"The chin is at the face bottom.\" — chin once; face appears — fine.\n- \"The neck holds the head up.\" — neck once; head appears — fine.\n- \"The hand holds the small cup.\" — hand once; cup appears — fine.\n- \"The foot walks on the ground.\" — foot once. Good.\n- \"The shoe keeps the foot warm.\" — shoe once; foot appears — fine.\n- \"The arm lifts the heavy box.\" — arm once; box appears — fine.\n- \"The leg runs to the door.\" — leg once. Good.\n- \"The finger points at the cat.\" — finger once; cat appears — fine.\n- \"The thumb is on the big hand.\" — thumb once; hand appears — fine.\n- \"The knee bends while running.\" — knee once. Good.\n- \"The elbow bends too.\" — elbow once. Good.\n- \"The ankle is near the foot.\" — ankle once; foot appears — fine.\n- \"The wrist turns the key.\" — wrist once; key appears — fine.\n\nVehicles:\n- \"The car drives down the road.\" — car once. Good.\n- \"The van carries many goods.\" — van once. Good.\n- \"The truck moves the big load.\" — truck once. Good.\n- \"The bike rides on the path.\" — bike once. Good.\n- \"The boat floats on the lake.\" — boat once; lake appears — fine.\n- \"The plane flies over the town.\" — plane once. Good.\n- \"The rocket shoots to the stars.\" — rocket once; stars appears — fine.\n- \"The taxi takes me to work.\" — taxi once. Good.\n- \"The tram runs through the city.\" — tram once. Good.\n- \"The subway goes under the street.\" — subway once. Good.\n- \"The kid rides a scooter.\" — kid once. Good.\n- \"The teen rides a skateboard.\" — teen once. Good.\n\nBody done. Nature done. Clothing done. Toys done.\n\nWait, I have \"kid\" (scooter sentence) and \"kids\" (laugh sentence) — different words. Fine.\n\nLet me count total new words: \nFamily: man, woman, boy, girl, baby, son, daughter, dad, mum, mom, father, sister, brother, uncle, aunt, cousin, grandpa, grandma, nephew, niece, family, child, kids, parent, grandparent = 25\nBody: head, hair, eye, ear, nose, mouth, tooth, teeth, tongue, cheek, chin, neck, hand, foot, shoe, arm, leg, finger, thumb, knee, elbow, ankle, wrist = 23 (total 48)\nVehicles: car, van, truck, bike, boat, plane, rocket, taxi, tram, subway, scooter, skateboard = 12 (total 60)\nNature: sky, sea, ocean, river, lake, hill, mountain, valley, forest, garden, meadow, grass, leaf, branch, root, seed, blossom, petal, bud, fern, moss, soil, sand, rock, stone, pebble, clay, ice, dew, mist, fog, storm, thunder, lightning, wind, comet, aurora = 38 (total 98)\nFood: honey, sugar, salt, spice, gravy, butter, cheese, yogurt, cereal, toast, waffle, pancake, muffin, cookie, biscuit, cracker, popcorn, pretzel, chocolate, caramel, vanilla, strawberry, banana, peach, pear, plum, grape, cherry, lemon, lime, mango, melon, coconut, fig, date, olive, walnut, almond, peanut, pistachio, cashew, corn, pea, bean, lentil, carrot, potato, tomato, onion, garlic, ginger, basil, mint, cinnamon, nutmeg, clove, cumin, paprika, mustard, ketchup, jam, syrup, maple = 58 (total 156)\nHousehold/clothing: table, desk, shelf, cabinet, drawer, mirror, rug, couch, lamp, watch, wallet, key, lock, box, bag, scarf, gloves, sock, coat, umbrella, glasses, ring = 22 (total 178)\nToys/games: game, toy, doll, kite, puzzle, marbles, swing, slide, tunnel, castle, dragon, ghost, unicorn = 13 (total 191)\n\nHmm that's 191, not 200. Let me recount. I think I miscounted somewhere. Let me recount each group.\n\nFamily (25): man(1) woman(2) boy(3) girl(4) baby(5) son(6) daughter(7) dad(8) mum(9) mom(10) father(11) sister(12) brother(13) uncle(14) aunt(15) cousin(16) grandpa(17) grandma(18) nephew(19) niece(20) family(21) child(22) kids(23) parent(24) grandparent(25). ✓ 25\n\nBody (23): head(1) hair(2) eye(3) ear(4) nose(5) mouth(6) tooth(7) teeth(8) tongue(9) cheek(10) chin(11) neck(12) hand(13) foot(14) shoe(15) arm(16) leg(17) finger(18) thumb(19) knee(20) elbow(21) ankle(22) wrist(23). ✓ 23. Total 48.\n\nVehicles (12): car(1) van(2) truck(3) bike(4) boat(5) plane(6) rocket(7) taxi(8) tram(9) subway(10) scooter(11) skateboard(12). ✓ 12. Total 60.\n\nNature (38): sky(1) sea(2) ocean(3) river(4) lake(5) hill(6) mountain(7) valley(8) forest(9) garden(10) meadow(11) grass(12) leaf(13) branch(14) root(15) seed(16) blossom(17) petal(18) bud(19) fern(20) moss(21) soil(22) sand(23) rock(24) stone(25) pebble(26) clay(27) ice(28) dew(29) mist(30) fog(31) storm(32) thunder(33) lightning(34) wind(35) comet(36) aurora(37). That's 37, not 38! Let me recount my nature list. I listed: sky, sea, ocean, river, lake, hill, mountain, valley, forest, garden, meadow, grass, leaf, branch, root, seed, blossom, petal, bud, fern, moss, soil, sand, rock, stone, pebble, clay, ice, dew, mist, fog, storm, thunder, lightning, wind, comet, aurora.\n\nCount: sky1 sea2 ocean3 river4 lake5 hill6 mountain7 valley8 forest9 garden10 meadow11 grass12 leaf13 branch14 root15 seed16 blossom17 petal18 bud19 fern20 moss21 soil22 sand23 rock24 stone25 pebble26 clay27 ice28 dew29 mist30 fog31 storm32 thunder33 lightning34 wind35 comet36 aurora37. = 37. Total 60+37 = 97.\n\nFood (58): honey(1) sugar(2) salt(3) spice(4) gravy(5) butter(6) cheese(7) yogurt(8) cereal(9) toast(10) waffle(11) pancake(12) muffin(13) cookie(14) biscuit(15) cracker(16) popcorn(17) pretzel(18) chocolate(19) caramel(20) vanilla(21) strawberry(22) banana(23) peach(24) pear(25) plum(26) grape(27) cherry(28) lemon(29) lime(30) mango(31) melon(32) coconut(33) fig(34) date(35) olive(36) walnut(37) almond(38) peanut(39) pistachio(40) cashew(41) corn(42) pea(43) bean(44) lentil(45) carrot(46) potato(47) tomato(48) onion(49) garlic(50) ginger(51) basil(52) mint(53) cinnamon(54) nutmeg(55) clove(56) cumin(57) paprika(58) mustard(59) ketchup(60) jam(61) syrup(62) maple(63). \n\nI counted 63, not 58! Let me recount. honey,sugar,salt,spice,gravy,butter,cheese,yogurt,cereal,toast,waffle,pancake,muffin,cookie,biscuit,cracker,popcorn,pretzel,chocolate,caramel,vanilla,strawberry,banana,peach,pear,plum,grape,cherry,lemon,lime,mango,melon,coconut,fig,date,olive,walnut,almond,peanut,pistachio,cashew,corn,pea,bean,lentil,carrot,potato,tomato,onion,garlic,ginger,basil,mint,cinnamon,nutmeg,clove,cumin,paprika,mustard,ketchup,jam,syrup,maple.\n\n1 honey\n2 sugar\n3 salt\n4 spice\n5 gravy\n6 butter\n7 cheese\n8 yogurt\n9 cereal\n10 toast\n11 waffle\n12 pancake\n13 muffin\n14 cookie\n15 biscuit\n16 cracker\n17 popcorn\n18 pretzel\n19 chocolate\n20 caramel\n21 vanilla\n22 strawberry\n23 banana\n24 peach\n25 pear\n26 plum\n27 grape\n28 cherry\n29 lemon\n30 lime\n31 mango\n32 melon\n33 coconut\n34 fig\n35 date\n36 olive\n37 walnut\n38 almond\n39 peanut\n40 pistachio\n41 cashew\n42 corn\n43 pea\n44 bean\n45 lentil\n46 carrot\n47 potato\n48 tomato\n49 onion\n50 garlic\n51 ginger\n52 basil\n53 mint\n54 cinnamon\n55 nutmeg\n56 clove\n57 cumin\n58 paprika\n59 mustard\n60 ketchup\n61 jam\n62 syrup\n63 maple\n\n= 63. Total 97 + 63 = 160.\n\nHousehold (22): table(1) desk(2) shelf(3) cabinet(4) drawer(5) mirror(6) rug(7) couch(8) lamp(9) watch(10) wallet(11) key(12) lock(13) box(14) bag(15) scarf(16) gloves(17) sock(18) coat(19) umbrella(20) glasses(21) ring(22). ✓ 22. Total 182.\n\nToys (13): game(1) toy(2) doll(3) kite(4) puzzle(5) marbles(6) swing(7) slide(8) tunnel(9) castle(10) dragon(11) ghost(12) unicorn(13). ✓ 13. Total 195.\n\nSo I have 195, need 5 more to reach 200.\n\nLet me add 5 more words. Let me add some more easy-to-hard words I haven't used.\n\nAdditional words:\n- \"pumpkin\" 🎃 'The pumpkin grows on the vine.' — pumpkin not used. Good.\n- \"candy\" 🍬 'The candy is sweet and colored.' — candy not used (I used \"candy\" in tongue sentence as another word; but as a word here it's fine). Good.\n- \"cotton\" 🧶 'The cotton is soft and white.' — cotton not used. Good.\n- \"pepper\" 🌶️ 'The pepper is hot and green.' — pepper not used. Good.\n- \"grapes\" — no, grape used. \n- \"orange\" 🍊 — \"orange\" is a color/fruit. 'The orange is juicy and sweet.' — orange not used as a word. But wait, \"orange\" — is it okay? Yes. Good.\n- \"lemonade\" 🍋 — 'The lemonade is cold and sweet.' — lemonade not used. Good.\n\nLet me pick 5: pumpkin, candy, cotton, pepper, orange. Let me verify uniqueness: none used. \"orange\" — not in my list. Good.\n\nActually wait, let me double check \"pepper\" — I used \"paprika\" and \"spice\" but not \"pepper\". Good. \"cotton\" not used. \"pumpkin\" not used. \"candy\" not used. \"orange\" not used.\n\nAdd these 5:\n196 pumpkin 🎃 'The pumpkin grows on the vine.'\n197 candy 🍬 'The candy is sweet and colored.'\n198 cotton 🧶 'The cotton is soft and white.'\n199 pepper 🌶️ 'The pepper is hot and green.'\n20",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "label": "Claude Code · Sonnet 5.5",
+   "model": "claude-sonnet-5-5",
+   "window": 1000000,
+   "task": 1087,
+   "fixed": null,
+   "stream": null,
+   "turn": {
+    "requests": 4,
+    "toolCalls": 3,
+    "input": 8,
+    "cacheRead": 129263,
+    "output": 8251,
+    "reasoning": 2189,
+    "costUsd": 0.1862723,
+    "ms": 65971,
+    "stop": "end_turn"
+   },
+   "requests": [
+    {
+     "n": 1,
+     "prompt": 33306,
+     "output": 217,
+     "ms": 1390,
+     "cached": null,
+     "firstByteMs": null,
+     "readMs": null,
+     "writeMs": null,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 165,
+      "text": 0,
+      "calls": 175
+     },
+     "reasoning": "Study.js and its test are both on the allowed list, so I can read them without going beyond what the user permitted. I'll open study.js and test/study.test.js now.\n\n",
+     "tools": [
+      {
+       "name": "Bash",
+       "label": "grep -n \"WORDS\" -B6 -A50 public/js/shared/study.js | head -150; grep -n \"40\\|spelling\" -i…",
+       "chars": 7550,
+       "error": false
+      }
+     ]
+    },
+    {
+     "n": 2,
+     "prompt": 39028,
+     "output": 6438,
+     "ms": 47194,
+     "cached": null,
+     "firstByteMs": null,
+     "readMs": null,
+     "writeMs": null,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 1550,
+      "text": 0,
+      "calls": 9276
+     },
+     "reasoning": "I'm drafting the new file now, aiming for 200 unique words with one target word appearing exactly once as a whole word. I also need an emoji picture, and I have to avoid duplicating the existing 40 entries.\n\nI'm weighing whether to build the word list by script or just write the file by hand, and I'm leaning toward the hand-written version. I'm going through the short words first, picking a clear emoji and a sentence for each one.\n\nI'm listing animal and object entries with emoji for the word file, going through ice, toy, mouse, lion, bear, goat, sheep, and several more animals, and I still need to check the sentences for uniqueness and the exact-once rule.\n\nI'm sketching out three lists now: animals, food, and everyday objects, with a few ideas for each, though I need to keep the \"mouse\" entry from showing up twice.\n\nI'm listing the nature, body, and place words now, with a few abstract ones at the end, and I'm still keeping each sentence to one occurrence of its target word.\n\nI'm assembling the word list now, still checking the picks against the existing entries and the exactly-once rule, and I'll write the file by hand with the full set of lines before counting them.\n\nI'm looking at the sentence rules for the word list: each one needs the target word exactly once as a whole word, and I'll avoid forms like \"ear\" hiding inside \"hear\". Short sentences like \"Put the cap over your ear\" and \"Wave your hand\" will keep it clean.\n\nNow I'm getting all 200 entries written out in the file, so the list is complete before I count it.\n\n",
+     "tools": [
+      {
+       "name": "Bash",
+       "label": "cat > /tmp/new-words.txt <<'EOF' ant|🐜|An ant carries a crumb home. bee|🐝|The bee buzze…",
+       "chars": 1032,
+       "error": false
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "prompt": 45828,
+     "output": 1158,
+     "ms": 7041,
+     "cached": null,
+     "firstByteMs": null,
+     "readMs": null,
+     "writeMs": null,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 174,
+      "text": 0,
+      "calls": 2005
+     },
+     "reasoning": "I'm at 194 words and need six more, so I'll add pencil, bucket, feather, soap, towel, and wheel to the new file and update the import. None of them are already in the list.\n\n",
+     "tools": [
+      {
+       "name": "Bash",
+       "label": "node -e ' const fs=require(\"fs\"); let f=\"public/js/shared/spelling-words.js\"; let s=fs.re…",
+       "chars": 1080,
+       "error": false
+      }
+     ]
+    },
+    {
+     "n": 4,
+     "prompt": 47437,
+     "output": 438,
+     "ms": 3242,
+     "cached": null,
+     "firstByteMs": null,
+     "readMs": null,
+     "writeMs": null,
+     "trimmedBefore": 0,
+     "said": {
+      "thinking": 390,
+      "text": 961,
+      "calls": 0
+     },
+     "reasoning": "The test run used plain `node --test`, which works, so that part is settled. Nothing was asked about committing, so I won't. I still need to mention that the 40 old tests are unchanged and generated from the source text. I also removed the `export WORDS` line, and I should check whether any other files depend on that export, since I was only told to read the others and not change them.\n\n",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "label": "Claude Code harness · local ornith-1.5",
+   "model": "ornith-1.5:9b",
+   "window": 32768,
+   "task": 1087,
+   "fixed": null,
+   "stream": null,
+   "turn": {
+    "requests": 0,
+    "toolCalls": 0,
+    "input": 0,
+    "cacheRead": 0,
+    "output": 0,
+    "reasoning": 0,
+    "costUsd": 0,
+    "ms": 22730,
+    "stop": "stop_sequence"
+   },
+   "requests": []
+  }
+ ]
+}

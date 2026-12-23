@@ -30,6 +30,11 @@ export const WIDGET_NAMES = [
   'cut-off',
   'turn-timeline',
   'cap-reminders',
+  'first-prompt',
+  'thinking-share',
+  'think-or-not',
+  'thinking-stretches',
+  'hand-count',
   'streak-merge',
   'hedge-finder'
 ] as const

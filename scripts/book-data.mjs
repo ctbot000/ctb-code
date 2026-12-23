@@ -91,13 +91,15 @@ function extractLane(lane) {
   }
 
   const turn = lane.items.find((item) => item.kind === 'turn')?.stats ?? {}
+  // Claude Code says in its result how much of the output was thinking.
+  const result = bySeq.findLast((entry) => entry.data?.type === 'result')?.data
   const task = lane.items.find((item) => item.kind === 'user')?.text ?? ''
   return {
     label: lane.profile.label,
     model: lane.profile.model,
     window: lane.profile.contextWindow,
     task: task.length,
-    fixed: fixedOf(bySeq.find((entry) => entry.kind === 'request')?.data?.body),
+    fixed: fixedOf(bySeq.find((entry) => entry.kind === 'request' && entry.data?.body?.messages)?.data.body),
     stream: streamOf(bySeq.findLast((entry) => entry.kind === 'response')),
     turn: {
       requests: turn.steps,
@@ -105,7 +107,7 @@ function extractLane(lane) {
       input: turn.inputTokens,
       cacheRead: turn.cacheReadTokens,
       output: turn.outputTokens,
-      reasoning: turn.reasoningTokens,
+      reasoning: turn.reasoningTokens || (result?.usage?.output_tokens_details?.thinking_tokens ?? turn.reasoningTokens),
       costUsd: turn.costUsd,
       ms: turn.durationMs,
       stop: turn.stopReason

@@ -114,12 +114,39 @@ mention: the game keeps a sticker only if its key is letters and hyphens,
 so a key like `daily-3` vanishes when a profile is saved. Only a test the
 prompt did not list catches it.
 
+## Read the test it wrote
+
+An agent often writes the test for its own work, so the test holds what the
+agent believes, mistakes and all. In the third scored run, the task was to
+write 200 words for a spelling game. Each had to be in its sentence once,
+*"spelt exactly the same"*, and a test had to check it. Claude Sonnet 5.5
+wrote both. In two of its sentences the word comes first, as in *"Electricity
+makes the lights glow."*, so it has a capital letter, which the word does
+not.
+
+The test passed, because it was written to let that through. It looks for
+the word in either kind of letters, and then has a line for the spelling:
+
+```js
+assert.ok(found[0] === word || found[0].toLowerCase() === word);
+```
+
+What was found is the word, in some mix of large and small letters. Made
+small, it is always the word, so this line can never fail. The game does not
+mind the capital, so nothing broke. But the rule that the task gave was not
+the rule that was checked, and all nine tests were green.
+
+So check the task's rules yourself, with a few lines of your own that have
+not seen the agent's. For that run they found the two capitals in seconds.
+And to see whether a test can fail, break the thing it is about and run it.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
    changes** shows every lane's.
 2. **Run the project's tests**, all of them, then the agent's own. Its own
-   tests tell you what it believed; a failing one may be the test's fault.
+   tests tell you what it believed; a failing one may be the test's fault,
+   and a passing one may be too kind.
 3. **Search the reasoning** for *presumably*, *should*, *probably* and
    *I assume*. Check each one.
 4. **Try the feature where it is used**, under each way the program can be

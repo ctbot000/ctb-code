@@ -29,6 +29,11 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'cut-off': lazy(() => import('./widgets/CutOff')),
   'turn-timeline': lazy(() => import('./widgets/TurnTimeline')),
   'cap-reminders': lazy(() => import('./widgets/CapReminders')),
+  'first-prompt': lazy(() => import('./widgets/FirstPrompt')),
+  'thinking-share': lazy(() => import('./widgets/ThinkingShare')),
+  'think-or-not': lazy(() => import('./widgets/ThinkOrNot')),
+  'thinking-stretches': lazy(() => import('./widgets/ThinkingStretches')),
+  'hand-count': lazy(() => import('./widgets/HandCount')),
   'streak-merge': lazy(() => import('./widgets/StreakMerge')),
   'hedge-finder': lazy(() => import('./widgets/HedgeFinder'))
 }

@@ -61,15 +61,16 @@ dashed.
    how a harness turns the asking into action
 7. [The budget of a turn](the-budget-of-a-turn.md): requests, time and
    money, and why a model should know how much is left
+8. [Reasoning and effort](reasoning-and-effort.md): thinking tokens, what
+   they buy, what they cost, and how a model can spend a whole answer on them
 
 - **Context for a long task**: what to keep, what to cut, and when to sum
   up instead
 - **Trust**: instructions a model finds in files, and whose it should follow
-- **Reasoning and effort**: thinking tokens, what they buy and what they cost
 
 ### Part III · Judging the work
 
-8. [Checking an agent's work](checking-the-work.md): read the diff, run the
+9. [Checking an agent's work](checking-the-work.md): read the diff, run the
    tests, and what it took to finish one agent's feature
 
 - **Benchmarks and your own tasks**: what a published score says about your
@@ -78,5 +79,5 @@ dashed.
 
 ### Lessons
 
-9. [Lessons from the runs](lessons.md): every lesson so far, newest first,
-   with the run it came from and the chapter that explains it
+10. [Lessons from the runs](lessons.md): every lesson so far, newest first,
+    with the run it came from and the chapter that explains it

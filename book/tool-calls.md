@@ -246,6 +246,25 @@ are cut off all the same, the loop stops and says which limits to raise.
 That can be too early: in one turn with the old advice, the fourth answer
 started the file.
 
+## A long call is a silent one
+
+Text comes in word by word. A call does not: Ollama sends it only once it is
+whole. While ornith writes a long file, nothing arrives at all, and from the
+outside a model hard at work looks the same as one that hangs.
+
+CTB Code does not even get to choose how long to wait. It talks to Ollama
+through `fetch`, which is built into Node, and `fetch` gives up on an answer
+[after 300 seconds without a byte](https://github.com/nodejs/undici/blob/main/docs/docs/api/Client.md).
+At the 16 tokens a second of the third scored run, that is a call of some
+4,850 tokens. The file that run asked for is 4,827, before the marks a call
+puts around it.
+
+We gave ornith that task again with its thinking off. It said that it would
+create the file, and began to. Five minutes later the turn was over, with one
+word for a reason: *"terminated"*. CTB Code still has this limit. Until it is
+gone, a long call from a slow model fails however good it is, and asking for
+the file in parts is the way around.
+
 ## Knowing how is not knowing what
 
 Well-formed calls are only the start. ornith's 62 calls were all reads and

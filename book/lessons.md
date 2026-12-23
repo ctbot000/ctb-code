@@ -5,6 +5,76 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-24 · Spelling words
+
+The third scored run: 200 more words for a spelling game, each with a
+picture and a sentence, for three lanes. Claude Sonnet 5.5 wrote them in 66
+seconds, for $0.24. ornith-1.5:9b changed nothing, in CTB Code's own loop or
+in Claude Code's. The run was meant to try the two fixes below, and neither
+came up.
+
+- **A model can think its way past the limit.** ornith's second answer was
+  16,384 tokens of thinking, all that an answer may have. It was cut off
+  with 199 usable words thought of and none on the disk, and the loop ended
+  the turn there, with 38 requests left. *Changed:* not yet. The loop should
+  say what happened and ask for the file, as it does for a call that is cut
+  off. *Explained in* [Reasoning and effort](reasoning-and-effort.md).
+- **Less thinking is not simply better.** With its thinking off, ornith began
+  to write the file at once, and then went through the alphabet round after
+  round: 154 different words in 271 lines, and no end. With it, it had
+  thought of 199 new ones. *Changed:* nothing in CTB Code; ask for a long
+  list in parts. *Explained in*
+  [Reasoning and effort](reasoning-and-effort.md).
+- **Let a program count.** ornith numbered its list up to 200 and found
+  "200 unique words". There were 195. Sonnet had a script print the number,
+  read 194, and added six. *Changed:* nothing in CTB Code; the chapter has a
+  list to count. *Explained in* [Reasoning and effort](reasoning-and-effort.md).
+- **Every rule in a task is something to think about.** The task gave four
+  rules for each of 200 lines, and a remark about *snowman* that ornith came
+  back to 22 times before it picked a word. *Changed:* the chapter says how
+  to write a task that needs less thinking: the file first, the checking left
+  to the test, a part at a time. *Explained in*
+  [Reasoning and effort](reasoning-and-effort.md).
+- **A harness has a size.** Claude Code's first prompt came to 24,065
+  tokens, and the window Ollama gave it was 4,096, so the lane ended there.
+  CTB Code's own loop sent 2,484 for the same task. *Changed:* not yet. CTB
+  Code knows what that lane needs, and should check it before it sends
+  anything. *Explained in* [One long prompt](one-long-prompt.md).
+- **What is sent is not always what is read.** Looking into that error
+  turned up two failures that make no error at all. In a window of 16,384
+  tokens, Ollama drops the message with the task and sends ornith the rest.
+  And ornith's chat template skips the second system message that Claude
+  Code sends. *Changed:* nothing. CTB Code's own loop asks Ollama for an
+  error instead, and sends one system message. *Explained in*
+  [One long prompt](one-long-prompt.md).
+- **Look at what else goes along.** CTB Code says that your own `~/.claude`
+  stays out of a Claude Code lane. It did not. The lanes' folders are inside
+  the home folder, and Claude Code reads the instructions of every folder
+  above the one it works in. Sonnet was sent 13,919 tokens of personal
+  instructions and notes with every request, a quarter of the bill.
+  *Changed:* not yet, but a published session no longer shows the account
+  behind such a lane. *Explained in* [One long prompt](one-long-prompt.md).
+- **Price every kind of token.** The lane's meter said $0.19 and Claude Code
+  $0.24. Claude Code keeps its prompts in a cache that lasts an hour, which
+  costs twice the price of fresh input to write. The meter counted the
+  five-minute one, at 1.25 times. *Changed:* not yet. *Explained in*
+  [One long prompt](one-long-prompt.md).
+- **A test can be written around a mistake.** The task wanted each word
+  spelt exactly the same in its sentence. Two of Sonnet's sentences begin
+  with their word, and so with a capital, and its test lets that pass, with a
+  line that can never fail. *Changed:* nothing in CTB Code; the check of this
+  run used a script of its own. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **Silence is not the end.** Tried again with its thinking off, ornith began
+  to write the file at once, and lost it. Ollama sends a tool call only when
+  it is whole, and CTB Code's connection gives up after five minutes without
+  a byte. *Changed:* not yet. *Explained in*
+  [Tool calls are text too](tool-calls.md).
+- **One model, two windows.** Ollama loads a model for one size of window.
+  With a lane at 32,768 tokens and another at 4,096, it loaded ornith three
+  times, and the first lane lost its cache. *Changed:* not yet. *Explained
+  in* [A model on your own computer](a-model-on-your-computer.md).
+
 ## 2026-12-23 · Two fixes for the local lane
 
 Not a scored run. The tries after the last one had shown two ways for

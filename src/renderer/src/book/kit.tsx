@@ -189,7 +189,7 @@ export function ChartOrTable({ label, chart, table, legend }: { label: string; c
 
 export function DataTable({ columns, rows }: { columns: readonly string[]; rows: ReadonlyArray<ReadonlyArray<ReactNode>> }) {
   return (
-    <table className="w-full border-collapse text-[12px]" style={{ display: 'table' }}>
+    <table className="w-full border-collapse text-[12px]" style={{ display: 'table', margin: 0, overflowWrap: 'normal' }}>
       <thead className="sticky top-0 bg-subtle">
         <tr>
           {columns.map((column, i) => (

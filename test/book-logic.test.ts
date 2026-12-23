@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
 import { PromptSize } from '@shared/prompt-size'
-import { CUT_OFF, ORNITH, ORNITH_2 } from '../src/renderer/src/book/data'
+import { CUT_OFF, FIRST_PROMPT, ORNITH, ORNITH_2, ORNITH_3, SONNET, THINKING } from '../src/renderer/src/book/data'
 import type { RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
@@ -12,6 +12,7 @@ import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/l
 import { calibrate, firstChanges, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
+import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
 import { replay } from '../src/renderer/src/book/logic/trim'
 
 describe('sampling', () => {
@@ -244,5 +245,67 @@ describe('the turns whose calls were cut off', () => {
       if (request.kind === 'cut' && request.call) expect(request.told).toMatch(/cut off before this call was complete|hit the output token limit/)
       else if (request.kind === 'cut') expect(request.then).toMatch(/the turn ended|The turn ended/)
     }
+  })
+})
+
+describe('the answer that was all thinking', () => {
+  const answer = ORNITH_3.requests[1]!
+
+  it('is cut into stretches that leave nothing out, with the tokens counted for each', () => {
+    const stretches = cutIntoStretches(answer.reasoning)
+    expect(answer.reasoning.endsWith(stretches.map((s) => s.text).join(''))).toBe(true)
+    expect(stretches.map((s) => s.title)).toEqual(THINKING.stretches.map((s) => s.title))
+    // A token can straddle a cut, so the sum is not exact.
+    const sum = THINKING.stretches.reduce((n, s) => n + s.tokens, 0)
+    expect(Math.abs(sum - answer.output!)).toBeLessThan(20)
+    expect(THINKING.file.tokens * 3).toBeLessThan(answer.output!)
+  })
+
+  it('counted its list wrong the first time and right the second', () => {
+    const tallies = handCounts(answer.reasoning)
+    const total = (of: (t: (typeof tallies)[number]) => number) => tallies.reduce((n, t) => n + of(t), 0)
+    expect([total((t) => t.first), total((t) => t.second), total((t) => t.words.length)]).toEqual([191, 195, 195])
+    expect(tallies.filter((t) => t.first !== t.words.length).map((t) => t.group)).toEqual(['Nature', 'Food'])
+  })
+
+  it('knows how much of a lane’s writing was thinking, counted or shared out', () => {
+    expect(thinkingTokens(SONNET)).toBe(2189)
+    expect(thinkingTokens(ORNITH_3) / ORNITH_3.turn.output).toBeGreaterThan(0.99)
+  })
+})
+
+describe('a spelling list', () => {
+  it('is read in either kind of quotes', () => {
+    expect(spellingLines(`['cat', '🐱', 'The cat naps.'],\n["dog", "🐶", "It's my dog."],\n['bee', '🐝', 'It\\'s a bee.'],`)).toEqual([
+      ['cat', '🐱', 'The cat naps.'],
+      ['dog', '🐶', "It's my dog."],
+      ['bee', '🐝', "It's a bee."]
+    ])
+  })
+  it('is checked by the task’s own rules', () => {
+    expect(wordProblem('snow', '❄️', 'We built a snowman in the snow.')).toBe('')
+    expect(wordProblem('snow', '❄️', 'We built a snowman.')).toBe('the word is not in its sentence')
+    expect(wordProblem('electricity', '🔌', 'Electricity makes the lights glow.')).toBe('the word is not in its sentence')
+    expect(wordProblem('Ann', '👧', 'Ann')).toBe('not in small letters')
+    expect(wordProblem('map', '', 'A map.')).toBe('no picture')
+  })
+})
+
+describe('the questions asked with thinking off and on', () => {
+  const plain = (text: string) => text.normalize('NFC').toLowerCase().replace(/[\s.,]/g, '')
+  it('are marked right only when the answer is what was said', () => {
+    for (const { items } of THINKING.questions) {
+      for (const item of items) for (const asked of [item.off, item.on]) expect(asked.right, `${item.ask}: ${asked.said}`).toBe(plain(asked.said) === plain(item.answer))
+    }
+  })
+  it('has lists as long as their answers say', () => {
+    for (const { ask, answer } of THINKING.questions.find((q) => q.kind === 'count')!.items) expect(ask.split('\n\n')[1]!.split(', ')).toHaveLength(Number(answer))
+  })
+})
+
+describe('what goes out before your task', () => {
+  it('adds up, and is what Ollama counted in the run', () => {
+    for (const { parts, total } of FIRST_PROMPT.harnesses) expect(parts.reduce((n, p) => n + p.tokens, 0)).toBe(total)
+    expect(FIRST_PROMPT.harnesses[0]!.total).toBe(ORNITH_3.requests[0]!.prompt)
   })
 })

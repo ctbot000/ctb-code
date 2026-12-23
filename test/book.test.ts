@@ -149,7 +149,7 @@ describe('the book’s figures', () => {
     // @ts-expect-error: a plain script, with no types of its own
     const { extractRun } = await import('../scripts/book-data.mjs')
     const runs = readdirSync(join(root, 'book/data')).filter((f) => existsSync(join(root, 'docs/sessions', f)))
-    expect(runs).toEqual(['2026-12-16-daily-reward.json', '2026-12-22-streak-stickers.json'])
+    expect(runs).toEqual(['2026-12-16-daily-reward.json', '2026-12-22-streak-stickers.json', '2026-12-24-spelling-words.json'])
     for (const run of runs) {
       const recording = JSON.parse(read(`docs/sessions/${run}`))
       expect(JSON.parse(read(`book/data/${run}`)), run).toEqual(JSON.parse(JSON.stringify(extractRun(recording))))

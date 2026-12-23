@@ -79,7 +79,25 @@ describe('export-session.mjs', () => {
                 title: 'POST',
                 data: { headers: { authorization: 'Bearer ••••••••abcd', 'content-type': 'application/json' }, body: { system: `cwd: ${home}/x` } }
               },
-              { id: 't2', seq: 2, at: 2, kind: 'response', title: 'HTTP 200', data: { headers: { 'set-cookie': 'acw_tc=secret; path=/' } } }
+              { id: 't2', seq: 2, at: 2, kind: 'response', title: 'HTTP 200', data: { headers: { 'set-cookie': 'acw_tc=secret; path=/' } } },
+              // What Claude Code reports of the login it runs under, and of your own commands.
+              {
+                id: 't3',
+                seq: 3,
+                at: 3,
+                kind: 'protocol',
+                title: 'initialize',
+                data: {
+                  account: { organization: 'A Company', subscriptionType: 'A Plan' },
+                  stored_login_organization_uuid: '0f0f-org',
+                  account_uuid: null,
+                  commands: [
+                    { name: 'ship', description: 'Ships it the way we do (project)', menuDescription: 'Ships it' },
+                    { name: 'compact', description: 'Clear the history (keeps a summary)' }
+                  ]
+                }
+              },
+              { id: 't4', seq: 4, at: 4, kind: 'protocol', title: 'rate_limit_event', data: { rate_limit_info: { utilization: 0.36 } } }
             ]
           }),
           workdir: { path: laneDir, isolation: 'worktree', isGitRepo: true, branch: 'ctb/lane', baseCommit: base },
@@ -102,6 +120,7 @@ describe('export-session.mjs', () => {
     expect(text).not.toContain('acw_tc')
     expect(text).not.toContain('not published')
     if (user.length > 2) expect(text).not.toMatch(new RegExp(`\\b${user}\\b`))
+    for (const detail of ['A Company', 'A Plan', '0f0f-org', '0.36', 'Ships it']) expect(text).not.toContain(detail)
 
     const recording = JSON.parse(text) as Recording
     expect(recording.version).toBe(1)
@@ -112,6 +131,15 @@ describe('export-session.mjs', () => {
     expect(recording.session.lanes[1]!.trace).toEqual([{ ...logged, summary: 'in ~/project' }])
     const headers = (recording.session.lanes[0]!.trace[0]!.data as { headers: Record<string, string> }).headers
     expect(headers).toEqual({ authorization: 'Bearer [removed]', 'content-type': 'application/json' })
+    expect(recording.session.lanes[0]!.trace[2]!.data).toEqual({
+      account: '[removed]',
+      stored_login_organization_uuid: '[removed]',
+      account_uuid: null,
+      commands: [
+        { name: 'ship', description: '[removed]', menuDescription: '[removed]' },
+        { name: 'compact', description: 'Clear the history (keeps a summary)' }
+      ]
+    })
     expect(recording.diffs['l1']!.stat).toContain('2 files changed')
     expect(recording.diffs['l1']!.patch).toContain('+two')
     expect(recording.diffs['l1']!.patch).toContain('new.txt')

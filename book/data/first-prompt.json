@@ -1,0 +1,58 @@
+{
+ "note": "Written by scripts/book-first-prompt.mjs. Only sizes: the notes themselves are private.",
+ "model": "ornith-1.5:9b",
+ "captured": "2026-12-24 (KST)",
+ "harnesses": [
+  {
+   "name": "CTB Code's own loop",
+   "parts": [
+    {
+     "title": "Tools",
+     "tokens": 1756,
+     "count": 7
+    },
+    {
+     "title": "Instructions",
+     "tokens": 403
+    },
+    {
+     "title": "Your task",
+     "tokens": 325,
+     "yours": true
+    }
+   ],
+   "total": 2484
+  },
+  {
+   "name": "Claude Code 2.1.337",
+   "parts": [
+    {
+     "title": "Tools",
+     "tokens": 9112,
+     "count": 13
+    },
+    {
+     "title": "Instructions",
+     "tokens": 1557
+    },
+    {
+     "title": "Personal notes",
+     "tokens": 10206,
+     "yours": true
+    },
+    {
+     "title": "Your task",
+     "tokens": 325,
+     "yours": true
+    },
+    {
+     "title": "Skills and reminders",
+     "tokens": 2865
+    }
+   ],
+   "total": 24065,
+   "read": 21596,
+   "kept": 13144
+  }
+ ]
+}

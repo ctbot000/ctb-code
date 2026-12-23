@@ -136,6 +136,66 @@ That model, at GLM-5.4's prices: change the turn's length and how much each
 request adds, or turn the cache off.
 ```
 
+## Paying to fill the cache
+
+Z.ai charges nothing for keeping a prompt in its cache, for now
+([its prices](https://docs.z.ai/guides/overview/pricing)). Anthropic charges
+for putting it there, and how much depends on how long it should stay. For
+Claude Sonnet 5.5, a million fresh tokens cost $2. Written to a cache that
+lasts five minutes, they cost $2.50, and to one that lasts an hour, $4. Read
+back, they cost $0.10. So a cache is a bet that the prompt will be needed
+again before the time is up.
+
+Claude Code bets on the hour. In the third scored run it needed only four
+requests, and most of the bill was filling the cache:
+
+| | Tokens | Price per million | Cost |
+|---|---|---|---|
+| Sent, from the cache | 129k | $0.10 | $0.01 |
+| Sent, and written to the cache | 36k | $4 | $0.15 |
+| Written by the model | 8.3k | $10 | $0.08 |
+
+The lane's meter in CTB Code said $0.19 where this comes to $0.24. It knew
+one price for writing to the cache, the five-minute one.
+
+## What goes out before your task
+
+The first request of a turn is much more than your message. How much more
+depends on the harness:
+
+```widget first-prompt
+The first request for the third run's task in two harnesses. Pick a window
+to see what fits, and which parts never reach the model.
+```
+
+CTB Code's own loop sends seven tools and a page of instructions. Claude
+Code sends 13 tools, described at length. It puts its notes into your
+message, ahead of the task: the instructions in the project's folder and in
+every folder above it, and what it wrote down about the project before. That
+is how it knows a project when you begin. After your message comes a second
+system message, with the folder it works in, the date, and the skills it
+could use.
+
+In the third run that prompt met a window of 4,096 tokens, which is what
+Ollama gives a model on this laptop unless it is asked for more. Ollama
+refused it, and ornith never saw the task.
+
+A larger window can be worse. Unless it is told not to, Ollama shortens a
+prompt that is too long: it keeps the system messages and the last message,
+and drops others from the front
+([its source](https://github.com/ollama/ollama/blob/v0.40.22/server/prompt.go)).
+Claude Code's last message is that second system message, so the one that
+goes is yours, with the task in it. We sent ornith this prompt in a window
+of 16,384 tokens. There was no error. It read 13,144 tokens of tools and
+instructions, thought *"The user hasn't given me a specific task yet"*, and
+asked to list the files in its folder.
+
+Where everything fits, ornith still does not read all of it. Its chat
+template writes out the system messages at the start of a conversation and
+skips any that come later. So what a harness sends is not always what the
+model reads. The server says how many tokens it read, and that number is
+worth comparing with what was sent.
+
 ## What this means for a harness
 
 Everything that follows comes from these facts:
@@ -143,6 +203,8 @@ Everything that follows comes from these facts:
 - **Keep the start the same.** The cache only helps while the prefix is
   identical, token for token. A clock in the system prompt, or tools listed
   in a different order, would make every request fresh.
+- **Send less.** Every tool and every instruction is paid for in each
+  request, and takes its place in the window before the work begins.
 - **Add at the end.** Rewriting an old message changes the prefix from that
   point on, and everything after it is processed again.
 - **Long results are paid for again and again.** A 5,000-token test log in

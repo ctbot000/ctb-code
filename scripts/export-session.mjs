@@ -13,8 +13,10 @@
 // of the TypeScript it imports (Node 22.18 or later). What stays out:
 // the engines' saved state, and personal details. Your home folder becomes
 // ~, your user name, host name and git email are replaced, and API keys and
-// cookies in recorded HTTP headers are removed. A tool result can still hold
-// anything a command printed, so read the file before you publish it.
+// cookies in recorded HTTP headers are removed. So are the account, plan and
+// limits that Claude Code reports, and what your own slash commands are for.
+// A tool result can still hold anything a command printed, so read the file
+// before you publish it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, hostname, tmpdir, userInfo } from 'node:os'
@@ -24,6 +26,10 @@ import { withStepMarkers } from '../src/main/agent/steps.ts'
 import { readTraceLog, savedTrace, traceLogPath } from '../src/main/trace-log.ts'
 
 const SECRET_HEADERS = /^(authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i
+/** What Claude Code says of the login it runs under: who it is, its plan, and how much of it is used. */
+const ACCOUNT = /^(account|(stored_login_)?organization_?(uu)?id|account_?(uu)?id|credential_expires_at|rate_limit_info|coldResumeQuota)$/i
+/** A command or skill from your own .claude folder or the project's, as Claude Code lists it. */
+const OWN_COMMAND = /\((project|user|local)\)$/
 
 /** Where the app keeps its data: Electron's userData for "CTB Code", or CTB_CODE_USER_DATA. */
 function userDataDir() {
@@ -103,8 +109,9 @@ export function leftover(text, needles) {
   return null
 }
 
-/** A deep copy of `value` with personal details replaced and secret headers removed. */
+/** A deep copy of `value` with personal details replaced, and secret headers and account details removed. */
 export function scrub(value, replacements, key = '') {
+  if (ACCOUNT.test(key) && value != null) return '[removed]'
   if (typeof value === 'string') {
     if (SECRET_HEADERS.test(key)) return /^bearer /i.test(value) ? 'Bearer [removed]' : '[removed]'
     let text = value
@@ -115,7 +122,10 @@ export function scrub(value, replacements, key = '') {
   }
   if (Array.isArray(value)) return value.map((item) => scrub(item, replacements, key))
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrub(k, replacements), scrub(v, replacements, k)]))
+    const own = typeof value.name === 'string' && OWN_COMMAND.test(value.description ?? '')
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [scrub(k, replacements), own && /description$/i.test(k) ? '[removed]' : scrub(v, replacements, k)])
+    )
   }
   return value
 }
