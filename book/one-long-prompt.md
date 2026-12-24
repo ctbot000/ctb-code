@@ -185,10 +185,10 @@ above it. They went to every model that Claude Code drove. Telling Claude
 Code to leave out the *user's* settings does not stop that; it takes a list
 of the files to skip. CTB Code now gives it one
 ([projectOnlySettings](../src/main/engines/claude-code-lane.ts#export%20function%20projectOnlySettings)).
-Such a list can fail without a word. Our first one skipped nothing in a
-folder named "Work (old)", because brackets mean something in a pattern. Only
-the prompt itself showed it. Take the personal notes out of the figure to see
-what is left without them.
+Such a list can fail without a word. Our first one had a backslash before the
+brackets of a folder named "Work (old)", the usual way to write them in a
+pattern, and skipped nothing there. Only the prompt itself showed it. Take
+the personal notes out of the figure to see what is left without them.
 
 The prompt also met a window of 4,096 tokens, which is what Ollama gives a
 model on this laptop unless it is asked for more. Ollama refused it, and
