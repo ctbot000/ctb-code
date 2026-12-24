@@ -252,8 +252,8 @@ Text comes in word by word. A call does not: Ollama sends it only once it is
 whole. While ornith writes a long file, nothing arrives at all, and from the
 outside a model hard at work looks the same as one that hangs.
 
-CTB Code does not even get to choose how long to wait. It talks to Ollama
-through `fetch`, which is built into Node, and `fetch` gives up on an answer
+And somebody always hangs up in the end. CTB Code talked to Ollama through
+`fetch`, which is built into Node, and `fetch` gives up on an answer
 [after 300 seconds without a byte](https://github.com/nodejs/undici/blob/main/docs/docs/api/Client.md).
 At the 16 tokens a second of the third scored run, that is a call of some
 4,850 tokens. The file that run asked for is 4,827, before the marks a call
@@ -261,9 +261,21 @@ puts around it.
 
 We gave ornith that task again with its thinking off. It said that it would
 create the file, and began to. Five minutes later the turn was over, with one
-word for a reason: *"terminated"*. CTB Code still has this limit. Until it is
-gone, a long call from a slow model fails however good it is, and asking for
-the file in parts is the way around.
+word for a reason: *"terminated"*. A long call from a slow model failed,
+however good it was.
+
+So CTB Code no longer hangs up on a server of your own
+([patientFetch](../src/main/providers/local-server.ts#export%20const%20patientFetch)).
+Claude Code has the same habit, and more than one clock. We put it in front
+of a server that said nothing for minutes, and turned its limits off one by
+one. It has four on a request, and with any one of them left on, it hung up.
+A fifth ends a subagent that has been silent for ten minutes. A lane on a
+local model now starts with all five off
+([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
+
+The price is that nobody notices a server that really hangs. That is left to
+you, and to the square button that stops a lane. On a server far away, the
+limits stay: there, five minutes of silence do mean that something broke.
 
 ## Knowing how is not knowing what
 

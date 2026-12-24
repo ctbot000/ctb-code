@@ -97,9 +97,15 @@ over at step 1, with a slightly longer conversation.
 - **Output limit.** If the answer is cut off mid-call, the truncated call is
   not run (it might parse as valid but incomplete JSON). The model is told
   what to send first and how many lines at a time
-  ([`shorterCall`](../src/main/agent/loop.ts#function%20shorterCall)). After
-  three such answers in a row the loop stops: each is as slow as an answer
-  can be, and leaves nothing behind.
+  ([`shorterCall`](../src/main/agent/loop.ts#function%20shorterCall)). An
+  answer can also reach the limit while the model is still thinking. Then
+  there is nothing to keep, and the loop asks for one small step, now
+  ([`askForOneStep`](../src/main/agent/loop.ts#private%20askForOneStep)).
+  After three such answers in a row, of either kind, the loop stops: each is
+  as slow as an answer can be, and leaves nothing behind.
+- **Silence.** A server that sends nothing for five minutes is given up,
+  except one of your own. A local model may be silent for longer and still be
+  at work ([`patientFetch`](../src/main/providers/local-server.ts#export%20const%20patientFetch)).
 
 ## Try it: step mode
 

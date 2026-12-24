@@ -5,9 +5,9 @@ import type { ModelProfile, Pricing, Usage } from './types'
 // so treat costs in the UI as estimates.
 
 const CLAUDE_PRICES: Record<string, Pricing> = {
-  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, source: 'Anthropic list price, 2026-11' },
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, source: 'Anthropic list price, 2026-11' },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, source: 'Anthropic list price, 2026-11' }
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: 'Anthropic list price, 2026-12' },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: 'Anthropic list price, 2026-12' },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.2, source: 'Anthropic list price, 2026-12' }
 }
 
 const GLM_PRICE: Pricing = { input: 1.4, output: 4.4, cacheRead: 0.26, source: 'docs.z.ai pricing, 2026-12-05' }
@@ -20,7 +20,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
   {
     id: 'local-ornith-1.5',
     label: 'Local · ornith-1.5:9b',
-    description: 'A 9B model on your Mac through Ollama: free, private and small enough for a 16 GB Mac. It thinks briefly before each step.',
+    description: 'A 9B model on your Mac through Ollama: free, private and small enough for a 16 GB Mac. It thinks before each step, sometimes for long.',
     engine: 'builtin',
     provider: 'ollama',
     model: 'ornith-1.5:9b',
@@ -119,14 +119,16 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
   {
     id: 'claude-code-local',
     label: 'Claude Code harness · local ornith-1.5',
-    description: "Claude Code's harness on a 9B local model via Ollama's Anthropic-compatible API. Its ~20k-token prompt needs OLLAMA_CONTEXT_LENGTH raised.",
+    description: "Claude Code's harness on a 9B local model via Ollama's Anthropic-compatible API. It needs twice the window of CTB Code's own loop.",
     engine: 'claude-agent-sdk',
     provider: 'anthropic',
     model: 'ornith-1.5:9b',
     baseUrl: DEFAULT_OLLAMA_URL,
     apiKeyEnv: '',
-    contextWindow: 32768,
-    maxOutputTokens: 4096,
+    // Claude Code keeps 13,000 tokens and the longest answer free, and its
+    // first prompt takes 14,000. This leaves about 22,000 for the work.
+    contextWindow: 65536,
+    maxOutputTokens: 16384,
     pricing: { input: 0, output: 0, source: 'runs locally' },
     badge: 'harness'
   }
@@ -143,28 +145,35 @@ export function emptyUsage(): Usage {
 }
 
 export function addUsage(a: Usage, b: Usage): Usage {
+  const hour = (a.cacheWrite1hTokens ?? 0) + (b.cacheWrite1hTokens ?? 0)
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    ...(hour ? { cacheWrite1hTokens: hour } : {}),
     reasoningTokens: a.reasoningTokens + b.reasoningTokens
   }
 }
 
 /**
  * What a request cost. `inputTokens` here are the uncached prompt tokens;
- * cache reads and writes are billed at their own rates. Reasoning tokens are
- * already part of `outputTokens` (both APIs bill thinking as output).
+ * cache reads and writes are billed at their own rates, and a write that is
+ * kept for an hour costs more than one kept for five minutes: Claude Code asks
+ * for the hour. Reasoning tokens are already part of `outputTokens` (both APIs
+ * bill thinking as output).
  */
 export function costOf(pricing: Pricing | undefined, usage: Usage): number {
   if (!pricing) return 0
   const perToken = (perMillion: number | undefined, fallback: number) => (perMillion ?? fallback) / 1_000_000
+  const hour = usage.cacheWrite1hTokens ?? 0
   return (
     usage.inputTokens * perToken(pricing.input, 0) +
     usage.outputTokens * perToken(pricing.output, 0) +
     usage.cacheReadTokens * perToken(pricing.cacheRead, pricing.input) +
-    usage.cacheWriteTokens * perToken(pricing.cacheWrite, pricing.input)
+    (usage.cacheWriteTokens - hour) * perToken(pricing.cacheWrite, pricing.input) +
+    // Profiles saved before this price was known have only the other one.
+    hour * perToken(pricing.cacheWrite1h, pricing.cacheWrite === undefined ? pricing.input : 2 * pricing.input)
   )
 }
 

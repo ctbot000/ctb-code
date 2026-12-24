@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES } from '@shared/models'
+import { isWindowedCopy } from './providers/ollama-window'
 
 // App settings, saved as JSON in the app's data folder. API keys are never
 // stored here: profiles name the environment variable that holds the key.
@@ -75,7 +76,7 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
   try {
     const res = await fetch(`${settings.ollamaUrl.replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(3000) })
     const body = (await res.json()) as { models?: { name: string }[] }
-    ollamaModels = (body.models ?? []).map((m) => m.name).sort()
+    ollamaModels = (body.models ?? []).map((m) => m.name).filter((name) => !isWindowedCopy(name)).sort()
     statuses.push({
       id: 'ollama',
       label: 'Ollama (local models)',

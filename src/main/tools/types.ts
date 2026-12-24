@@ -71,6 +71,11 @@ export class FileState {
     if (known === undefined) return 'never-read'
     return Math.abs(known - mtimeMs) < 1 ? 'ok' : 'changed'
   }
+
+  /** All of it, to save with the conversation. */
+  entries(): [path: string, mtimeMs: number][] {
+    return [...this.seen]
+  }
 }
 
 /** The JSON Schema the model is shown for a tool's input. */

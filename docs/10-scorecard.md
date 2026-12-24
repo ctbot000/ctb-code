@@ -269,28 +269,54 @@ only a model at work without its task
 is setup, but CTB Code knew what the lane needs and could have checked it
 before sending anything.
 
-### What this run asks of CTB Code
+### What changed in CTB Code after this run
 
-None of this is changed yet:
+All six problems it had shown are fixed:
 
-- **An answer that is all thinking.** Tell the model it ran out, and ask it
-  to write now, in parts, instead of ending the turn. The loop already does
-  this for a call that is cut off.
-- **Five silent minutes.** Do not hang up on a model that is writing a long
-  call. CTB Code's connection to Ollama ends after 300 seconds without a
-  byte, the default of Node's `fetch`, and Ollama sends a call only once it
-  is whole.
-- **A window for Claude Code on Ollama.** Check the window Ollama gives
-  before the first request, and make a copy of the model with a larger one
-  built in when it is too small.
-- **Personal instructions.** Keep `~/.claude` out of a Claude Code lane, as
-  Settings says. The lanes' folders are inside the home folder, and Claude
-  Code reads the instructions of every folder above the one it works in
-  ([its documentation](https://code.claude.com/docs/en/memory)).
-- **Cache prices.** Count what is written for an hour at the hour's price.
-- **Two local lanes, one model.** With a window of 32,768 on one lane and
-  4,096 on the other, Ollama loaded the model three times, and the first
-  lane lost what it had cached.
+- **An answer that is all thinking** does not end the turn. The loop leaves
+  it out, tells the model what happened, asks for one small step, and turns
+  the thinking off for the rest of the turn, where the model allows that
+  ([askForOneStep](../src/main/agent/loop.ts#private%20askForOneStep)).
+  Telling is not enough. Sent this run's request again with the new words and
+  its thinking on, ornith thought for another 16,384 tokens and 17 minutes.
+  With its thinking off, it had a plan after 34 seconds in one try, and began
+  a long call at once in another.
+- **Silence is not the end.** CTB Code no longer hangs up on a server of your
+  own
+  ([patientFetch](../src/main/providers/local-server.ts#export%20const%20patientFetch)).
+  Claude Code has five limits like it, and a lane on a local model starts
+  with all of them off
+  ([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
+- **A window that Claude Code can work in.** On Ollama, its lane runs on a
+  copy of the model with 65,536 tokens written in
+  ([withWindow](../src/main/providers/ollama-window.ts#export%20async%20function%20withWindow)).
+  It is told the size, so its meter is right and it summarizes in time.
+- **Personal instructions stay out.** A Claude Code lane gets a list of files
+  to skip, in the home folder and in every folder above the project, and
+  Claude Code's memory of your own sessions is off
+  ([projectOnlySettings](../src/main/engines/claude-code-lane.ts#export%20function%20projectOnlySettings)).
+  Settings can still let them in.
+- **The hour's price.** What is written to the cache for an hour is counted at
+  that price ([costOf](../src/shared/models.ts#export%20function%20costOf)).
+  The Sonnet lane of this run then comes to the $0.24 that Claude Code said.
+- **One window for one model.** With 32,768 tokens on one lane and 4,096 on
+  the other, Ollama had loaded ornith three times. Lanes on the same local
+  model now all get the largest window any of them needs
+  ([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
+
+Trying them with ornith showed two more, now fixed as well. The meters of a
+Claude Code lane on Ollama counted much of the prompt twice, because Ollama
+begins with an estimate and gives the real count at the end
+([mergeUsage](../src/main/engines/claude-agent-sdk.ts#export%20function%20mergeUsage)).
+And a lane that started again, after a restart of the app or for a larger
+window, had forgotten which files it had read, so its next `Edit` was refused
+([BuiltinState](../src/main/engines/builtin.ts#files:%20%5Bpath)).
+
+**Tried by hand, not scored.** Both local lanes side by side, on a bug of one
+line. Each found it, fixed it and ran the test, one in 82 seconds and the
+other in 87, and Ollama loaded the model once. Claude Code's first prompt was
+some 10,500 tokens, as ornith counts them; this run's would have been 21,596.
+The task of this run has not been tried again.
 
 ## 2026-12-22 · Streak stickers
 

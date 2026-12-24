@@ -132,14 +132,44 @@ that is too long is an error, which the loop can act on; with
 instead of pushing out the start of the conversation. (Both need Ollama
 0.12.6 or later; an older one ignores them.)
 
-Claude Code on a local model talks to Ollama's Anthropic-compatible endpoint,
-which cannot set `num_ctx` either. Its prompt alone is ~20k tokens, so start
-Ollama with a larger default: `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`.
-With a window that is larger but still too small, the model may never see
-your task. Claude Code sends a second system message after yours, and of a
-prompt that is too long, Ollama keeps the system messages and the last
-message. Yours is dropped, and nothing says so
-([One long prompt](../book/one-long-prompt.md)).
+### Claude Code on a local model
+
+Claude Code talks to Ollama's Anthropic-compatible endpoint, which has no
+field for the window either. There a model gets the window written into it,
+or Ollama's default. In one that is too small, the model may never see your
+task, and nothing says so ([One long prompt](../book/one-long-prompt.md)).
+
+So a Claude Code lane runs on a copy of the model that has the window written
+in, such as `ctb-code/ornith-1.5:9b-64k`. CTB Code makes it when the lane
+starts ([withWindow](../src/main/providers/ollama-window.ts#export%20async%20function%20withWindow)).
+The copy is a name and a few settings. It shares the model's files, so it
+takes no room of its own. To free the room the model takes, remove both.
+
+How large the window has to be follows from how Claude Code divides it
+([summarizesAt](../src/main/engines/claude-code-lane.ts#export%20function%20summarizesAt)).
+The lane's profile asks for 65,536 tokens, with answers of up to 16,384:
+
+| | Tokens |
+|---|---|
+| Claude Code's instructions and tools, and a short task | 14,000 |
+| Room for the work, until Claude Code summarizes the conversation | 22,152 |
+| Kept free for the longest answer (it counts up to 20,000) | 16,384 |
+| Kept free as a reserve | 13,000 |
+
+A profile that asks for less than Claude Code can work in gets what it needs.
+If the model cannot have that much, the lane says so instead of starting.
+Claude Code has to be told the size, too: it takes a model it does not know
+for one with a window of a million tokens, and would never summarize.
+
+### One model, one window
+
+Ollama keeps one copy of a model loaded, with one window. Two lanes that ask
+for different sizes make it load the model again every time they take turns,
+and read the whole conversation again. So lanes of a session that run on the
+same local model all get the largest window any of them asks for
+([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
+When a lane that needs more joins later, the others follow at their next
+message. A larger window takes more memory: `ollama ps` shows how much.
 
 ## Prompt caching: why re-sending is affordable
 

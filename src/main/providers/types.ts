@@ -27,6 +27,8 @@ export interface ModelRequest {
   tools: ToolSpec[]
   maxTokens: number
   effort?: Effort
+  /** False: answer without thinking first. Only for models that can turn it off for one request (Ollama's); others ignore it. */
+  think?: boolean
   signal: AbortSignal
 }
 
@@ -69,6 +71,8 @@ export interface Provider {
   prepare?(): Promise<string[]>
   /** The context window actually in effect, when prepare() learned it from the server. */
   readonly contextWindow?: number
+  /** Whether the model can answer without thinking first when asked to (ModelRequest.think). */
+  readonly canSkipThinking?: boolean
   /** Whether what `message` thought goes back to the model with it, and so takes up room in the window. */
   sendsThinking(message: AssistantMessage): boolean
   stream(request: ModelRequest, sink: StreamSink): Promise<ModelResponse>

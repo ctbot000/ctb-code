@@ -5,9 +5,10 @@
 //   node scripts/book-first-prompt.mjs <folder of a Claude Code lane>
 //
 // The loop's request is the recorded one of the run of 2026-12-24. Claude
-// Code's is taken here: it is started in the lane's folder as CTB Code starts
-// it, with the run's task, against a server of our own that keeps the request
-// and refuses it. It holds whatever instructions and notes Claude Code finds
+// Code's is taken here: it is started in the lane's folder as CTB Code did in
+// that run, with the same task, against a server of our own that keeps the
+// request and refuses it. (Since then a lane also gets projectOnlySettings.)
+// It holds whatever instructions and notes Claude Code finds
 // on this computer, so only the sizes of its parts are written down.
 // Writes book/data/first-prompt.json.
 import { createServer } from 'node:http'
@@ -93,7 +94,7 @@ async function claudeCode() {
     })
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
-  // As the lane started it (src/main/engines/claude-agent-sdk.ts): what it may do and ask decides which tools it has.
+  // As the lane started it then (src/main/engines/claude-agent-sdk.ts): what it may do and ask decides which tools it has.
   const env = harnessEnv({
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`,
     ANTHROPIC_AUTH_TOKEN: 'ollama',

@@ -124,7 +124,7 @@ export { IDLE_REQUESTS, REREAD_TIMES, TRIM_AT, TRIM_TO, WRAP_UP_LEFT } from '@sh
 
 export class AgentLoop {
   history: Message[] = []
-  private readonly fileState = new FileState()
+  readonly fileState = new FileState()
   private readonly specs: ToolSpec[]
   /** The size of the next prompt, from what the server counted in the last one. */
   private readonly size = new PromptSize()
@@ -179,8 +179,10 @@ export class AgentLoop {
       stopReason: ''
     }
     let turnUsage = emptyUsage()
-    /** Answers in a row, up to the last one, that were cut off in the middle of a tool call. */
+    /** Answers in a row, up to the last one, that were cut off before they could do anything. */
     let cutOff = 0
+    /** Whether the model may think before the next answer. */
+    let think = true
     this.reads.clear()
     this.rereadNoticed.clear()
     this.lastEditStep = 0
@@ -217,7 +219,8 @@ export class AgentLoop {
           messages: this.history,
           tools: this.specs,
           maxTokens: this.config.maxTokens,
-          effort: this.config.effort
+          effort: this.config.effort,
+          think
         }
         await this.host.gate('before_request', `Request #${step} to ${this.config.provider.model}`, {
           endpoint: this.config.provider.endpoint(),
@@ -237,9 +240,9 @@ export class AgentLoop {
 
         // 4. PARSE: keep the answer in the conversation, then look for tool calls.
         this.host.setPhase('parse')
-        this.history.push(response.message)
         for (const note of response.notes) this.notice('warn', note)
         const calls = toolCallsOf(response.message)
+        const said = textOf(response.message).trim()
         this.host.trace({
           kind: 'note',
           step,
@@ -248,6 +251,25 @@ export class AgentLoop {
           data: { stopReason: response.rawStopReason, usage: response.usage, servedBy: response.servedBy, blocks: response.message.blocks }
         })
 
+        // An answer that reached its limit did nothing if it was cut off in a
+        // tool call, or before it got past thinking. Then ask for less, and go on.
+        const cut = response.stopReason === 'max_tokens'
+        cutOff = cut && (calls.length || !said) ? cutOff + 1 : 0
+        if (cut && !calls.length && !said) {
+          // Thinking alone stays out of the conversation: Claude takes no
+          // message that ends in it, and Ollama is never sent any.
+          this.lastPromptTokens -= response.usage.outputTokens
+          if (cutOff === CUT_OFF_TIMES) {
+            stats.stopReason = 'max_tokens'
+            this.notice('warn', keptBeingCutOff(cutOff))
+            break
+          }
+          this.askForOneStep(step, response.usage.outputTokens, think)
+          think = false
+          continue
+        }
+        this.history.push(response.message)
+
         if (response.stopReason === 'refusal') {
           this.notice('error', 'The model declined to continue (stop reason: refusal).')
           stats.stopReason = 'refusal'
@@ -255,12 +277,11 @@ export class AgentLoop {
         }
         if (calls.length === 0) {
           // No tool calls: the model considers the task done (or is asking you something).
-          if (response.stopReason === 'max_tokens') {
+          if (cut) {
             const full = this.lastPromptTokens >= this.config.contextWindow - 16
             this.notice('warn', full ? 'The answer was cut off where the context window ends.' : 'The answer was cut off at the output token limit.')
           }
-          const said = textOf(response.message).trim()
-          if (!said && response.stopReason !== 'max_tokens') {
+          if (!said) {
             this.notice('warn', 'The model ended its turn without saying anything.')
           } else if (announcesAction(said)) {
             // The loop only continues when the model calls a tool; words are not actions.
@@ -281,14 +302,9 @@ export class AgentLoop {
         // 7. APPEND the results as the next user message, and go round again.
         this.host.setPhase('append')
         this.history.push({ role: 'user', blocks: results })
-        cutOff = response.stopReason === 'max_tokens' ? cutOff + 1 : 0
         if (cutOff === CUT_OFF_TIMES) {
           stats.stopReason = 'max_tokens'
-          this.notice(
-            'warn',
-            `${cutOff} answers in a row were too long and were cut off in the middle of a tool call, so the loop stopped. ` +
-              'Ask for the work in smaller parts, or give this model a higher output limit or a larger context window in Settings.'
-          )
+          this.notice('warn', keptBeingCutOff(cutOff))
           break
         }
       }
@@ -406,8 +422,7 @@ export class AgentLoop {
     // A call cut off by the output limit may parse as a valid, truncated object.
     // Never run it; tell the model instead.
     if (response.stopReason === 'max_tokens') {
-      const left = this.config.contextWindow - this.size.tokens(this.promptChars(this.lastSystemPrompt, this.history))
-      const lines = linesPerCall(Math.min(this.config.maxTokens, left), this.size.charsPerToken)
+      const lines = this.linesToAskFor()
       calls.forEach((call, i) => {
         const content = `Not run: the answer was too long, and was cut off before this call was complete. ${shorterCall(call.name, lines)}`
         this.host.patchItem(itemIds[i]!, { status: 'error', result: content, isError: true })
@@ -519,6 +534,31 @@ export class AgentLoop {
       const message = error instanceof ToolError ? error.message : `${tool.name} failed: ${error instanceof Error ? error.message : String(error)}`
       return fail(clip(message, longest))
     }
+  }
+
+  /** After an answer that was cut off: how many lines of a file to ask for in the next one. */
+  private linesToAskFor(): number {
+    const left = this.config.contextWindow - this.size.tokens(this.promptChars(this.lastSystemPrompt, this.history))
+    return linesPerCall(Math.min(this.config.maxTokens, left), this.size.charsPerToken)
+  }
+
+  /**
+   * After an answer that was all thinking: have the model act instead, one
+   * small step at a time. Told only that, a small model may think its way to
+   * the limit again, and on a local one that takes many minutes. So for the
+   * rest of the turn it answers without thinking first, where it can.
+   */
+  private askForOneStep(step: number, tokens: number, wasThinking: boolean): void {
+    const spent = (tokens || this.config.maxTokens).toLocaleString('en-US')
+    this.remind(
+      step + 1,
+      `Your last answer was cut off after ${spent} tokens, while you were still thinking. Nothing of it was kept, and nothing was done. ` +
+        'Do not think it all through again: take the first small step now. ' +
+        `To write something long, write the file with only its first part, at most ${this.linesToAskFor()} lines, and add the rest with Edit in your next answers. ` +
+        'Leave checking to a command or a test. If no tool is needed, just give your answer.',
+      `The answer was cut off after ${spent} tokens, before the model got past thinking, so nothing was said or done. Asked it to take one small step now` +
+        (wasThinking && this.config.provider.canSkipThinking ? ', and to go on without thinking first for the rest of this turn.' : '.')
+    )
   }
 
   /** Find each call's transcript item (created while streaming), or create one. */
@@ -684,7 +724,7 @@ export class AgentLoop {
     const messages = [...this.history, userText(SUMMARY_PROMPT)]
     this.fit(system, messages, false)
     const response = await this.send(
-      { system, messages, tools: this.specs, maxTokens: Math.min(8000, this.config.maxTokens), effort: 'low', signal },
+      { system, messages, tools: this.specs, maxTokens: Math.min(8000, this.config.maxTokens), effort: 'low', think: false, signal },
       SILENT_SINK,
       false
     )
@@ -953,6 +993,14 @@ function shorterCall(tool: string, lines: number): string {
     default:
       return 'Send a shorter call, and do the rest in your next answers.'
   }
+}
+
+/** Why the loop stops after CUT_OFF_TIMES answers that did nothing. */
+function keptBeingCutOff(times: number): string {
+  return (
+    `${times} answers in a row were too long and were cut off before they did anything, so the loop stopped. ` +
+    'Ask for the work in smaller parts, or give this model a higher output limit or a larger context window in Settings.'
+  )
 }
 
 function isReadOnly(tools: Tool<any>[], call: ToolCallBlock): boolean {

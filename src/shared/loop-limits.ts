@@ -8,7 +8,7 @@ export const WRAP_UP_LEFT = 5
 export const IDLE_REQUESTS = 20
 /** Reading the same lines this many times in one turn earns a remark. */
 export const REREAD_TIMES = 3
-/** This many answers in a row cut off in the middle of a tool call end the turn. */
+/** This many answers in a row, cut off before they did anything (in a tool call, or while still thinking), end the turn. */
 export const CUT_OFF_TIMES = 3
 /** Old tool results are trimmed when the conversation passes this share of the window… */
 export const TRIM_AT = 0.7

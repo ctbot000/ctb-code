@@ -77,6 +77,13 @@ From `start()` in the engine:
 - `settingSources: ["project", "local"]`: the project's `CLAUDE.md` and
   `.claude/settings.json` apply, your personal `~/.claude` does not, so all
   lanes get the same instructions. Settings can turn your own on.
+- `settings: {claudeMdExcludes: […], autoMemoryEnabled: false}`: for your
+  notes, leaving `user` out is not enough. Claude Code reads the `CLAUDE.md`
+  of every folder above the one it works in, and your home folder is one of
+  them, with `~/.claude/CLAUDE.md` in it. It also brings along what it has
+  remembered from your own sessions in the folder. These two settings keep
+  both out
+  ([projectOnlySettings](../src/main/engines/claude-code-lane.ts#export%20function%20projectOnlySettings)).
 - `includePartialMessages: true`: send the stream events.
 - `canUseTool`: called when Claude Code's rules say *ask*.
 - `resume`: the saved session id, so a lane picks up its conversation after
@@ -91,14 +98,28 @@ a different model:
 ```
 ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
 ANTHROPIC_AUTH_TOKEN=<your Z.ai key>
-ANTHROPIC_MODEL=glm-5.4             # plus the opus/sonnet/haiku defaults
-CLAUDE_CODE_SUBAGENT_MODEL=glm-5.4  # subagents too
+ANTHROPIC_MODEL=glm-5.4                 # plus the opus/sonnet/haiku defaults
+CLAUDE_CODE_SUBAGENT_MODEL=glm-5.4      # subagents too
+CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000  # the model's window
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=32768     # its longest answer
 ```
 
 That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 "GLM-5.4 · Z.ai" lane, the same model in CTB Code's loop: what differs is the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
+
+A model on your own computer needs two things more:
+
+- **Its window.** Claude Code cannot ask Ollama for one, so the lane runs on
+  a copy of the model that has it written in
+  ([The context window](05-context-window.md)).
+- **Patience.** Claude Code gives up on an answer after five minutes without
+  a byte, and on a subagent after ten. A local model can be silent for longer
+  than that and still be at work: reading a long prompt, or writing a long
+  tool call, which Ollama sends only once it is whole. So the lane turns
+  those limits off
+  ([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
 
 ## A clean environment
 

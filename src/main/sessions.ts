@@ -21,6 +21,7 @@ import { BuiltinEngine } from './engines/builtin'
 import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
 import type { Engine } from './engines/types'
 import { Lane } from './lane'
+import { sharedWindow, wantedWindow } from './providers/ollama-window'
 import type { SettingsStore } from './settings'
 import { appendTraceLog, readTraceLog, savedTrace, traceLogPath, type TraceLine } from './trace-log'
 import { createWorkdir, removeWorkdir, workdirDiff, type Workdir } from './workspace'
@@ -49,8 +50,11 @@ interface SavedSession {
 
 interface LiveSession {
   meta: Omit<SavedSession, 'lanes' | 'version'>
-  /** `logged`: how many of the lane's trace entries are in the trace log already. */
-  lanes: Map<string, { lane: Lane; workdir: Workdir; logged: number }>
+  /**
+   * `logged`: how many of the lane's trace entries are in the trace log already.
+   * `window`: the context window its engine was started with, once it has been.
+   */
+  lanes: Map<string, { lane: Lane; workdir: Workdir; logged: number; window?: number }>
   order: string[]
 }
 
@@ -223,15 +227,37 @@ export class SessionManager {
     return new Lane(snapshot, engineState, {
       emit: (laneId, seq, body) => this.queue({ sessionId, laneId, seq, body }),
       changed: () => this.markDirty(sessionId),
-      createEngine: (lane) => this.createEngine(lane, lane.snapshot.profile, workdir),
+      createEngine: (lane) => this.createEngine(session, lane, workdir),
+      isOutdated: (lane) => this.windowFor(session, lane) > (session.lanes.get(lane.laneId)?.window ?? Infinity),
       build: this.build
     })
   }
 
-  private async createEngine(lane: Lane, profile: ModelProfile, workdir: Workdir): Promise<Engine> {
+  private async createEngine(session: LiveSession, lane: Lane, workdir: Workdir): Promise<Engine> {
     const settings = this.settings.get()
-    if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, settings, workdir.path, lane.engineState)
-    return BuiltinEngine.create(lane, profile, settings, { path: workdir.path, isGitRepo: workdir.isGitRepo, branch: workdir.branch }, lane.engineState)
+    const { profile } = lane.snapshot
+    const contextWindow = this.windowFor(session, lane)
+    const entry = session.lanes.get(lane.laneId)
+    if (entry) entry.window = contextWindow
+    if (contextWindow > wantedWindow(profile) && contextWindow !== lane.snapshot.meters.contextWindow) {
+      lane.notice('info', `This lane gets a window of ${contextWindow.toLocaleString('en-US')} tokens, as much as another lane on ${profile.model} needs. With two sizes, Ollama would load the model anew every time the lanes take turns.`)
+    }
+    if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, contextWindow, settings, workdir.path, lane.engineState)
+    return BuiltinEngine.create(lane, { ...profile, contextWindow }, settings, { path: workdir.path, isGitRepo: workdir.isGitRepo, branch: workdir.branch }, lane.engineState)
+  }
+
+  /**
+   * The context window for a lane, now. Lanes on the same local model all get
+   * the largest one that any of them asks for or already has. A lane that runs
+   * with a smaller one finds out at its next message, and starts its engine anew.
+   */
+  private windowFor(session: LiveSession, lane: Lane): number {
+    const others = [...session.lanes.values()].filter((entry) => entry.lane !== lane)
+    return sharedWindow(
+      lane.snapshot.profile,
+      others.map(({ lane: { snapshot }, window = 0 }) => ({ ...snapshot.profile, contextWindow: Math.max(snapshot.profile.contextWindow, window) })),
+      this.settings.get().ollamaUrl
+    )
   }
 
   // ── commands ───────────────────────────────────────────────────────────────

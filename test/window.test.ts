@@ -181,6 +181,43 @@ describe('an answer that is cut off', () => {
     expect(await cutAt(2423, 16384)).toEqual(['The answer was cut off at the output token limit.'])
   })
 
+  it('goes on when it was all thinking: without it, and with one small step to take now', async () => {
+    // Request 2 of the third scored run: 16,384 tokens of thinking, and the turn ended there.
+    const sent: Body[] = []
+    const { loop, stats, items, notices } = await run((body, n) => {
+      sent.push(body)
+      if (n === 1) return { calls: [{ name: 'Read', args: { file_path: FILES[0] } }] }
+      return n === 2 ? { thinking: 'What about "accommodate"? '.repeat(40), cut: true, outputTokens: 16384 } : { text: 'Done.' }
+    })
+    expect(stats[0]).toMatchObject({ steps: 3, stopReason: 'stop' })
+    const [, before, after] = sent.map((body) => body.messages!)
+    expect(after!.slice(0, before!.length)).toEqual(before)
+    expect(after!.slice(before!.length)).toEqual([
+      { role: 'user', content: expect.stringMatching(/^\[CTB Code: Your last answer was cut off after 16,384 tokens, while you were still thinking\..* at most 200 lines, .*\]$/) }
+    ])
+    // The transcript keeps the thinking, and says what happened to it.
+    expect(items.filter((i) => i.kind === 'thinking')).toHaveLength(1)
+    expect(notices).toEqual([
+      'The answer was cut off after 16,384 tokens, before the model got past thinking, so nothing was said or done. Asked it to take one small step now.'
+    ])
+    expect(loop.history.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  })
+
+  it('stops after three in a row that did nothing, and can go on from there', async () => {
+    const half = { calls: [{ name: 'Write', args: { file_path: 'half.js', content: 'x' } }], cut: true }
+    const thought = { thinking: 'On and on.', cut: true, outputTokens: 16384 }
+    const { loop, stats, notices } = await run((_, n) => [thought, half, thought][n - 1] ?? { text: 'Going on.' }, [TASK, 'continue'])
+    expect(stats.map((s) => [s.steps, s.stopReason])).toEqual([[3, 'max_tokens'], [1, 'stop']])
+    expect(notices.at(-1)).toMatch(/^3 answers in a row were too long and were cut off before they did anything, so the loop stopped\./)
+    // The call has its result, and no message is empty.
+    expect(loop.history.map((m) => m.blocks.map((b) => b.type))).toEqual([['text', 'text'], ['tool_call'], ['tool_result'], ['text'], ['text']])
+  })
+
+  it('ends the turn as before when it got as far as saying something', async () => {
+    const { stats } = await run(() => ({ thinking: 'Hm.', text: 'First of all,', cut: true }))
+    expect(stats[0]).toMatchObject({ steps: 1, stopReason: 'length' })
+  })
+
   it('runs no call that was cut off, even one that reads as whole, and asks for less the fuller the window is', async () => {
     const half: MockAnswer = { calls: [{ name: 'Write', args: { file_path: 'half.js', content: 'export const a = [' } }] }
     const asked = async (prompt: string, cut: string) => {

@@ -1,0 +1,122 @@
+import { existsSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+// What a Claude Code lane is started with, beyond the SDK's own options: the
+// environment that points it at another model and tells it that model's
+// limits, and the settings that keep your personal notes out of the lane.
+//
+// Only Node's own modules are used here, so scripts can load this file as it is.
+
+// ── another model ────────────────────────────────────────────────────────────
+
+/** A model that is not Claude, behind a server that speaks Anthropic's API. */
+export interface OtherModel {
+  baseUrl: string
+  model: string
+  /** The server's key. A server of your own needs none. */
+  key?: string
+  /** The server is on this computer or its network, so it may be silent for a long time (providers/local-server.ts). */
+  local: boolean
+  contextWindow: number
+  maxOutputTokens: number
+}
+
+export function otherModelEnv(other: OtherModel): Record<string, string> {
+  return {
+    ANTHROPIC_BASE_URL: other.baseUrl,
+    // Bearer token for the other server. Setting it also keeps Claude Code
+    // from sending your Claude login to a server that is not Anthropic's.
+    ANTHROPIC_AUTH_TOKEN: other.key ?? 'ollama',
+    ANTHROPIC_API_KEY: '',
+    ANTHROPIC_MODEL: other.model,
+    // Claude Code also calls a small "fast" model (titles, summaries) and
+    // subagents; send all of them to the same model.
+    ANTHROPIC_DEFAULT_OPUS_MODEL: other.model,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: other.model,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: other.model,
+    CLAUDE_CODE_SUBAGENT_MODEL: other.model,
+    // It takes a model it does not know for one with a window of a million
+    // tokens, and would never see that the conversation no longer fits.
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(other.contextWindow),
+    CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(other.maxOutputTokens),
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    ...(other.local ? NEVER_HANG_UP : { API_TIMEOUT_MS: '600000' })
+  }
+}
+
+/** Every limit Claude Code 2.1.337 has on how long an answer may be silent, off. With any one of them left on, it hung up on a server that was still at work. */
+const NEVER_HANG_UP = {
+  API_TIMEOUT_MS: '0',
+  API_FORCE_IDLE_TIMEOUT: '0',
+  CLAUDE_ENABLE_STREAM_WATCHDOG: '0',
+  CLAUDE_ENABLE_BYTE_WATCHDOG: '0',
+  CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: String(24 * 3600 * 1000)
+}
+
+// How Claude Code 2.1.337 divides a window: it summarizes the conversation as
+// soon as less is left than the longest answer and a reserve.
+const RESERVE = 13_000
+const LONGEST_ANSWER_COUNTED = 20_000
+/** Its instructions, tools and a short task, in a small model's tokens. */
+const FIRST_PROMPT = 14_000
+/** What the work itself needs before the first summary: a few files, a few answers. */
+const ROOM_TO_WORK = 8_000
+
+/** How long the conversation can get before Claude Code summarizes it. */
+export function summarizesAt(contextWindow: number, maxOutputTokens: number): number {
+  return contextWindow - Math.min(maxOutputTokens, LONGEST_ANSWER_COUNTED) - RESERVE
+}
+
+/**
+ * The smallest window Claude Code can work in. In a smaller one it would have
+ * to summarize before it had done anything, or its first prompt would not
+ * even fit.
+ */
+export function smallestWindow(maxOutputTokens: number): number {
+  const tokens = FIRST_PROMPT + ROOM_TO_WORK - summarizesAt(0, maxOutputTokens)
+  return Math.ceil(tokens / 4096) * 4096
+}
+
+// ── only the project's instructions ──────────────────────────────────────────
+
+/** The files Claude Code reads notes from, in the lane's folder and in every folder above it. */
+const NOTES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/CLAUDE.md', '.claude/AGENTS.md', '.claude/rules/**']
+
+/**
+ * Settings for a lane that should read the project's instructions and nothing
+ * of yours. Leaving 'user' out of the SDK's settingSources is not enough: it
+ * stops ~/.claude/settings.json, but Claude Code also looks for notes in every
+ * folder above the lane's, and one of those is your home folder, where
+ * ~/.claude/CLAUDE.md then counts as the notes of a project. What it has
+ * remembered from your own sessions in the folder (auto memory) comes along
+ * as well.
+ */
+export function projectOnlySettings(cwd: string): { autoMemoryEnabled: false; claudeMdExcludes: string[] } {
+  const excludes = new Set(NOTES.map((file) => join(asPattern(homedir()), file)))
+  // The folder's name may lead through a link: Claude Code can see either path.
+  for (const folder of [cwd, realpathSync(cwd)]) {
+    for (let dir = projectRoot(folder); dirname(dir) !== dir; ) {
+      dir = dirname(dir)
+      for (const file of NOTES) excludes.add(join(asPattern(dir), file))
+    }
+  }
+  return { autoMemoryEnabled: false, claudeMdExcludes: [...excludes] }
+}
+
+/** The nearest folder, from this one upward, that is a git checkout; without one, the folder itself. */
+function projectRoot(folder: string): string {
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return folder
+  }
+}
+
+/**
+ * A path as a glob pattern. Claude Code does not take a backslash before a
+ * character with a meaning of its own, as in "Work (old)", so a ? stands in
+ * for it: any one character.
+ */
+function asPattern(path: string): string {
+  return path.replace(/[\\*?[\]{}()!+@|]/g, '?')
+}

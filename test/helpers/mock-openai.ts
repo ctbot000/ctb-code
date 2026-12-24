@@ -22,6 +22,8 @@ interface MockCall {
 
 /** One answer: some text, and optionally tool calls. Or a refusal. */
 export interface MockAnswer {
+  /** What it thinks first, as `reasoning_content`. */
+  thinking?: string
   text?: string
   call?: MockCall
   calls?: MockCall[]
@@ -66,6 +68,7 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       const out: string[] = [chunk({ role: 'assistant', content: '' })]
+      if (answer.thinking) out.push(chunk({ reasoning_content: answer.thinking }))
       for (const word of (answer.text ?? '').split(/(?<= )/)) if (word) out.push(chunk({ content: word }))
       const calls = answer.calls ?? (answer.call ? [answer.call] : [])
       const cut = answer.cut === true ? 'length' : answer.cut

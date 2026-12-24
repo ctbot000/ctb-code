@@ -24,6 +24,8 @@ export interface OpenAIOptions {
   apiKey: string
   flavor: OpenAIFlavor
   fetch?: typeof fetch
+  /** How long to wait for an answer to begin, in milliseconds (the SDK's own: 10 minutes). */
+  timeout?: number
   /** Z.ai says the key can pay for nothing here: another endpoint may take it now. */
   onNoCredit?: () => void
 }
@@ -46,7 +48,7 @@ export class OpenAIProvider implements Provider {
     readonly model: string,
     private readonly options: OpenAIOptions
   ) {
-    this.client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey || 'none', fetch: options.fetch, maxRetries: 2 })
+    this.client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey || 'none', fetch: options.fetch, timeout: options.timeout, maxRetries: 2 })
   }
 
   endpoint(): string {
@@ -176,11 +178,6 @@ export class OpenAIProvider implements Provider {
     blocks.push(...toolCalls)
 
     const stopReason = mapFinishReason(finishReason, toolCalls.length > 0)
-    if (stopReason === 'max_tokens' && !answer.trim() && toolCalls.length === 0) {
-      notes.push(
-        'The answer stopped at the token limit with no text and no tool call: the model spent the whole budget thinking. Lower the effort or raise max tokens.'
-      )
-    }
     if (finishReason === 'sensitive') notes.push('Z.ai stopped the answer: its content filter flagged it ("sensitive").')
 
     const zai = this.options.flavor === 'zai'

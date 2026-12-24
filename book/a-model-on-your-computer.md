@@ -105,6 +105,15 @@ six times the size, and Ollama refused it. Two lanes on one local model
 should ask for the same window, and it has to be one that the larger harness
 fits ([One long prompt](one-long-prompt.md) shows both).
 
+They do now. A lane looks at the others in its session before it asks, and
+takes the largest window any of them needs
+([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
+With Claude Code among them that is 65,536 tokens, and 2 GiB of cache
+instead of 1. We had both lanes fix a small bug side by side. Ollama loaded
+the model once and kept it. It worked for one lane at a time, but neither
+lost its place: while the first lane waited, Ollama read the whole of Claude
+Code's first prompt, and then only 67 new tokens of the first lane's 2,298.
+
 ## Local or hosted
 
 From that one run:

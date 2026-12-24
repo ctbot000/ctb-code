@@ -129,7 +129,7 @@ goes to the same provider.
   `tool_stream: true` (stream tool arguments), `reasoning_effort`.
 - **Any OpenAI-compatible server**: `stream_options.include_usage`, so the
   last chunk carries token counts (retried without it if a server refuses).
-- **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think: true` for
+- **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
   ([The context window](05-context-window.md)).

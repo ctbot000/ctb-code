@@ -18,6 +18,8 @@ import type { Engine, LaneHost } from './types'
 interface BuiltinState {
   history: Message[]
   rules: string[]
+  /** What the model has read, so that it may still edit it. */
+  files: [path: string, mtimeMs: number][]
 }
 
 export interface WorkdirInfo {
@@ -97,8 +99,10 @@ export class BuiltinEngine implements Engine {
     const state = saved as Partial<BuiltinState> | undefined
     if (state?.history?.length) loop.history = state.history
     for (const rule of state?.rules ?? []) gate.rules.add(rule)
+    for (const [path, mtimeMs] of state?.files ?? []) loop.fileState.record(path, mtimeMs)
 
     engine = new BuiltinEngine(host, loop, gate)
+    host.setContextWindow(profile.contextWindow)
     host.trace({
       kind: 'note',
       title: `Built-in agent loop ready: ${provider.endpoint()}`,
@@ -126,7 +130,7 @@ export class BuiltinEngine implements Engine {
   }
 
   saveState(): BuiltinState {
-    return { history: this.loop.history, rules: [...this.gate.rules] }
+    return { history: this.loop.history, rules: [...this.gate.rules], files: this.loop.fileState.entries() }
   }
 
   async dispose(): Promise<void> {}

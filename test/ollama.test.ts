@@ -11,11 +11,11 @@ import { recordingHost } from './helpers/loop-host'
 // The local lane's adapter against a stand-in for Ollama: /api/show for what
 // the model can do, and /api/chat streaming newline-delimited JSON.
 
-function fakeOllama(chat: object[] | Response | ((request: number) => object[]), sent: Array<Record<string, unknown>> = []): typeof fetch {
+function fakeOllama(chat: object[] | Response | ((request: number) => object[]), sent: Array<Record<string, unknown>> = [], can: string[] = []): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/api/show')) {
-      return Response.json({ capabilities: ['completion', 'tools'], model_info: { 'qwen35.context_length': 262144 } })
+      return Response.json({ capabilities: ['completion', 'tools', ...can], model_info: { 'qwen35.context_length': 262144 } })
     }
     if (url.endsWith('/api/chat')) {
       sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
@@ -86,6 +86,50 @@ describe('a full window', () => {
   })
 })
 
+/** A turn of the loop: what the model is sent, and what the transcript shows. */
+async function turn(chat: (request: number) => object[], can: string[] = []) {
+  const sent: Array<Record<string, unknown>> = []
+  const { host, items, notices } = recordingHost()
+  const loop = new AgentLoop(
+    {
+      provider: new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent, can) }),
+      tools: TOOLS,
+      cwd: tmpdir(),
+      system: () => 'You are a test.',
+      gate: new PermissionGate('acceptEdits'),
+      maxSteps: 12,
+      maxTokens: 16384,
+      contextWindow: 32768,
+      env: process.env,
+      canTrimHistory: true
+    },
+    host
+  )
+  const stats = await loop.runTurn('Write a poem of 400 lines.', new AbortController().signal)
+  return { loop, stats, sent, notices: notices(), items: [...items.values()] }
+}
+
+describe('an answer that was all thinking', () => {
+  const thought = [
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', thinking: 'A rhyme for "orange"…' }, done: false },
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'length', prompt_eval_count: 9382, eval_count: 16384 }
+  ]
+
+  it('has the model answer without thinking for the rest of the turn, and think again in the next', async () => {
+    const { loop, stats, sent, notices } = await turn((n) => (n === 1 ? thought : chatOf({ prompt_eval_count: 9528 })), ['thinking'])
+    expect(stats).toMatchObject({ steps: 2, stopReason: 'stop' })
+    expect(notices.at(-1)).toMatch(/Asked it to take one small step now, and to go on without thinking first for the rest of this turn\.$/)
+    await loop.runTurn('And now one of 10 lines.', new AbortController().signal)
+    expect(sent.map((body) => body.think)).toEqual([true, false, true])
+  })
+
+  it('asks a model that cannot think for no such thing', async () => {
+    const { sent, notices } = await turn((n) => (n === 1 ? thought : chatOf({ prompt_eval_count: 9528 })))
+    expect(sent.map((body) => 'think' in body)).toEqual([false, false])
+    expect(notices.at(-1)).toMatch(/Asked it to take one small step now\.$/)
+  })
+})
+
 describe('an answer cut off in the middle of a tool call', () => {
   // Ollama 0.40.22, word for word, for a Write cut off by num_predict: the
   // text, then this in place of the last chunk.
@@ -116,28 +160,6 @@ describe('an answer cut off in the middle of a tool call', () => {
     await expect(ask(fakeOllama(cutOff(broken)))).rejects.toThrow(new ProviderError(`Ollama error: ${broken}`))
   })
 
-  /** A turn of the loop: what the model is sent, and what the transcript shows. */
-  async function turn(chat: (request: number) => object[]) {
-    const sent: Array<Record<string, unknown>> = []
-    const { host, items, notices } = recordingHost()
-    const loop = new AgentLoop(
-      {
-        provider: new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent) }),
-        tools: TOOLS,
-        cwd: tmpdir(),
-        system: () => 'You are a test.',
-        gate: new PermissionGate('acceptEdits'),
-        maxSteps: 12,
-        maxTokens: 16384,
-        contextWindow: 32768,
-        env: process.env,
-        canTrimHistory: true
-      },
-      host
-    )
-    const stats = await loop.runTurn('Write a poem of 400 lines.', new AbortController().signal)
-    return { loop, stats, sent, notices: notices(), items: [...items.values()] }
-  }
   const cutIn = (tool: string) => cutOff(`llama-server returned invalid tool call arguments for "${tool}": unexpected end of JSON input`)
 
   it('does not end the turn: the model hears how to go on', async () => {
@@ -164,7 +186,7 @@ describe('an answer cut off in the middle of a tool call', () => {
   it('ends the turn when it keeps happening', async () => {
     const { loop, stats, notices } = await turn(() => cutIn('Write'))
     expect(stats).toMatchObject({ steps: CUT_OFF_TIMES, stopReason: 'max_tokens' })
-    expect(notices.at(-1)).toMatch(/^3 answers in a row were too long and were cut off in the middle of a tool call, so the loop stopped\./)
+    expect(notices.at(-1)).toMatch(/^3 answers in a row were too long and were cut off before they did anything, so the loop stopped\./)
     // Every call has its result, so the conversation can go on.
     expect(loop.history.at(-1)!.blocks).toMatchObject([{ type: 'tool_result', name: 'Write', isError: true }])
   })

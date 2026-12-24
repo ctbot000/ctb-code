@@ -23,6 +23,8 @@ export interface AnthropicOptions {
   baseURL?: string
   apiKey?: string
   fetch?: typeof fetch
+  /** How long to wait for an answer to begin, in milliseconds (the SDK's own: 10 minutes). */
+  timeout?: number
 }
 
 export class AnthropicProvider implements Provider {
@@ -41,6 +43,7 @@ export class AnthropicProvider implements Provider {
         baseURL: options.baseURL || undefined,
         apiKey: options.apiKey || undefined,
         fetch: options.fetch,
+        timeout: options.timeout,
         maxRetries: 2
       })
     } catch (error) {
@@ -141,11 +144,13 @@ export class AnthropicProvider implements Provider {
       }
     })
 
+    const hour = final.usage.cache_creation?.ephemeral_1h_input_tokens
     const usage: Usage = {
       inputTokens: final.usage.input_tokens ?? 0,
       outputTokens: final.usage.output_tokens ?? 0,
       cacheReadTokens: final.usage.cache_read_input_tokens ?? 0,
       cacheWriteTokens: final.usage.cache_creation_input_tokens ?? 0,
+      ...(hour ? { cacheWrite1hTokens: hour } : {}),
       // Anthropic bills thinking inside output_tokens and does not split it out.
       reasoningTokens: 0
     }

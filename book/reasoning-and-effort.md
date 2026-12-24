@@ -134,6 +134,34 @@ file without its long parts, and to add those a piece at a time. The next
 answer began: *"I'll write the file in parts. First the 40 original words."*
 There our time for the try ran out.
 
+## When the thinking runs out
+
+In the run, the loop took an answer that was all thinking for the end of the
+turn. It should have done what it does for a call that is cut off: say what
+happened, and ask for something smaller.
+
+Is saying it enough? We sent ornith the request from the run again, with a
+few sentences added: your last answer was cut off while you were still
+thinking, nothing of it was kept, take the first small step now. With its
+thinking on, it thought for another 16,384 tokens and 17 minutes, and was cut
+off again. With its thinking off, it answered in 34 seconds, with a plan of the
+work. In a second try it went straight to a long call, and our script, not
+CTB Code, hung up on it after five minutes. These are three tries and no
+measurement, but the first one is too dear to repeat.
+
+So the loop now does both. It leaves the lost answer out, tells the model
+what happened, and turns the thinking off for the rest of the turn
+([askForOneStep](../src/main/agent/loop.ts#private%20askForOneStep)). To see
+that work without waiting 17 minutes, we allowed ornith only 700 tokens an
+answer, and asked for a list of 40 animals with five rules. The first answer
+was all thinking. The second began: *"I'll write the file in parts, then
+verify with a script."* Seven seconds after the first had been cut off, the
+beginning of the file was on the disk.
+
+Not every model can be told. GLM-5.4 always thinks, and Claude decides for
+itself, so there the words have to do. If three answers in a row are cut off
+before they did anything, the loop stops, as it does for calls.
+
 ## Setting the effort
 
 How much a model thinks can be set, but the settings differ:
@@ -153,7 +181,8 @@ costs more, takes longer, and leaves less room for the answer.
 
 In CTB Code, a profile for Claude or GLM has an *Effort* setting. A local
 model has none: when a model can think, CTB Code turns its thinking on
-([ollama.ts](../src/main/providers/ollama.ts#think:%20true)).
+([ollama.ts](../src/main/providers/ollama.ts#think:%20request.think)), and
+off again only when it has used up a whole answer.
 
 ## Writing a task that needs less of it
 

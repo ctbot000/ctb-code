@@ -42,7 +42,22 @@ export interface OllamaOptions {
 
 export interface OllamaModelInfo {
   capabilities: string[]
+  /** The longest window the model was made for. */
   maxContext: number | null
+  /** The window written into the model, for requests that name none. */
+  numCtx: number | null
+}
+
+/** What Ollama knows about a model (POST /api/show). */
+export async function modelInfo(client: Ollama, model: string): Promise<OllamaModelInfo> {
+  const shown = await client.show({ model })
+  const info = (shown.model_info ?? {}) as unknown as Record<string, unknown>
+  const contextKey = Object.keys(info).find((k) => k.endsWith('.context_length'))
+  return {
+    capabilities: (shown as { capabilities?: string[] }).capabilities ?? [],
+    maxContext: contextKey ? Number(info[contextKey]) : null,
+    numCtx: Number(/^num_ctx\s+(\d+)/m.exec(shown.parameters ?? '')?.[1]) || null
+  }
 }
 
 export class OllamaProvider implements Provider {
@@ -63,6 +78,10 @@ export class OllamaProvider implements Provider {
     return this.numCtx
   }
 
+  get canSkipThinking(): boolean {
+    return this.info?.capabilities.includes('thinking') ?? false
+  }
+
   /** Never: toOllamaMessages leaves it out. */
   sendsThinking(): boolean {
     return false
@@ -76,11 +95,8 @@ export class OllamaProvider implements Provider {
   async prepare(): Promise<string[]> {
     const notes: string[] = []
     try {
-      const shown = await this.client.show({ model: this.model })
-      const modelInfo = (shown.model_info ?? {}) as unknown as Record<string, unknown>
-      const contextKey = Object.keys(modelInfo).find((k) => k.endsWith('.context_length'))
-      const maxContext = contextKey ? Number(modelInfo[contextKey]) : null
-      this.info = { capabilities: (shown as { capabilities?: string[] }).capabilities ?? [], maxContext }
+      this.info = await modelInfo(this.client, this.model)
+      const { maxContext } = this.info
       if (maxContext && this.numCtx > maxContext) this.numCtx = maxContext
       notes.push(
         `Ollama: ${this.model} supports up to ${maxContext ?? '?'} tokens; asking for num_ctx=${this.numCtx} (Ollama's default would be 4096).`
@@ -99,7 +115,6 @@ export class OllamaProvider implements Provider {
   }
 
   buildBody(request: Omit<ModelRequest, 'signal'>): ChatRequest & { truncate: boolean; shift: boolean } {
-    const thinks = this.info?.capabilities.includes('thinking') ?? false
     return {
       model: this.model,
       messages: toOllamaMessages(request.system, request.messages),
@@ -111,7 +126,7 @@ export class OllamaProvider implements Provider {
             }))
           }
         : {}),
-      ...(thinks ? { think: true } : {}),
+      ...(this.canSkipThinking ? { think: request.think ?? true } : {}),
       stream: true,
       keep_alive: '30m',
       truncate: false,
@@ -222,7 +237,7 @@ function cutOffCall(error: unknown): string | null {
   return /invalid tool call arguments for "([^"]+)": unexpected end of JSON input/.exec(message)?.[1] ?? null
 }
 
-function toProviderError(error: unknown, host: string, model: string): Error {
+export function toProviderError(error: unknown, host: string, model: string): Error {
   const message = error instanceof Error ? error.message : String(error)
   const overflow = contextOverflow(message)
   if (overflow) return overflow

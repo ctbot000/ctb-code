@@ -156,7 +156,9 @@ requests, and most of the bill was filling the cache:
 | Written by the model | 8.3k | $10 | $0.08 |
 
 The lane's meter in CTB Code said $0.19 where this comes to $0.24. It knew
-one price for writing to the cache, the five-minute one.
+one price for writing to the cache, the five-minute one. Now it knows both,
+and counts each part at its own
+([costOf](../src/shared/models.ts#export%20function%20costOf)).
 
 ## What goes out before your task
 
@@ -176,9 +178,23 @@ is how it knows a project when you begin. After your message comes a second
 system message, with the folder it works in, the date, and the skills it
 could use.
 
-In the third run that prompt met a window of 4,096 tokens, which is what
-Ollama gives a model on this laptop unless it is asked for more. Ollama
-refused it, and ornith never saw the task.
+In the third run some of those notes were not the project's. The lane worked
+in a folder inside the home folder, so the instructions of the person
+running CTB Code, in `~/.claude`, counted as the instructions of a folder
+above it. They went to every model that Claude Code drove. Telling Claude
+Code to leave out the *user's* settings does not stop that; it takes a list
+of the files to skip. CTB Code now gives it one
+([projectOnlySettings](../src/main/engines/claude-code-lane.ts#export%20function%20projectOnlySettings)).
+Such a list can fail without a word. Our first one skipped nothing in a
+folder named "Work (old)", because brackets mean something in a pattern. Only
+the prompt itself showed it. Take the personal notes out of the figure to see
+what is left without them.
+
+The prompt also met a window of 4,096 tokens, which is what Ollama gives a
+model on this laptop unless it is asked for more. Ollama refused it, and
+ornith never saw the task. Claude Code cannot ask for more, so CTB Code now
+gives it a copy of the model with a window of 65,536 tokens written in
+([The context window](../docs/05-context-window.md)).
 
 A larger window can be worse. Unless it is told not to, Ollama shortens a
 prompt that is too long: it keeps the system messages and the last message,
@@ -194,7 +210,8 @@ Where everything fits, ornith still does not read all of it. Its chat
 template writes out the system messages at the start of a conversation and
 skips any that come later. So what a harness sends is not always what the
 model reads. The server says how many tokens it read, and that number is
-worth comparing with what was sent.
+worth comparing with what was sent. Take the one at the end of the answer:
+Ollama begins with an estimate.
 
 ## What this means for a harness
 

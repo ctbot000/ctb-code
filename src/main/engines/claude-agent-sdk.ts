@@ -17,8 +17,11 @@ import {
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { harnessEnv } from '../env'
+import { isLocalServer } from '../providers/local-server'
+import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
 import { ProviderError } from '../providers/types'
+import { otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt } from './claude-code-lane'
 import type { Engine, LaneHost } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,6 +62,8 @@ interface RawUsage {
   output_tokens?: number | null
   cache_read_input_tokens?: number | null
   cache_creation_input_tokens?: number | null
+  /** How long the written part is kept. */
+  cache_creation?: { ephemeral_1h_input_tokens?: number | null } | null
 }
 
 interface ContentBlock {
@@ -141,47 +146,53 @@ export class ClaudeAgentEngine implements Engine {
     private readonly profile: ModelProfile,
     private readonly settings: AppSettings,
     private readonly cwd: string,
+    /** Points Claude Code at another Anthropic-compatible server (Z.ai, Ollama); empty for your login. */
+    private readonly backend: Record<string, string>,
+    /** The model's name on that server. */
+    private readonly model: string,
     saved: SdkState | undefined
   ) {
     this.sessionId = saved?.sessionId
     this.mode = host.permissionMode
   }
 
-  static async create(host: LaneHost, profile: ModelProfile, settings: AppSettings, cwd: string, saved: unknown): Promise<ClaudeAgentEngine> {
-    const engine = new ClaudeAgentEngine(host, profile, settings, cwd, saved as SdkState | undefined)
-    engine.backendEnv() // fail early when a key is missing
-    return engine
-  }
+  /** `contextWindow`: what the lane should have, when the model runs on an Ollama of your own (providers/ollama-window.ts). */
+  static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, cwd: string, saved: unknown): Promise<ClaudeAgentEngine> {
+    const { baseUrl, maxOutputTokens } = profile
+    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, cwd, {}, profile.model, saved as SdkState | undefined)
 
-  /** Point Claude Code at another Anthropic-compatible server (Z.ai, Ollama), or leave it on your login. */
-  private backendEnv(): Record<string, string | undefined> {
-    const base = this.profile.baseUrl
-    if (!base) return {}
-    const key = apiKeyFor(this.profile)
-    const local = /localhost|127\.0\.0\.1|\[::1\]/.test(base)
+    const key = apiKeyFor(profile)
+    const local = isLocalServer(baseUrl)
     if (!key && !local) {
       throw new ProviderError(
-        `No API key: the environment variable ${this.profile.apiKeyEnv} is not set.`,
+        `No API key: the environment variable ${profile.apiKeyEnv} is not set.`,
         'Export it in the shell you start CTB Code from, then restart the app.'
       )
     }
-    const model = this.profile.model
-    return {
-      ANTHROPIC_BASE_URL: base,
-      // Bearer token for the other server. Setting it also keeps Claude Code
-      // from sending your Claude login to a server that is not Anthropic's.
-      ANTHROPIC_AUTH_TOKEN: key ?? 'ollama',
-      ANTHROPIC_API_KEY: '',
-      ANTHROPIC_MODEL: model,
-      // Claude Code also calls a small "fast" model (titles, summaries) and
-      // subagents; send all of them to the same model.
-      ANTHROPIC_DEFAULT_OPUS_MODEL: model,
-      ANTHROPIC_DEFAULT_SONNET_MODEL: model,
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
-      CLAUDE_CODE_SUBAGENT_MODEL: model,
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-      API_TIMEOUT_MS: '600000'
+    const atLeast = smallestWindow(maxOutputTokens)
+    const copy = local ? await withWindow({ host: baseUrl, model: profile.model, contextWindow, atLeast }) : null
+    const served: WindowedModel = copy ?? { model: profile.model, contextWindow: profile.contextWindow }
+    const tokens = (n: number) => n.toLocaleString('en-US')
+    if (copy) {
+      host.notice(
+        'info',
+        (profile.contextWindow < atLeast ? `This profile asks for a window of ${tokens(profile.contextWindow)} tokens, too small for Claude Code. ` : '') +
+          (copy.model === profile.model
+            ? `${copy.model} has a window of ${tokens(copy.contextWindow)} tokens written in. `
+            : `Claude Code cannot tell Ollama which window it needs. So this lane runs ${copy.model}, a copy of ${profile.model} with a window of ` +
+              `${tokens(copy.contextWindow)} tokens written in. It shares the model’s files, and takes no extra room. `) +
+          `Claude Code will summarize the conversation when it passes ${tokens(summarizesAt(copy.contextWindow, maxOutputTokens))} tokens.`
+      )
+    } else if (served.contextWindow < atLeast) {
+      host.notice(
+        'warn',
+        `This profile gives ${profile.model} a window of ${tokens(served.contextWindow)} tokens, and Claude Code needs ${tokens(atLeast)} with this output limit. ` +
+          'It will keep summarizing instead of working. Load the model with a larger window, then set that in Settings.'
+      )
     }
+    host.setContextWindow(served.contextWindow)
+    const backend = otherModelEnv({ baseUrl, key, local, maxOutputTokens, ...served })
+    return new ClaudeAgentEngine(host, profile, settings, cwd, backend, served.model, saved as SdkState | undefined)
   }
 
   private get isClaudeModel(): boolean {
@@ -190,7 +201,8 @@ export class ClaudeAgentEngine implements Engine {
 
   private start(): void {
     const input = new MessageQueue<SDKUserMessage>()
-    const sources: ('user' | 'project' | 'local')[] = this.settings.claudeCodeUserSettings ? ['user', 'project', 'local'] : ['project', 'local']
+    const yours = this.settings.claudeCodeUserSettings
+    const sources: ('user' | 'project' | 'local')[] = yours ? ['user', 'project', 'local'] : ['project', 'local']
     // Step mode for this lane: a PreToolUse hook that waits for your Step.
     // (Claude Code makes its model requests itself, so we can only pause
     // before tools, not before requests.)
@@ -205,16 +217,18 @@ export class ClaudeAgentEngine implements Engine {
     }
     const options: Options = {
       cwd: this.cwd,
-      model: this.profile.model,
+      model: this.model,
       permissionMode: this.mode,
       allowDangerouslySkipPermissions: true,
       canUseTool: this.canUseTool,
       includePartialMessages: true,
-      // Without 'user', your own ~/.claude/CLAUDE.md and settings stay out,
-      // so every lane gets the same, project-only instructions.
+      // Without 'user', your own settings, skills and agents stay out. Your
+      // notes need more than that, so that every lane gets the same,
+      // project-only instructions.
       settingSources: sources,
+      ...(yours ? {} : { settings: projectOnlySettings(this.cwd) }),
       systemPrompt: { type: 'preset', preset: 'claude_code' },
-      env: harnessEnv(this.backendEnv()),
+      env: harnessEnv(this.backend),
       hooks: { PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }] },
       spawnClaudeCodeProcess: (spawnOptions) => this.spawnHarness(spawnOptions),
       ...(this.isClaudeModel ? { effort: this.profile.effort, thinking: { type: 'adaptive', display: 'summarized' } as const } : {}),
@@ -223,8 +237,18 @@ export class ClaudeAgentEngine implements Engine {
     this.host.trace({
       kind: 'sdk',
       title: this.sessionId ? `query() — resuming session ${this.sessionId.slice(0, 8)}` : 'query() — starting Claude Code',
-      summary: `model ${this.profile.model} · settings from ${sources.join(', ')} · ${this.profile.baseUrl ? `backend ${this.profile.baseUrl}` : 'your Claude Code login'}`,
-      data: { ...options, env: '(inherited, minus parent-session variables; API keys not shown)', canUseTool: '[function]', hooks: '[PreToolUse step-mode hook]', spawnClaudeCodeProcess: '[function]' }
+      summary: `model ${this.model} · settings from ${sources.join(', ')} · ${this.profile.baseUrl ? `backend ${this.profile.baseUrl}` : 'your Claude Code login'}`,
+      data: {
+        ...options,
+        env: {
+          '(inherited)': 'every variable but a parent session’s; API keys not shown',
+          ...this.backend,
+          ...(this.backend['ANTHROPIC_AUTH_TOKEN'] ? { ANTHROPIC_AUTH_TOKEN: '(not shown)' } : {})
+        },
+        canUseTool: '[function]',
+        hooks: '[PreToolUse step-mode hook]',
+        spawnClaudeCodeProcess: '[function]'
+      }
     })
     const q = query({ prompt: input, options })
     this.q = q
@@ -714,23 +738,31 @@ export class ClaudeAgentEngine implements Engine {
   }
 }
 
-function toUsage(raw: RawUsage | undefined): Usage {
+export function toUsage(raw: RawUsage | undefined): Usage {
+  const hour = raw?.cache_creation?.ephemeral_1h_input_tokens
   return {
     inputTokens: raw?.input_tokens ?? 0,
     outputTokens: raw?.output_tokens ?? 0,
     cacheReadTokens: raw?.cache_read_input_tokens ?? 0,
     cacheWriteTokens: raw?.cache_creation_input_tokens ?? 0,
+    ...(hour ? { cacheWrite1hTokens: hour } : {}),
     reasoningTokens: 0
   }
 }
 
-/** message_delta repeats some counts cumulatively: keep the larger value of each. */
-function mergeUsage(a: Usage, b: Usage): Usage {
+/**
+ * message_delta repeats some of message_start's counts, and has the last word:
+ * Ollama begins with an estimate of the whole prompt, and says only at the end
+ * how much of it was new and how much came from its cache.
+ */
+export function mergeUsage(start: Usage, delta: Usage): Usage {
+  const hour = delta.cacheWrite1hTokens || start.cacheWrite1hTokens
   return {
-    inputTokens: Math.max(a.inputTokens, b.inputTokens),
-    outputTokens: Math.max(a.outputTokens, b.outputTokens),
-    cacheReadTokens: Math.max(a.cacheReadTokens, b.cacheReadTokens),
-    cacheWriteTokens: Math.max(a.cacheWriteTokens, b.cacheWriteTokens),
+    inputTokens: delta.inputTokens || start.inputTokens,
+    outputTokens: delta.outputTokens || start.outputTokens,
+    cacheReadTokens: delta.cacheReadTokens || start.cacheReadTokens,
+    cacheWriteTokens: delta.cacheWriteTokens || start.cacheWriteTokens,
+    ...(hour ? { cacheWrite1hTokens: hour } : {}),
     reasoningTokens: 0
   }
 }

@@ -104,7 +104,10 @@ folder has newer code by then, the lane says so and asks for a restart
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
 | [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, TodoWrite |
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
+| [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence |
+| [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
+| [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
 | [main/build.ts](../src/main/build.ts) | which commit the app was built from, and whether its folder has moved on |
@@ -130,6 +133,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | Markdown and code | react-markdown, remark-gfm, rehype-highlight (highlight.js) |
 | The book's figures | recharts for charts; gpt-tokenizer for the tokenizer |
 | Model APIs | `@anthropic-ai/sdk`, `openai`, `ollama` |
+| Requests to a server of your own | undici, the library inside Node's `fetch`, for its limits on silence |
 | Claude Code | `@anthropic-ai/claude-agent-sdk` |
 | Tool input schemas | zod |
 | Diffs | diff (jsdiff) |

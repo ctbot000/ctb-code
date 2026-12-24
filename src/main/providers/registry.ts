@@ -1,6 +1,7 @@
 import type { AppSettings, ModelProfile } from '@shared/types'
 import { ZAI_OPENAI_URLS } from '@shared/models'
 import { AnthropicProvider } from './anthropic'
+import { isLocalServer, patientFetch, PATIENT_TIMEOUT } from './local-server'
 import { OllamaProvider } from './ollama'
 import { NO_CREDIT, OpenAIProvider } from './openai'
 import type { Provider } from './types'
@@ -57,10 +58,15 @@ export function apiKeyFor(profile: ModelProfile): string | undefined {
 }
 
 export async function createProvider(profile: ModelProfile, settings: AppSettings, tap: WireTap): Promise<Provider> {
-  const fetch = tracingFetch(tap)
+  // A local server may be silent for many minutes and still be at work. A
+  // hosted one streams all the time, so there five minutes of silence means
+  // that the connection is dead.
+  const local = profile.provider === 'ollama' || isLocalServer(profile.baseUrl)
+  const fetch = tracingFetch(tap, local ? patientFetch : undefined)
+  const timeout = local ? PATIENT_TIMEOUT : undefined
   switch (profile.provider) {
     case 'anthropic':
-      return new AnthropicProvider(profile.model, { baseURL: profile.baseUrl, apiKey: apiKeyFor(profile), fetch })
+      return new AnthropicProvider(profile.model, { baseURL: profile.baseUrl, apiKey: apiKeyFor(profile), fetch, timeout })
     case 'ollama':
       return new OllamaProvider(profile.model, {
         host: profile.baseUrl || settings.ollamaUrl,
@@ -82,6 +88,7 @@ export async function createProvider(profile: ModelProfile, settings: AppSetting
         apiKey: apiKey ?? '',
         flavor: isZai ? 'zai' : 'generic',
         fetch,
+        timeout,
         // The plan ended or the credit ran out: ask both endpoints again next time.
         onNoCredit: profile.baseUrl ? undefined : () => zaiEndpointByKey.delete(apiKey!)
       })

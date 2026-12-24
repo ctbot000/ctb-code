@@ -19,7 +19,8 @@ const COLOR: Record<string, string> = {
 const WINDOWS = [
   { value: '4096', label: '4,096', hint: 'Ollama’s own choice on this laptop' },
   { value: '16384', label: '16,384', hint: 'four times Ollama’s own choice' },
-  { value: '32768', label: '32,768', hint: 'what CTB Code asks for' },
+  { value: '32768', label: '32,768', hint: 'what CTB Code’s own loop asks for' },
+  { value: '65536', label: '65,536', hint: 'what CTB Code now gives Claude Code' },
   { value: '262144', label: '262,144', hint: 'the most ornith can have' }
 ] as const
 

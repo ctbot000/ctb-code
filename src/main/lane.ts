@@ -28,6 +28,8 @@ export interface LaneDeps {
   /** Something worth saving changed. */
   changed(): void
   createEngine(lane: Lane): Promise<Engine>
+  /** Whether the engine was started with something that has changed since. It is then started anew, with what it has saved. */
+  isOutdated?(lane: Lane): boolean
   /** The code this app runs, when known, and whether its folder has newer code. */
   build?: { info: BuildInfo; isBehind(): Promise<boolean> }
 }
@@ -148,6 +150,11 @@ export class Lane implements LaneHost {
   // ── commands from the UI ───────────────────────────────────────────────────
 
   private async ensureEngine(): Promise<Engine> {
+    if (this.engine && this.deps.isOutdated?.(this)) {
+      this.saveState()
+      await this.engine.dispose()
+      this.engine = null
+    }
     if (!this.engine) this.engine = await this.deps.createEngine(this)
     return this.engine
   }

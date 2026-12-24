@@ -29,7 +29,10 @@ export interface Pricing {
   input: number
   output: number
   cacheRead?: number
+  /** For a cache that lasts five minutes. */
   cacheWrite?: number
+  /** For a cache that lasts an hour. Claude's costs twice as much as plain input. */
+  cacheWrite1h?: number
   /** Where and when the numbers were taken from. */
   source?: string
 }
@@ -243,6 +246,8 @@ export interface Usage {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
+  /** The part of cacheWriteTokens that was written to last an hour, when there is any. */
+  cacheWrite1hTokens?: number
   reasoningTokens: number
 }
 
