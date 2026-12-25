@@ -11,7 +11,7 @@ import { otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt } from
 
 describe('the window Claude Code needs', () => {
   it('is what its first prompt, some work, the longest answer and its reserve come to', () => {
-    // Measured on 2.1.337: where it summarizes, for a window and an output limit.
+    // Measured on 2.1.358: where it summarizes, for a window and an output limit.
     expect(summarizesAt(65536, 16384)).toBe(36152)
     expect(summarizesAt(40960, 4096)).toBe(23864)
     expect(summarizesAt(131072, 32000)).toBe(98072)

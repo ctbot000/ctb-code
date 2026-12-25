@@ -57,7 +57,7 @@ copy of your project:
 |---|---|---|
 | Local · ornith-1.5 | CTB Code's own loop | a 9B model on your Mac (Ollama) |
 | GLM-5.4 · Z.ai | CTB Code's own loop | GLM-5.4 over the OpenAI-compatible API |
-| Claude Code · Opus 5.5 | the real Claude Code | Claude Opus 5.5 |
+| Claude Code · Opus 5.6 | the real Claude Code | Claude Opus 5.6 |
 
 Two harnesses, three models. Mix them to separate the effects:
 

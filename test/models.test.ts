@@ -14,6 +14,7 @@ describe('costOf', () => {
     const lane = session.lanes.find((l) => l.profile.id === 'claude-code-sonnet')!
     const result = lane.trace.find((entry) => entry.title.startsWith('Result:'))!.data as { modelUsage: Record<string, Record<string, number>> }
     const counted = result.modelUsage['claude-sonnet-5-5']!
+    // The profile has moved on to Sonnet 5.6, at the same prices.
     // Claude Code asks for a cache that lasts an hour, for all of it.
     expect(counted['cacheCreationEphemeral1hInputTokens']).toBe(lane.meters.totals.cacheWriteTokens)
     const usage: Usage = { ...lane.meters.totals, cacheWrite1hTokens: counted['cacheCreationEphemeral1hInputTokens'] }

@@ -5,8 +5,9 @@ import type { ModelProfile, Pricing, Usage } from './types'
 // so treat costs in the UI as estimates.
 
 const CLAUDE_PRICES: Record<string, Pricing> = {
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: 'Anthropic list price, 2026-12' },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: 'Anthropic list price, 2026-12' },
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: 'Anthropic list price, 2026-12' },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: 'Anthropic list price, 2026-12' },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.2, source: 'Anthropic list price, 2026-12' }
 }
 
@@ -50,28 +51,28 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
   },
   {
     id: 'claude-code-opus',
-    label: 'Claude Code · Opus 5.5',
+    label: 'Claude Code · Opus 5.6',
     description: 'The real Claude Code harness (Claude Agent SDK), as the Code tab in Claude Desktop runs it.',
     engine: 'claude-agent-sdk',
     provider: 'anthropic',
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     effort: 'high',
     contextWindow: 1_000_000,
     maxOutputTokens: 64000,
-    pricing: CLAUDE_PRICES['claude-opus-5-5'],
+    pricing: CLAUDE_PRICES['claude-opus-5-6'],
     badge: 'harness'
   },
   {
     id: 'claude-code-sonnet',
-    label: 'Claude Code · Sonnet 5.5',
-    description: 'Claude Code with the faster, cheaper Sonnet 5.5.',
+    label: 'Claude Code · Sonnet 5.6',
+    description: 'Claude Code with the faster, cheaper Sonnet 5.6.',
     engine: 'claude-agent-sdk',
     provider: 'anthropic',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     effort: 'medium',
     contextWindow: 1_000_000,
     maxOutputTokens: 64000,
-    pricing: CLAUDE_PRICES['claude-sonnet-5-5'],
+    pricing: CLAUDE_PRICES['claude-sonnet-5-6'],
     badge: 'harness'
   },
   {

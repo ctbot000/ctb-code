@@ -45,7 +45,7 @@ export function otherModelEnv(other: OtherModel): Record<string, string> {
   }
 }
 
-/** Every limit Claude Code 2.1.337 has on how long an answer may be silent, off. With any one of them left on, it hung up on a server that was still at work. */
+/** Every limit Claude Code has on how long an answer may be silent, off: 2.1.358 then waits through eleven minutes of it. With any one of them left on, 2.1.337 hung up on a server that was still at work. */
 const NEVER_HANG_UP = {
   API_TIMEOUT_MS: '0',
   API_FORCE_IDLE_TIMEOUT: '0',
@@ -54,7 +54,7 @@ const NEVER_HANG_UP = {
   CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: String(24 * 3600 * 1000)
 }
 
-// How Claude Code 2.1.337 divides a window: it summarizes the conversation as
+// How Claude Code 2.1.358 divides a window: it summarizes the conversation as
 // soon as less is left than the longest answer and a reserve.
 const RESERVE = 13_000
 const LONGEST_ANSWER_COUNTED = 20_000

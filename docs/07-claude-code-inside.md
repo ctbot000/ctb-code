@@ -137,8 +137,8 @@ separate from Claude Desktop's. If the lane says it is not logged in, run
 
 ## Try it
 
-Send the same task to "Claude Code · Opus 5.5" and to "Claude Opus 5.5 · API"
-(Claude in CTB Code's loop). Same model, different harness: compare the tool
+Send the same task to "Claude Code harness · GLM-5.4" and to "GLM-5.4 · Z.ai"
+(GLM in CTB Code's loop). Same model, different harness: compare the tool
 calls each makes, the tokens, and the context before the first message.
 
 Next: [Comparing models](08-comparing-models.md).

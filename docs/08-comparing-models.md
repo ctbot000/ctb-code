@@ -47,12 +47,14 @@ time:
 
 | | CTB Code's loop | Claude Code |
 |---|---|---|
-| Claude Opus 5.5 | Claude Opus 5.5 · API | Claude Code · Opus 5.5 |
+| Claude Opus | Claude Opus 5.5 · API | Claude Code · Opus 5.6 |
 | GLM-5.4 | GLM-5.4 · Z.ai | Claude Code harness · GLM-5.4 |
 | Ornith 1.5 9B (local) | Local · ornith-1.5:9b | Claude Code harness · local ornith-1.5 |
 
 Across a row the model is the same and only the harness differs; down a
-column, the other way round.
+column, the other way round. The Claude row is the exception for now: its two
+lanes are one release apart. To compare harnesses on Claude, first set the
+Claude Code profile's model id to `claude-opus-5-5` in **Settings**.
 
 ## One run, for example
 
