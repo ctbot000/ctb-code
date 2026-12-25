@@ -7,7 +7,7 @@ import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
-import { didNext, filesBetween, filesRead, inPrompt, planIn, readNext, stays, WAYS } from '../src/renderer/src/book/logic/keep'
+import { didNext, filesBetween, filesRead, inPrompt, planIn, readNext, stays, WAYS, type Stay } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
@@ -262,18 +262,25 @@ describe('the fourth run', () => {
 describe('the next step after a trim, asked for again', () => {
   const all = WAYS.flatMap((w) => w.tries(NOTES))
 
-  it('has the tries of each way, each with the notes it was given', () => {
-    expect(WAYS.map((w) => w.tries(NOTES).length)).toEqual([4, 4, 3, 4, 4, 3])
+  it('has four tries of each way, each with the notes it was given', () => {
+    expect(WAYS.map((w) => w.tries(NOTES).length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4])
     for (const [i, one] of NOTES.asked.entries()) {
       expect(one.notes.length, `notes ${i + 1}`).toBeGreaterThan(200)
       expect(WAYS.filter((w) => w.notes(NOTES, i) === one.notes)).toHaveLength(2)
     }
+    // What it went on to from them, with nothing cut yet.
+    expect(NOTES.asked.filter((one) => one.then?.name === 'Write').map((one) => one.then!.on)).toEqual(['js/addition.js', 'js/sumadd.js'])
   })
 
-  it('was sent as the run sent it', () => {
+  it('was sent as the run sent it, and longer by half with that trim undone', () => {
     const sent = ORNITH_4.requests[NOTES.request - 1]!
     expect(sent.trimmedBefore).toBeGreaterThan(0)
     for (const step of NOTES.asSent) expect(step.prompt).toBe(sent.prompt)
+    for (const step of NOTES.untrimmed) expect(step.prompt! / sent.prompt!).toBeGreaterThan(1.5)
+    // What earlier trims had taken stayed gone in every try.
+    const gone = stays(ORNITH_4).filter((s) => s.gone !== null && s.gone < NOTES.request)
+    expect(gone).toHaveLength(44)
+    expect(ORNITH_4.requests.filter((r) => r.trimmedBefore && r.n < NOTES.request)).toHaveLength(9)
   })
 
   it('tells a step that begins to write from one that reads', () => {
@@ -283,21 +290,25 @@ describe('the next step after a trim, asked for again', () => {
     expect(readNext(NOTES.asSent[0]!)).toBe(2)
   })
 
-  it('went back to reading each time, less often with its notes, and to a file it still had', () => {
-    expect(all.map(didNext)).toEqual(Array(22).fill('read'))
-    expect(WAYS.map((w) => w.tries(NOTES).reduce((sum, s) => sum + readNext(s), 0))).toEqual([10, 9, 3, 8, 9, 4])
-    const there = inPrompt(stays(ORNITH_4), NOTES.request).map((s) => s.label)
-    expect(there).toContain('js/game.js')
+  it('went back to reading each time, less often with its notes, and to files it still had', () => {
+    expect(all.map(didNext)).toEqual(Array(32).fill('read'))
+    expect(WAYS.map((w) => w.tries(NOTES).reduce((sum, s) => sum + readNext(s), 0))).toEqual([10, 8, 9, 5, 8, 6, 9, 6])
+    const run = stays(ORNITH_4)
+    const sent = inPrompt(run, NOTES.request)
+    const undone = [...sent, ...run.filter((s) => s.gone === NOTES.request)]
+    expect([sent.length, undone.length]).toEqual([4, 9])
     // A path and nothing else: from the first line. One had the lane's folder in front.
-    const again = all.filter((s) => s.calls.some((c) => c.name === 'Read' && c.on === 'js/game.js' && [26, 96].includes(c.chars)))
-    expect(again).toHaveLength(6)
+    const again = (tries: NextStepTaken[], there: Stay[]) =>
+      tries.filter((s) => s.calls.some((c) => c.name === 'Read' && there.some((t) => t.label === c.on) && [16, 86].includes(c.chars - c.on.length)))
+    const whole = [...NOTES.untrimmed, ...NOTES.told.untrimmed]
+    expect(again(whole, undone).length + again(all.filter((s) => !whole.includes(s)), sent).length).toBe(10)
   })
 })
 
 describe('room between two cuts', () => {
   it('is what a cut frees, in files', () => {
     expect(filesBetween({ at: 45000, left: 5000, file: 10000 })).toBe(4)
-    expect(filesBetween({ at: 36152, left: 13683, file: 30000 })).toBeLessThan(1)
+    expect(filesBetween({ at: 36152, left: 13683, file: 30797 })).toBeLessThan(1)
     expect(filesBetween({ at: 10000, left: 20000, file: 1000 })).toBe(0)
   })
 })

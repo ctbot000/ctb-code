@@ -12,6 +12,8 @@ const WINDOW = ORNITH_4.window
 const AFTER_TRIMS = ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => r.prompt ?? 0)
 /** A Read at the loop's limit of 18,350 characters, at the 2.3 characters a token that the run's prompts came to. */
 const LOOP_READ = 8000
+/** js/speed.js as Claude Code returned it, whole: 66,476 characters, counted by ornith. */
+const WHOLE_FILE = 30797
 
 const PRESETS: Record<string, { label: string; window: number; cut: Cut; note: string }> = {
   loop: {
@@ -29,13 +31,13 @@ const PRESETS: Record<string, { label: string; window: number; cut: Cut; note: s
   claude: {
     label: 'Claude Code',
     window: WINDOW,
-    cut: { at: 36152, left: 13683, file: 30000 },
+    cut: { at: 36152, left: 13683, file: WHOLE_FILE },
     note: 'As in the run, after its third summary: the file it went back to was larger than all the room there was.'
   },
   small: {
     label: 'Claude Code, small reads',
     window: WINDOW,
-    cut: { at: 36152, left: 13683, file: 6500 },
+    cut: { at: 36152, left: 13683, file: Math.round(WINDOW / 10) },
     note: 'The same lane with a Read cut off at a tenth of the window.'
   }
 }
@@ -62,7 +64,7 @@ export default function RoomToWork() {
       <Controls>
         <Slider label="Left after a cut" value={cut.left} min={2000} max={45000} step={1} onChange={(left) => setCut({ ...cut, left })} format={fmt.int} />
         <Slider label="The next cut comes at" value={cut.at} min={10000} max={window} step={1} onChange={(at) => setCut({ ...cut, at })} format={fmt.int} />
-        <Slider label="One file takes" value={cut.file} min={500} max={40000} step={100} onChange={(file) => setCut({ ...cut, file })} format={fmt.int} />
+        <Slider label="One file takes" value={cut.file} min={500} max={40000} step={1} onChange={(file) => setCut({ ...cut, file })} format={fmt.int} />
       </Controls>
       <div role="img" aria-label={`${fmt.int(cut.left)} tokens left after a cut, then room for ${files.toFixed(1)} files before the next at ${fmt.int(cut.at)}`} className="relative h-8 overflow-hidden rounded-md bg-subtle">
         <div className="absolute inset-y-0 left-0" style={{ width: share(cut.left), background: SERIES.other }} />

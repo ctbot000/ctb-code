@@ -2,13 +2,15 @@
 // long tasks (book/context-for-a-long-task.md), asked of the model of the run
 // of 2026-12-25, running in Ollama on this computer:
 //
-//   node scripts/book-notes.mjs [asSent] [ownPlan] [asked] [told]
+//   node scripts/book-notes.mjs [asSent] [untrimmed] [ownPlan] [asked] [told]
 //
 // In that run, request 25 came right after a trim, and the model started
 // over. Here that request is sent again, and only the model's next step is
 // looked at:
 //
 // asSent     as it was
+// untrimmed  with the results that trim had taken out still in it (those of the
+//            nine trims before stay stubs: all of them would not fit)
 // ownPlan    with the plan the model had made in its thinking at request 10,
 //            which it never saw again, added at the end
 // asked      with notes the model writes itself, asked for just before the trim
@@ -151,7 +153,7 @@ Object.assign(data, { note: 'Recorded by scripts/book-notes.mjs. Do not edit by 
 const save = () => writeFileSync(FILE, `${JSON.stringify(data, null, 1)}\n`)
 
 for (const part of process.argv.slice(2)) {
-  if (!['asSent', 'ownPlan', 'asked', 'told'].includes(part)) throw new Error(`No part "${part}"`)
+  if (!['asSent', 'untrimmed', 'ownPlan', 'asked', 'told'].includes(part)) throw new Error(`No part "${part}"`)
   delete data[part]
   // Its tries were given the notes of the ones before.
   if (part === 'asked') delete data.told?.asked
@@ -165,8 +167,16 @@ async function fill(tries, title, body) {
   }
 }
 
+const told = (data.told ??= {})
+told.reminder = START
+
+// Each way, and right after it the same with the reminder: the server still has that prompt.
 await fill((data.asSent ??= []), 'as sent', () => after)
+await fill((told.asSent ??= []), 'told to start', () => withAdded(START))
+await fill((data.untrimmed ??= []), 'without the trim', () => untrimmed)
+await fill((told.untrimmed ??= []), 'without the trim, told to start', () => ({ ...untrimmed, messages: [...untrimmed.messages, { role: 'user', content: START }] }))
 await fill((data.ownPlan ??= []), 'own plan', () => withAdded(asNotes(plan)))
+await fill((told.ownPlan ??= []), 'own plan, told to start', () => withAdded(asNotes(plan), START))
 
 data.asked ??= []
 const { tools: _, ...noTools } = untrimmed
@@ -184,10 +194,6 @@ for (const one of data.asked) {
   save()
 }
 
-const told = (data.told ??= {})
-told.reminder = START
-await fill((told.asSent ??= []), 'told to start', () => withAdded(START))
-await fill((told.ownPlan ??= []), 'own plan, told to start', () => withAdded(asNotes(plan), START))
 await fill((told.asked ??= []), 'asked for notes, told to start', (i) => withAdded(asNotes(data.asked[i].notes), START))
 save()
 console.log(`Wrote ${FILE}`)

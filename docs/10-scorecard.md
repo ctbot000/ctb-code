@@ -214,7 +214,7 @@ the next lane worked.
 **Harness 1/5.** The run broke before the model saw the task. The error names
 the address, but not where it came from.
 
-### Local · ornith-1.5:9b: model 1, harness 2
+### Local · ornith-1.5:9b: model 1, harness 3
 
 It did not write a line. In 40 requests it read 20 files 71 times, and
 `index.html` and `js/game.js` ten times each. It never asked git.
@@ -254,11 +254,11 @@ files**."*
 **Harness 3/5.** The loop took away what the model had learned, 15 times. That
 cost a third of the turn, and sent ornith back to files it had read. Whether
 it decided the outcome is less clear. Request 25, right after a trim, was sent
-to ornith again afterwards, 22 times: as it was, with its own plan, with notes
-it had written, and each of these with the reminder to start. It read on every
-time, six times a file that was still in its prompt
-([Context for a long task](../book/context-for-a-long-task.md)). The same
-request with nothing trimmed was not tried.
+to ornith again afterwards, 32 times: as it was, with that trim undone, with
+its own plan, with notes it had written, and each of these with the reminder
+to start. It read on every time
+([Context for a long task](../book/context-for-a-long-task.md)). What the nine
+trims before had taken stayed gone in all of these: it would not have fit.
 
 ### Claude Code harness · local ornith-1.5: model 1, harness 1
 
@@ -269,9 +269,8 @@ the existing speed games work, then add a new one for addition,"* it said.
 
 It then read `js/speed.js`. Claude Code returns up to 25,000 tokens of a file,
 by its own count and whatever the window. It counts 15,487 in this one, so all
-1,126 lines came back. To ornith, code with Korean in it is almost twice that:
-some 30,000 tokens by estimate, where Claude Code summarizes at 36,152. So it summarized,
-three times:
+1,126 lines came back. To ornith, code with Korean in it is twice that: 30,797
+tokens, where Claude Code summarizes at 36,152. So it summarized, three times:
 
 | Summary | Before, by Claude Code's count | After | The next prompt, by ornith's | Time |
 |---|---|---|---|---|
@@ -292,9 +291,9 @@ next two repeat it.
 What no summary has is the text of a file. Claude Code says so in a note, as
 ornith repeats it in its thinking: *"Its contents are not included here; use
 the Read tool if you need it."* So after the third the model read
-`js/speed.js` whole again, and the window was full. Claude Code stops when that has happened three times in a
-row: *"the context refilled to the limit within 3 turns of the previous
-compact"*.
+`js/speed.js` whole again, and the window was full. Claude Code stops when
+that has happened three times in a row: *"the context refilled to the limit
+within 3 turns of the previous compact"*.
 
 **Model 1/5.** Nothing changed, and it had talked itself into the wrong game.
 
@@ -305,12 +304,16 @@ compact"*.
 None of this is changed yet:
 
 - **What the model learned has to survive a trim.** Notes asked for before
-  results go made ornith read less, but not begin to write, so they are a part
-  of the answer at most.
+  results go, and handed back after, made ornith read less, but not begin to
+  write. But in two of four tries it went straight on from writing its notes to
+  writing a file. So the first thing to try is to let it work from its notes
+  before anything goes.
 - **A trim that lasts.** Spare less than two whole exchanges when they are
   large, so that a trim gets down to its aim.
-- **More than one nudge.** Ask again for a start, and do not ask for a check
-  of the work when nothing has changed.
+- **A nudge that works.** The reminder to start did nothing in the run, nor in
+  16 tries afterwards. The one on the last request says *"Do not call any more
+  tools"*, and ornith did as it said, with the tools still on offer. And a
+  lane that has changed nothing should not be asked to check its work.
 - **A profile for Claude Code.** Its form should not keep a server's address,
   window and prices when the engine changes, and it should fill in the prices
   CTB Code knows. Haiku's are five times as high for prompts over 100,000
@@ -318,13 +321,13 @@ None of this is changed yet:
 - **The account stays out.** Turn off claude.ai's connectors in a lane
   (`disableClaudeAiConnectors`), and look at which tools act for the account.
 - **Shorter reads in a small window.** Claude Code has a limit for them,
-  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`. A lane on a local model could set
-  it to a tenth of the window, as CTB Code's own loop does. Tried with 6,500,
-  Claude Code gave back the first 402 lines of `js/speed.js`, and said where to
-  go on. But it says so in a system message, and ornith's template leaves out
-  those that come later in a conversation
-  ([One long prompt](../book/one-long-prompt.md)), so the lane has to tell
-  ornith some other way.
+  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`, and a lane on a local model could
+  set it. It goes by Claude Code's own count. With 6,500, a tenth of the
+  window, it gave back the first 402 lines of `js/speed.js`, which are 9,755
+  tokens to ornith, and said where to go on. But it says so in a system
+  message, and ornith's template leaves out those that come later in a
+  conversation ([One long prompt](../book/one-long-prompt.md)), so the lane has
+  to tell ornith some other way.
 - **Two lanes, one local model.** They share one server, and it answers one at
   a time: ornith's first lane waited 18 of its 71 minutes. Say so, or let them
   run one after the other.

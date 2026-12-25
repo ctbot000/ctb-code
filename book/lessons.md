@@ -19,9 +19,10 @@ Nothing in CTB Code is changed yet; the scorecard lists what the run asks for.
   gone 39 times out of 51. *Explained in*
   [Context for a long task](context-for-a-long-task.md).
 - **A cure has to be tried, too.** Notes written before a cut looked like the
-  answer. Sent the same request again 22 times, with its own plan, with notes
-  or with a reminder to start, ornith read on every time. With its notes it
-  read less. *Explained in*
+  answer. Sent the same request again 32 times, with the last cut undone, with
+  its own plan, with notes or with a reminder to start, ornith read on every
+  time. With its notes it read less. Only while it wrote them, before the cut,
+  did it go straight on to a file of its own, twice in four. *Explained in*
   [Context for a long task](context-for-a-long-task.md).
 - **A cut that stops short comes back.** Trims were to go down to 30% of the
   window and got to 42%, because the newest two exchanges stay, and those

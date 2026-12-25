@@ -198,11 +198,13 @@ export interface NotesData {
   /** The plan the model had made in its thinking, fifteen requests before. */
   plan: string
   asSent: NextStepTaken[]
+  /** With the results that the trim right before it had taken out still in it. Those of earlier trims are gone. */
+  untrimmed: NextStepTaken[]
   ownPlan: NextStepTaken[]
   /** With notes it wrote when asked, just before the trim. `then` is the call it went on to from them, as text. */
   asked: Array<{ notes: string; then: { name: string; on: string } | null; tokens: number; next: NextStepTaken }>
   /** Each of these, and told to start. */
-  told: { reminder: string; asSent: NextStepTaken[]; ownPlan: NextStepTaken[]; asked: NextStepTaken[] }
+  told: { reminder: string; asSent: NextStepTaken[]; untrimmed: NextStepTaken[]; ownPlan: NextStepTaken[]; asked: NextStepTaken[] }
 }
 
 /** What notes change after a trim (scripts/book-notes.mjs). */

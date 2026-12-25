@@ -32,7 +32,8 @@ prompt. Move to any request to see what it still had, and what it thought.
 
 It looks like a model that cannot make up its mind. But of the 51 times that
 ornith went back to a file, the file's text was gone from its prompt 39
-times. It read again because it had to.
+times. It read again because it had to. That is not the whole answer, as a
+test further down shows.
 
 ## What a cut leaves
 
@@ -138,31 +139,49 @@ Choose *Claude Code* in the figure above to see it.
 So let the model write down what it needs before the results go. That was to
 be this chapter's advice. It sounds right, so it was tried first. Request 25
 came right after a trim, and ornith began over there. The same request was
-sent to it again, 22 times in six ways, and only its next step counts: does
+sent to it again, 32 times in eight ways, and only its next step counts: does
 it begin to write a file, or go back to reading?
 
 ```widget next-step
-The same request, sent again 22 times. A square is one try, and its number
+The same request, sent again 32 times. A square is one try, and its number
 says how many files ornith read next. Pick one to see what it was given and
 what it said.
 ```
 
 It went back to reading every time.
 
+- **With that trim undone** it read on all the same. The five files that the
+  trim had taken were back, 52,000 tokens in place of 32,000. *"Now I have a
+  clear understanding of the project,"* it said in one try, and asked for two
+  more files.
 - **Its own plan**, the one it had thought out at request 10, changed nothing.
 - **Its notes** made it read less. Asked for them just before the trim, it
   wrote down which files make up a game, what they share, and the steps to
-  take. With those it read one file a try, where it had read two or three.
-  *"Let me confirm the game.js framework helpers before building,"* it said
-  in one.
+  take. With them it read 11 files in eight tries, against 18 in the eight
+  without. *"Let me confirm the game.js framework helpers before building,"*
+  it said in one.
 - **The reminder to start** did not make it start, with notes or without.
 
-In six tries ornith asked for `js/game.js` from its first line, and that text
-was still in its prompt. So the trim is only a part of the story. It sent
-ornith back to files that were gone, but ornith also wanted one more look at
-what it had. These are single steps of one turn, and the same request with
-nothing trimmed was not tried. What they do show is that a cure can sound
-right and not be enough.
+So it is not enough to undo one trim, nor to give the model notes of what it
+lost. ornith wanted one more look, whatever it had in front of it. In ten
+tries it asked for a file from its first line, and those lines were still in
+its prompt.
+
+There was one sign of a start, and not where it was looked for. ornith wrote
+its notes with the five files still in front of it, and it did not always
+stop there. In two of the four tries it went straight on to write a file,
+`js/addition.js` in one and `js/sumadd.js` in the other. It did that in none
+of the 32. So the order may matter: first the notes, then the work, and only
+then the trim. Four tries are few, though, and no tools were on offer in
+them, so that is a lead to follow and not yet an answer.
+
+The test has its limits. Nine trims before that one had taken 44 results, and
+those stayed gone. Each line that ornith had read by then, counted once, makes
+some 100,000 tokens, and the window holds 65,536. So the turn cannot be tried
+without any trim. And these are single steps from one moment of it. They do
+not say what ornith would have done five steps later. But they took half an
+hour, and showed that a cure which sounds right falls short before anyone had
+built it in.
 
 ## Needing less
 
@@ -185,7 +204,8 @@ None of this is changed in CTB Code yet. The run asks for it:
 
 - **Keep what was learned, not only what was read.** Notes written before a
   trim made ornith read less, though not begin. Ask for them without offering
-  tools: with tools, it called one instead.
+  tools: with tools, it called one instead. And see whether it can go on from
+  them before anything is cut.
 - **Cut to where work fits.** A trim that stops short of its aim comes back
   two requests later. In the replay, shorter reads did the most for that.
 - **Fit a read to the window.** In a small one, no tool should return more
@@ -193,6 +213,8 @@ None of this is changed in CTB Code yet. The run asks for it:
 - **Keep what the user said apart from what the model makes of it.** A summary
   that puts both under one heading hands a guess on as the task.
 - **Know what you took away** before you tell a model that it has seen it all.
+- **Try a cure on the moment that needs it.** Send the recorded request again
+  with the cure in it, and look at the next step.
 
 ## Try it
 

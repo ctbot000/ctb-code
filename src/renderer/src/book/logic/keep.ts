@@ -104,9 +104,11 @@ export const readNext = (step: NextStepTaken): number => step.calls.filter((call
 /** The ways the request was sent again, each with its tries and the notes a try was given. */
 export const WAYS: ReadonlyArray<{ title: string; tries: (data: NotesData) => NextStepTaken[]; notes: (data: NotesData, at: number) => string | null }> = [
   { title: 'As it was sent, after the trim', tries: (d) => d.asSent, notes: () => null },
+  { title: 'With that trim undone', tries: (d) => d.untrimmed, notes: () => null },
   { title: 'With its own plan from request 10', tries: (d) => d.ownPlan, notes: (d) => d.plan },
   { title: 'With notes it wrote before the trim', tries: (d) => d.asked.map((a) => a.next), notes: (d, at) => d.asked[at]!.notes },
   { title: 'As it was sent, and told to start', tries: (d) => d.told.asSent, notes: () => null },
+  { title: 'With that trim undone, and told to start', tries: (d) => d.told.untrimmed, notes: () => null },
   { title: 'With its plan, and told to start', tries: (d) => d.told.ownPlan, notes: (d) => d.plan },
   { title: 'With its notes, and told to start', tries: (d) => d.told.asked, notes: (d, at) => d.asked[at]!.notes }
 ]
