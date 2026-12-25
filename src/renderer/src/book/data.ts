@@ -1,14 +1,16 @@
 // The recorded runs the book's figures are drawn from, extracted by
 // scripts/book-data.mjs from docs/sessions/: the daily-reward task of
-// 2026-12-16, the streak-stickers task of 2026-12-22, and the spelling words
-// of 2026-12-24.
+// 2026-12-16, the streak-stickers task of 2026-12-22, the spelling words of
+// 2026-12-24, and the addition game of 2026-12-25.
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
 import spelling from '@book/data/2026-12-24-spelling-words.json'
+import addition from '@book/data/2026-12-25-addition-speed-game.json'
 import nextToken from '@book/data/next-token.json'
 import cutOff from '@book/data/cut-off.json'
 import thinking from '@book/data/thinking.json'
 import firstPrompt from '@book/data/first-prompt.json'
+import notes from '@book/data/notes.json'
 
 export interface RunTool {
   name: string
@@ -75,6 +77,12 @@ export const ORNITH_2 = RUN_2.lanes.find((lane) => lane.model.startsWith('ornith
 export const RUN_3 = spelling as unknown as { note: string; lanes: RunLane[] }
 export const ORNITH_3 = RUN_3.lanes.find((lane) => lane.model.startsWith('ornith') && lane.requests.length)!
 export const SONNET = RUN_3.lanes.find((lane) => lane.model.startsWith('claude-sonnet'))!
+
+/** The fourth scored run. Its third lane never started; the same profile, with its address removed, is the fourth. */
+export const RUN_4 = addition as unknown as { note: string; lanes: RunLane[] }
+export const ORNITH_4 = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed !== null)!
+export const ORNITH_4_CLAUDE_CODE = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
+export const HAIKU = RUN_4.lanes.find((lane) => lane.model.startsWith('claude-haiku') && lane.requests.length)!
 
 /** ornith's lane in the scored runs long enough to need trims, oldest first. */
 export const LOCAL_RUNS: ReadonlyArray<{ title: string; lane: RunLane }> = [
@@ -170,6 +178,35 @@ export interface FirstPromptData {
 
 /** What goes out before your task, in CTB Code's own loop and in Claude Code (scripts/book-first-prompt.mjs). */
 export const FIRST_PROMPT = firstPrompt as unknown as FirstPromptData
+
+export interface NextStepTaken {
+  /** Why the answer ended; `writing`: it had begun to write a file, and was stopped there. */
+  stop: string
+  /** The prompt's tokens and the answer's (absent: stopped, and never counted). */
+  prompt?: number
+  tokens?: number
+  said: string
+  calls: Array<{ name: string; on: string; chars: number }>
+}
+
+export interface NotesData {
+  model: string
+  ollama: string
+  captured: string
+  /** The request sent again. */
+  request: number
+  /** The plan the model had made in its thinking, fifteen requests before. */
+  plan: string
+  asSent: NextStepTaken[]
+  ownPlan: NextStepTaken[]
+  /** With notes it wrote when asked, just before the trim. `then` is the call it went on to from them, as text. */
+  asked: Array<{ notes: string; then: { name: string; on: string } | null; tokens: number; next: NextStepTaken }>
+  /** Each of these, and told to start. */
+  told: { reminder: string; asSent: NextStepTaken[]; ownPlan: NextStepTaken[]; asked: NextStepTaken[] }
+}
+
+/** What notes change after a trim (scripts/book-notes.mjs). */
+export const NOTES = notes as unknown as NotesData
 
 /** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

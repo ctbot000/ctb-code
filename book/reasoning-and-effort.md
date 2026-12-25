@@ -30,7 +30,9 @@ So thinking takes what all writing takes:
 
 And it does not last. CTB Code does not send a local model its earlier
 thinking again, so whatever ornith worked out and did not write into a file
-or an answer is gone at the next request.
+or an answer is gone at the next request
+([Context for a long task](context-for-a-long-task.md) shows what that did to
+one turn).
 
 ```widget thinking-share
 What each lane of the scored runs wrote, and what came of it. A large share

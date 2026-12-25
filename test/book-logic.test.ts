@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
 import { PromptSize } from '@shared/prompt-size'
-import { CUT_OFF, FIRST_PROMPT, ORNITH, ORNITH_2, ORNITH_3, SONNET, THINKING } from '../src/renderer/src/book/data'
-import type { RunLane } from '../src/renderer/src/book/data'
+import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, SONNET, THINKING } from '../src/renderer/src/book/data'
+import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
+import { didNext, filesBetween, filesRead, inPrompt, planIn, readNext, stays, WAYS } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
-import { calibrate, firstChanges, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
+import { calibrate, firstChanges, fourthRules, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
 import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
@@ -174,6 +175,130 @@ describe('the second run', () => {
     expect(rules.map((r) => r.trims)).toEqual([16, 14, 8])
     expect(rules.map((r) => (r.seconds / 60).toFixed(1))).toEqual(['17.4', '13.7', '9.5'])
     expect(rules.map((r) => Math.round((Math.max(...r.steps.map((s) => s.prompt)) / ORNITH_2.window) * 100))).toEqual([146, 95, 69])
+  })
+})
+
+describe('the fourth run', () => {
+  const rules = fourthRules(ORNITH_4.window)
+  const c = calibrate(ORNITH_4, rules)
+  const all = stays(ORNITH_4)
+  const reads = all.filter((s) => s.tool === 'Read' && !s.error)
+  const mean = (numbers: number[]) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length
+  const chars = (requests: typeof HAIKU.requests) => requests.reduce((sum, r) => sum + r.tools.reduce((s, t) => s + t.chars, 0), 0)
+
+  it('replays its fifteen trims exactly, under the rules CTB Code has now', () => {
+    const recorded = ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => [r.n, r.trimmedBefore])
+    expect(recorded).toHaveLength(15)
+    expect(c.recorded.filter((s) => s.trimmed).map((s) => [s.n, s.trimmed])).toEqual(recorded)
+  })
+
+  it('finds what the chapter says other rules would have changed', () => {
+    const at = (more: Partial<typeof rules>) => {
+      const { trims, steps } = simulateRun(c, { ...rules, ...more })
+      return [trims, Math.round(mean(steps.filter((s) => s.trimmed).map((s) => s.prompt)) / 100) * 100]
+    }
+    expect(at({})).toEqual([15, 28400])
+    expect(at({ spare: 1 })).toEqual([11, 19000])
+    expect(at({ readCap: rules.readCap / 2 })).toEqual([7, 20700])
+    expect(at({ spare: 1, readCap: rules.readCap / 2 })).toEqual([7, 17500])
+  })
+
+  it('had in each prompt the results that a replay of its trims leaves there', () => {
+    const recording = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-25-addition-speed-game.json'), 'utf8'))
+    const lane = recording.session.lanes.find((l: { profile: { engine: string } }) => l.profile.engine === 'builtin')
+    const sent = lane.trace.filter((e: { kind: string; data?: { body?: { messages?: unknown } } }) => e.kind === 'request' && e.data?.body?.messages)
+    expect(sent).toHaveLength(40)
+    for (const { step, data } of sent) {
+      const results = data.body.messages.filter((m: { role: string }) => m.role === 'tool')
+      const whole = results.flatMap((m: { content: string }, i: number) => (m.content.startsWith('[Earlier output of') ? [] : [i]))
+      expect(whole, `request ${step}`).toEqual(inPrompt(all, step).map((s) => all.indexOf(s)))
+    }
+  })
+
+  it('read the same files again, most often because they were gone', () => {
+    expect([all.length, all.filter((s) => s.gone).length]).toEqual([80, 75])
+    expect(filesRead(all).slice(0, 2).map((f) => [f.file, f.stays.length])).toEqual([['index.html', 10], ['js/game.js', 10]])
+    expect([filesRead(all).length, reads.length]).toEqual([20, 71])
+    const again = reads.filter((s) => reads.some((r) => r.label === s.label && r.asked < s.asked))
+    const gone = again.filter((s) => !inPrompt(all, s.asked).some((r) => r.tool === 'Read' && r.label === s.label))
+    expect([again.length, gone.length]).toEqual([51, 39])
+    expect(mean(all.filter((s) => s.gone).map((s) => s.gone! - s.asked - 1))).toBeCloseTo(2.9, 1)
+    expect(Math.floor(reads.reduce((sum, s) => sum + s.chars, 0) / c.fit.perToken / ORNITH_4.window)).toBe(5)
+  })
+
+  it('left little room between its trims', () => {
+    const after = ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => r.prompt!)
+    expect(Math.round(mean(after) / 1000)).toBe(28)
+    expect(Math.round((mean(after) / ORNITH_4.window) * 100)).toBe(42)
+    const spared = ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => {
+      const two = ORNITH_4.requests.slice(r.n - 3, r.n - 1)
+      return (chars(two) + two.reduce((sum, x) => sum + x.said.text + x.said.calls, 0)) / c.fit.perToken
+    })
+    expect(Math.round(mean(spared) / 1000)).toBe(21)
+    expect(Math.round(chars(ORNITH_4.requests) / c.fit.perToken / 40 / 1000)).toBe(9)
+    expect(Math.max(...ORNITH_4.requests.map((r) => r.prompt!)) / ORNITH_4.window).toBeCloseTo(0.67, 2)
+  })
+
+  it('was estimated well, as the chapter on the window says', () => {
+    const off = c.recorded.slice(1).map((s) => s.estimate / ORNITH_4.requests[s.n - 1]!.prompt! - 1)
+    expect((mean(off.map(Math.abs)) * 100).toFixed(1)).toBe('3.6')
+    expect(Math.round(Math.min(...off) * 100)).toBe(-16)
+  })
+
+  it('made its plan three times over', () => {
+    expect(ORNITH_4.requests.filter((r) => planIn(r.reasoning)).map((r) => r.n)).toEqual([10, 22, 25])
+    expect(planIn('Let me think.\n1. Read a file\n2. Look at it\n3. Create a page')).toBeNull()
+  })
+
+  it('needed far less, as its other model showed', () => {
+    const first = HAIKU.requests.findIndex((r) => r.tools.some((t) => t.name === 'Write'))
+    expect(first + 1).toBe(4)
+    expect(chars(HAIKU.requests.slice(0, first))).toBe(44016)
+    expect(Math.round(44016 / c.fit.perToken / 1000)).toBe(19)
+    expect(reads.reduce((sum, s) => sum + s.chars, 0) / 44016).toBeCloseTo(18.8, 1)
+  })
+})
+
+describe('the next step after a trim, asked for again', () => {
+  const all = WAYS.flatMap((w) => w.tries(NOTES))
+
+  it('has the tries of each way, each with the notes it was given', () => {
+    expect(WAYS.map((w) => w.tries(NOTES).length)).toEqual([4, 4, 3, 4, 4, 3])
+    for (const [i, one] of NOTES.asked.entries()) {
+      expect(one.notes.length, `notes ${i + 1}`).toBeGreaterThan(200)
+      expect(WAYS.filter((w) => w.notes(NOTES, i) === one.notes)).toHaveLength(2)
+    }
+  })
+
+  it('was sent as the run sent it', () => {
+    const sent = ORNITH_4.requests[NOTES.request - 1]!
+    expect(sent.trimmedBefore).toBeGreaterThan(0)
+    for (const step of NOTES.asSent) expect(step.prompt).toBe(sent.prompt)
+  })
+
+  it('tells a step that begins to write from one that reads', () => {
+    const step = (name: string, on = ''): NextStepTaken => ({ ...NOTES.asSent[0]!, calls: [{ name, on, chars: 10 }] })
+    expect(['Write', 'Edit', 'Read', 'Grep', 'TodoWrite'].map((name) => didNext(step(name)))).toEqual(['write', 'write', 'read', 'read', 'other'])
+    expect([didNext(step('Bash', "cat > js/a.js <<'EOF'")), didNext(step('Bash', 'ls js/'))]).toEqual(['write', 'read'])
+    expect(readNext(NOTES.asSent[0]!)).toBe(2)
+  })
+
+  it('went back to reading each time, less often with its notes, and to a file it still had', () => {
+    expect(all.map(didNext)).toEqual(Array(22).fill('read'))
+    expect(WAYS.map((w) => w.tries(NOTES).reduce((sum, s) => sum + readNext(s), 0))).toEqual([10, 9, 3, 8, 9, 4])
+    const there = inPrompt(stays(ORNITH_4), NOTES.request).map((s) => s.label)
+    expect(there).toContain('js/game.js')
+    // A path and nothing else: from the first line. One had the lane's folder in front.
+    const again = all.filter((s) => s.calls.some((c) => c.name === 'Read' && c.on === 'js/game.js' && [26, 96].includes(c.chars)))
+    expect(again).toHaveLength(6)
+  })
+})
+
+describe('room between two cuts', () => {
+  it('is what a cut frees, in files', () => {
+    expect(filesBetween({ at: 45000, left: 5000, file: 10000 })).toBe(4)
+    expect(filesBetween({ at: 36152, left: 13683, file: 30000 })).toBeLessThan(1)
+    expect(filesBetween({ at: 10000, left: 20000, file: 1000 })).toBe(0)
   })
 })
 

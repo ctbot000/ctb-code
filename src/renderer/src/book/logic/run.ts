@@ -26,11 +26,16 @@ export function nowRules(window: number): Rules {
 /** What the server counts for so many characters sent, by the fit to the counts it gave. */
 const countBy = (fit: Fit) => (sent: number) => Math.round(fit.base + sent / fit.perToken)
 
-/** Everything the replay needs from a lane, fitted to what it recorded. */
-export function calibrate(lane: RunLane = ORNITH) {
+/** The rules the fourth run was made under, the first with those of now. Its stubs say more than the ones before. */
+export function fourthRules(window: number): Rules {
+  return { ...nowRules(window), stub: 149 }
+}
+
+/** Everything the replay needs from a lane, fitted to what it recorded under the rules it had. */
+export function calibrate(lane: RunLane = ORNITH, rules: Rules = runRules(lane.window)) {
   const exchanges = exchangesOf(lane)
   const fixed = lane.fixed ?? 0
-  const recorded = replay(fixed, lane.task, exchanges, runRules(lane.window))
+  const recorded = replay(fixed, lane.task, exchanges, rules, (_, n) => lane.requests[n - 1]!.prompt ?? 0)
   const points = recorded.flatMap((step) => {
     const prompt = lane.requests[step.n - 1]!.prompt
     return prompt ? [{ sent: step.sent, prompt }] : []
@@ -48,7 +53,7 @@ export function calibrate(lane: RunLane = ORNITH) {
   // Reading speed after a trim, when the server read the most.
   const reads = known.filter((r) => r.trimmedBefore && r.readMs)
   const speed = reads.reduce((s, r) => s + r.prompt! - r.cached!, 0) / (reads.reduce((s, r) => s + r.readMs!, 0) / 1000)
-  return { lane, exchanges, fixed, fit, restore, carry, speed }
+  return { lane, exchanges, fixed, recorded, fit, restore, carry, speed }
 }
 
 export type Calibration = ReturnType<typeof calibrate>

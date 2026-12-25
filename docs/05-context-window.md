@@ -88,7 +88,10 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    Why trim so far at once: a trim rewrites the start of the conversation,
    and a local model then has to process its whole prompt again, which takes
    a small machine most of a minute; fewer, deeper trims cost that less
-   often. This is done only for providers where history may be edited: GLM's
+   often. It does not always get that far: the latest exchanges stay, and
+   where those are large, the next trim comes soon
+   ([Context for a long task](../book/context-for-a-long-task.md)).
+   This is done only for providers where history may be edited: GLM's
    preserved reasoning and Claude's signed thinking need the conversation
    exactly as it was.
 3. **Never send more than fits.** A prompt leaves room for the answer: 15%
@@ -109,7 +112,8 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 
 Compaction loses detail. The summary keeps the goal, decisions, files and
 what is left, but not the exact code the model read; it will read it again
-if it needs to.
+if it needs to. What a trim and a summary each keep is in the book's chapter
+on a [long task](../book/context-for-a-long-task.md).
 
 ## Local models: the 4,096-token trap
 

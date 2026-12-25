@@ -87,9 +87,26 @@ what was left undone. So the budget is not only a limit on work: part of it
 has to go to checking the work and saying what it is. A person with a
 deadline plans for that. A model can too, if it can see the deadline.
 
-Whether these reminders help is still to be seen. The second run went out on
-the build from before them, and in the third no turn got as far as the
-first one.
+## What the reminders did
+
+The second run went out on the build from before them, and in the third no
+turn got as far as the first one. The fourth had all of them, in one turn of
+ornith's, which read for 40 requests and changed nothing:
+
+| Before request | The loop said | What ornith did |
+|---|---|---|
+| 21 | 20 requests without an edit: start, or answer | *"Actually, I've been told not to keep reading. Let me be strategic."* It read two files it had read before |
+| 36 | 5 requests left: check your work, run the tests, sum up | *"I'm limited on model requests. Let me be efficient."* It read two more |
+| 40 | the last one: no more tools, a summary | It wrote one: *"I have **not yet created any files**."* |
+
+Only the last one worked. It asks for one thing, and nothing the model wants
+to do first stands in its way. The other two leave it a choice. *If you know
+enough to begin*, says the first, and ornith did not think that it did
+([Context for a long task](context-for-a-long-task.md)). It also comes only
+once: for the next 14 requests the loop did not ask for a start again. The
+second one took it for granted that there was work to check.
+
+A budget can say when to stop. It cannot make a model ready to start.
 
 ## Try it
 

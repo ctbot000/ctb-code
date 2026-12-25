@@ -97,7 +97,8 @@ function extractLane(lane) {
   return {
     label: lane.profile.label,
     model: lane.profile.model,
-    window: lane.profile.contextWindow,
+    // Lanes that share a local model all get the largest window one of them needs: the meters have it.
+    window: (lane.profile.engine === 'builtin' && lane.meters?.contextWindow) || lane.profile.contextWindow,
     task: task.length,
     fixed: fixedOf(bySeq.find((entry) => entry.kind === 'request' && entry.data?.body?.messages)?.data.body),
     stream: streamOf(bySeq.findLast((entry) => entry.kind === 'response')),

@@ -125,14 +125,14 @@ test('the book lists its contents and follows its links into the source and the 
   const nav = page.locator('nav').last()
   // The contents page first; every chapter written so far, and those still to come.
   await expect(page.getByRole('heading', { name: 'CTB Code Internal', level: 1 })).toBeVisible()
-  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', "Checking an agent's work", 'Lessons from the runs']) {
+  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', 'Reasoning and effort', 'Context for a long task', "Checking an agent's work", 'Lessons from the runs']) {
     await expect(nav.getByRole('button', { name: title, exact: false }).first()).toBeVisible()
   }
   await expect(nav.getByText('Attention, closer up')).toBeVisible()
   await page.screenshot({ path: 'test-results/05-book.png' })
 
   // Every chapter opens, its tables and code drawn.
-  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', "Checking an agent's work", 'Lessons from the runs']) {
+  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', 'Reasoning and effort', 'Context for a long task', "Checking an agent's work", 'Lessons from the runs']) {
     await nav.getByRole('button', { name: title, exact: false }).first().click()
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
   }

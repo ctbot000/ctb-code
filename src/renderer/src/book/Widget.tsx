@@ -34,6 +34,9 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'think-or-not': lazy(() => import('./widgets/ThinkOrNot')),
   'thinking-stretches': lazy(() => import('./widgets/ThinkingStretches')),
   'hand-count': lazy(() => import('./widgets/HandCount')),
+  'reread-map': lazy(() => import('./widgets/RereadMap')),
+  'room-to-work': lazy(() => import('./widgets/RoomToWork')),
+  'next-step': lazy(() => import('./widgets/NextStep')),
   'streak-merge': lazy(() => import('./widgets/StreakMerge')),
   'hedge-finder': lazy(() => import('./widgets/HedgeFinder'))
 }

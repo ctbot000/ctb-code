@@ -63,15 +63,15 @@ dashed.
    money, and why a model should know how much is left
 8. [Reasoning and effort](reasoning-and-effort.md): thinking tokens, what
    they buy, what they cost, and how a model can spend a whole answer on them
+9. [Context for a long task](context-for-a-long-task.md): what to keep, what
+   to cut, and when to sum up instead
 
-- **Context for a long task**: what to keep, what to cut, and when to sum
-  up instead
 - **Trust**: instructions a model finds in files, and whose it should follow
 
 ### Part III · Judging the work
 
-9. [Checking an agent's work](checking-the-work.md): read the diff, run the
-   tests, and what it took to finish one agent's feature
+10. [Checking an agent's work](checking-the-work.md): read the diff, run the
+    tests, and what it took to finish one agent's feature
 
 - **Benchmarks and your own tasks**: what a published score says about your
   project
@@ -79,5 +79,5 @@ dashed.
 
 ### Lessons
 
-10. [Lessons from the runs](lessons.md): every lesson so far, newest first,
+11. [Lessons from the runs](lessons.md): every lesson so far, newest first,
     with the run it came from and the chapter that explains it

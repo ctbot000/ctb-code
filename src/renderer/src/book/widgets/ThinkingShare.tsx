@@ -1,4 +1,4 @@
-import { GLM, ORNITH, ORNITH_2, ORNITH_3, SONNET, type RunLane } from '../data'
+import { GLM, HAIKU, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, ORNITH_4_CLAUDE_CODE, SONNET, type RunLane } from '../data'
 import { thinkingTokens } from '../logic/thinking'
 import { ChartOrTable, DataTable, fmt, Legend, Note, SERIES } from '../kit'
 
@@ -10,7 +10,10 @@ const LANES: ReadonlyArray<{ name: string; task: string; made: string; lane: Run
   { name: 'ornith-1.5:9b', task: 'daily reward', made: 'changed nothing', lane: ORNITH },
   { name: 'ornith-1.5:9b', task: 'streak stickers', made: 'changed nothing', lane: ORNITH_2 },
   { name: 'Claude Sonnet 5.5', task: 'spelling words', made: 'did the task', lane: SONNET },
-  { name: 'ornith-1.5:9b', task: 'spelling words', made: 'changed nothing', lane: ORNITH_3 }
+  { name: 'ornith-1.5:9b', task: 'spelling words', made: 'changed nothing', lane: ORNITH_3 },
+  { name: 'Claude Haiku 5.5', task: 'addition game', made: 'built the game', lane: HAIKU },
+  { name: 'ornith-1.5:9b', task: 'addition game', made: 'changed nothing', lane: ORNITH_4 },
+  { name: 'ornith-1.5:9b in Claude Code', task: 'addition game', made: 'changed nothing', lane: ORNITH_4_CLAUDE_CODE }
 ]
 const rows = LANES.map((l) => {
   const all = l.lane.turn.output
@@ -61,8 +64,8 @@ export default function ThinkingShare() {
         )}
       />
       <Note>
-        The longest bar is {fmt.int(most)} tokens. GLM&apos;s and Sonnet&apos;s thinking is as their servers counted it. Ollama gives one count for the whole
-        answer, so ornith&apos;s is shared out by characters.
+        The longest bar is {fmt.int(most)} tokens. GLM&apos;s, Sonnet&apos;s and Haiku&apos;s thinking is as their servers counted it. Ollama gives one count
+        for the whole answer, so ornith&apos;s is shared out by characters.
       </Note>
     </div>
   )

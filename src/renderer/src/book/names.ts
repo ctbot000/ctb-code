@@ -35,6 +35,9 @@ export const WIDGET_NAMES = [
   'think-or-not',
   'thinking-stretches',
   'hand-count',
+  'reread-map',
+  'room-to-work',
+  'next-step',
   'streak-merge',
   'hedge-finder'
 ] as const

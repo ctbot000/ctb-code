@@ -190,6 +190,15 @@ brackets of a folder named "Work (old)", the usual way to write them in a
 pattern, and skipped nothing there. Only the prompt itself showed it. Take
 the personal notes out of the figure to see what is left without them.
 
+The fourth run found one more way in. A Claude login can have **connectors**,
+which give Claude tools for other services, and claude.ai adds one of its own,
+*Claude Docs*. Claude Code loads what the login has, so a lane that was to
+write a game for children also got 719 tokens on how to write documents, and
+tools that act for the account, such as one that sets up scheduled tasks. The
+model stopped to think about them, and decided that it did not need them. A
+setting keeps the connectors out (`disableClaudeAiConnectors`); CTB Code does
+not use it yet.
+
 The prompt also met a window of 4,096 tokens, which is what Ollama gives a
 model on this laptop unless it is asked for more. Ollama refused it, and
 ornith never saw the task. Claude Code cannot ask for more, so CTB Code now

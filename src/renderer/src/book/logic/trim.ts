@@ -1,8 +1,8 @@
 // A replay of CTB Code's trimming over a recorded turn (The window and the
 // cache). Before each request the loop estimates the prompt; past TRIM_AT of
 // the window it turns the oldest bulky tool results into stubs until the
-// estimate is under TRIM_TO, never touching the last two exchanges
-// (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
+// estimate is under TRIM_TO, never touching the last two exchanges unless the
+// rules say so (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
 // stay as they were recorded: only the rules change. Over a recorded run,
 // with the rules it ran under, this gives the same trims at the same
 // requests as the run itself.
@@ -31,6 +31,10 @@ export interface Rules {
   estimate: 'all' | 'sent' | 'count'
   /** Whether the results of one answer share the room the window has for them. */
   shareRoom: boolean
+  /** The newest exchanges a trim leaves alone: two, unless said otherwise. */
+  spare?: number
+  /** The length of a stub in characters: STUB_CHARS, unless said otherwise. */
+  stub?: number
 }
 
 export interface Exchange {
@@ -62,16 +66,16 @@ const MAX_ANSWER = 16384
 /**
  * `fixed` is the system prompt and tool schemas, in tokens of 3.5
  * characters. `count` gives the tokens a server counts for so many
- * characters sent; only the estimate from its counts needs it.
+ * characters sent, at request `n`; only the estimate from its counts needs it.
  */
-export function replay(fixed: number, task: number, exchanges: readonly Exchange[], rules: Rules, count?: (sent: number) => number): Replayed[] {
+export function replay(fixed: number, task: number, exchanges: readonly Exchange[], rules: Rules, count?: (sent: number, n: number) => number): Replayed[] {
   interface Held {
     thinking: number
     text: number
     calls: number
     results: Array<{ chars: number; stubbed: boolean }>
   }
-  const { window, estimate: from } = rules
+  const { window, estimate: from, spare = 2, stub = STUB_CHARS } = rules
   const history: Held[] = []
   const chars = (thinking: boolean) =>
     history.reduce((sum, h) => sum + (thinking ? h.thinking : 0) + h.text + h.calls + h.results.reduce((s, r) => s + r.chars, 0), task)
@@ -87,12 +91,12 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
     let total = estimate()
     let trimmed = 0
     if (total >= window * rules.trimAt) {
-      for (let x = 0; x < history.length - 2 && total > window * rules.trimTo; x++) {
+      for (let x = 0; x < history.length - spare && total > window * rules.trimTo; x++) {
         for (const result of history[x]!.results) {
           if (total <= window * rules.trimTo) break
           if (result.stubbed || result.chars < KEEP_UNDER) continue
-          total -= tokensIn(result.chars) - tokensIn(STUB_CHARS)
-          result.chars = STUB_CHARS
+          total -= tokensIn(result.chars) - tokensIn(stub)
+          result.chars = stub
           result.stubbed = true
           trimmed++
         }
@@ -100,7 +104,7 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
     }
     const sent = chars(false)
     out.push({ n: i + 1, trimmed, estimate: estimate(), sent })
-    if (from === 'count' && count) size.counted(fixedChars + sent, count(sent))
+    if (from === 'count' && count) size.counted(fixedChars + sent, count(sent, i + 1))
 
     const exchange = exchanges[i]!
     const held: Held = { thinking: exchange.thinking, text: exchange.text, calls: exchange.calls, results: [] }
@@ -108,7 +112,7 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
     let share = Infinity
     if (rules.shareRoom && exchange.results.length) {
       // What the next trim can free counts as free; it spares this exchange and the one before.
-      const freeable = history.slice(0, -2).reduce((sum, h) => sum + h.results.reduce((s, r) => s + (r.stubbed || r.chars < KEEP_UNDER ? 0 : r.chars - STUB_CHARS), 0), 0)
+      const freeable = history.slice(0, history.length - spare).reduce((sum, h) => sum + h.results.reduce((s, r) => s + (r.stubbed || r.chars < KEEP_UNDER ? 0 : r.chars - stub), 0), 0)
       const room = resultsRoom(window, MAX_ANSWER, size.tokens(fixedChars + chars(false) - freeable)) * size.charsPerToken
       share = Math.max(MIN_RESULT_CHARS, Math.floor(room / exchange.results.length))
     }

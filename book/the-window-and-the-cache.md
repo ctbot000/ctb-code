@@ -222,10 +222,19 @@ With all of this, the replay of the first run trims 7 times and reads for
 instead of 17.4. No prompt is longer than 69% of the window, where the
 second run's longest was 146%.
 
+Then came a run with all of this in place, the fourth. The loop's estimates
+were 3.6% off on average, at worst 16% too low, and no prompt was longer than
+67% of the window. But the trims were no rarer:
+15 in 40 requests, in a window twice as large. Each cost 91 seconds, against
+33 for the other requests, and together they took 23 of the 36 minutes that
+the lane spent on reading. What had gone wrong was not when the loop cut, but
+what was left after it
+([Context for a long task](context-for-a-long-task.md)).
+
 There is no free choice of what to cut. Cutting the newest results would
 keep more of the cache, but those are the results the model is most likely
-to need. A later chapter, *Context for a long task*, will weigh trimming
-against summing up.
+to need. [Context for a long task](context-for-a-long-task.md) weighs
+trimming against summing up.
 
 ## Try it
 

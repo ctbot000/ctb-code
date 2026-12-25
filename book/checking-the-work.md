@@ -140,6 +140,29 @@ So check the task's rules yourself, with a few lines of your own that have
 not seen the agent's. For that run they found the two capitals in seconds.
 And to see whether a test can fail, break the thing it is about and run it.
 
+## The whole, not the parts
+
+In the fourth scored run Claude Haiku 5.5 built a game for adding against the
+clock, with 19 tests. They all pass. Three things were wrong all the same,
+and no test of its kind could have told:
+
+- **Two halves that do not meet.** The function that reads an answer leaves
+  out spaces, so `1 044` counts as 1044, and a test says so. The field on the
+  page takes digits and commas only, so the browser turns the same answer
+  away before the function sees it. Each half is fine by itself.
+- **A sentence that teaches the wrong thing.** The help works through 47 + 36
+  and says, in Korean, *"7 + 6 = 13: carry the 3 to the tens, and write the 1
+  in the ones."* It is the other way round. To a test, that is a piece of
+  text like any other.
+- **A moment nobody looked at.** Each round begins by showing 0 seconds left,
+  for a quarter of a second, until the clock first ticks.
+
+Tests of the parts are quick to write, and an agent writes many of them. What
+they leave out is the way from one part to the next, and everything a person
+reads. Haiku had said so itself: it had not opened the page. So open it, and
+do what its user will do. Type what a child would type, and read every line
+that a child will read.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
@@ -150,7 +173,8 @@ And to see whether a test can fail, break the thing it is about and run it.
 3. **Search the reasoning** for *presumably*, *should*, *probably* and
    *I assume*. Check each one.
 4. **Try the feature where it is used**, under each way the program can be
-   set up: logged in and not, on a touch screen, in another language.
+   set up: logged in and not, on a touch screen, in another language. Read
+   what it says, too.
 5. **Look for state that is merged** or copied, and check the rule for each
    field.
 6. **Check what ran**: which build of the harness, and whether the task can

@@ -24,6 +24,10 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
+| 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5, first try | – | 1 |
+| 2026-12-25 | Speed game for addition | Local · ornith-1.5:9b | 1 |3 |
+| 2026-12-25 | Speed game for addition | Claude Code harness · local ornith-1.5 | 1 | 1 |
 | 2026-12-24 | Spelling words | Claude Code · Sonnet 5.5 | 4 | 4 |
 | 2026-12-24 | Spelling words | Local · ornith-1.5:9b | 1 | 2 |
 | 2026-12-24 | Spelling words | Claude Code harness · local ornith-1.5 | – | 1 |
@@ -37,44 +41,52 @@ diff is read and the tests are run: the project's and the lane's own.
 What each model is, by its maker's account, and how the runs here used it.
 Sizes, windows and benchmark scores are the makers' own figures.
 
-| | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
-|---|---|---|---|
-| Maker | Anthropic | Zhipu AI (Z.ai) | Ornith Team |
-| Released | 2026-09-28 | not stated | 2026-08-19 |
-| Parameters | not published | not published | 8.95B, dense |
-| Where it runs | Anthropic's API, Amazon Bedrock, Google Cloud, Microsoft Foundry | Z.ai's API | anywhere: open weights, MIT license |
-| Context window | 1M tokens | 1M tokens | 256K tokens |
-| Output limit | 128K tokens | 128K tokens | not stated |
-| Input | text, images | text, images, video, files | text, images |
-| Thinking | on by default, as much as the model sees fit | always on | on by default |
-| Price per 1M tokens | $2 in, $0.10 cached, $10 out; writing to the cache $2.50 (kept 5 minutes) or $4 (an hour) | $1.40 in, $0.26 cached, $4.40 out | none |
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
+|---|---|---|---|---|
+| Maker | Anthropic | Anthropic | Zhipu AI (Z.ai) | Ornith Team |
+| Released | 2026-10-07 | 2026-09-28 | not stated | 2026-08-19 |
+| Parameters | not published | not published | not published | 8.95B, dense |
+| Where it runs | Anthropic's API, Amazon Bedrock, Google Cloud, Microsoft Foundry | the same | Z.ai's API | anywhere: open weights, MIT license |
+| Context window | 1M tokens | 1M tokens | 1M tokens | 256K tokens |
+| Output limit | 128K tokens | 128K tokens | 128K tokens | not stated |
+| Input | text, images | text, images | text, images, video, files | text, images |
+| Thinking | on by default, as much as the model sees fit | the same | always on | on by default |
+| Price per 1M tokens | $0.10 in, $0.01 cached, $0.50 out; writing to the cache $0.125 (kept 5 minutes) or $0.20 (an hour); all of it five times as much when the prompt is over 100,000 tokens | $2 in, $0.10 cached, $10 out; writing to the cache $2.50 (kept 5 minutes) or $4 (an hour) | $1.40 in, $0.26 cached, $4.40 out | none |
 
 How the runs here served them:
 
-| | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
-|---|---|---|---|
-| Served by | Claude Code 2.1.337, on a Claude login | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085) |
-| On | Anthropic's servers | Z.ai's servers | a MacBook Air: M5, 16 GB |
-| Quantization | not stated | not stated | 4-bit (Q4_K_M), 6.6 GB |
-| Context window | 400K tokens, by Claude Code's count | 1M tokens | 32K tokens (`num_ctx`) |
-| Output per request | Claude Code's own limit | up to 32K tokens | up to 16K tokens |
-| Reasoning effort | medium | low | no setting |
-| Sampling | fixed: the API takes no settings for it | Z.ai's defaults | Ollama's defaults |
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b |
+|---|---|---|---|---|
+| Served by | Claude Code 2.1.358, on a Claude login | Claude Code 2.1.337, on a Claude login | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085); on 2026-12-25, 0.40.25 (b13494) |
+| On | Anthropic's servers | Anthropic's servers | Z.ai's servers | a MacBook Air: M5, 16 GB |
+| Quantization | not stated | not stated | not stated | 4-bit (Q4_K_M), 6.6 GB |
+| Context window | 400K tokens, by Claude Code's count | 400K tokens, by Claude Code's count | 1M tokens | 32K tokens (`num_ctx`); on 2026-12-25, 64K |
+| Output per request | Claude Code's own limit | Claude Code's own limit | up to 32K tokens | up to 16K tokens |
+| Reasoning effort | low | medium | low | no setting |
+| Sampling | fixed: the API takes no settings for it | the same | Z.ai's defaults | Ollama's defaults |
+
+**Claude Haiku 5.5.** Anthropic's smallest and cheapest, made for
+"high-volume, latency-sensitive tasks such as classification, extraction, and
+routing". It thinks as Sonnet 5.5 does, and its default `effort` is `medium`,
+which is also where Anthropic suggests to start for coding with an agent. At
+`low`, Anthropic says, it is more likely to stop early or to leave out a
+check. The profile in the run below asked for `low`; 5.0k of its 21.0k output
+tokens were thinking, and it ran its tests all the same.
 
 **Claude Sonnet 5.5.** Anthropic's middle size, and since Sonnet 5.6 came out
 a "legacy" one. It decides for each request whether to think and for how
 long, and `effort` moves that up or down. The API's default is `high`. For
 well-specified coding tasks Anthropic suggests starting at `medium`, which is
-what CTB Code's profile asks for. In the run below, 2.2k of its 8.3k output
-tokens were thinking.
+what CTB Code's profile asks for. In the run of 2026-12-24, 2.2k of its 8.3k
+output tokens were thinking.
 
 **GLM-5.4.** Z.ai calls it the first model built on a Loop Transformer: 28
 layers of the GLM-5 base model, at the 750B scale, run twice over, which Z.ai
 says brings it level with models of 2 to 3 trillion parameters. It gives no
 total or active parameter count. Its thinking cannot be switched off. Z.ai
 suggests reasoning effort `max`; CTB Code's profile asks for `low`, to keep a
-lane quick and cheap, and still 7.2k of its 16.1k output tokens in the run
-below were reasoning.
+lane quick and cheap, and still 7.2k of its 16.1k output tokens in the run of
+2026-12-16 were reasoning.
 
 **ornith-1.5:9b.** The smallest Ornith-1.5 (Ollama also has 35B, 122B and
 397B ones). Its card says Ornith-1.5 extends Ornith-1.0, which was built on
@@ -84,11 +96,15 @@ it sets itself. Its GGUF metadata gives the Qwen3.5 layout: 32 layers, full
 attention in every fourth and linear attention in the rest, with a 456M
 vision encoder beside the 9B. The card reports 70.6 on SWE-bench Verified and
 46.2 on Terminal-Bench 2.1, from the maker's own runs. Here it ran 4-bit, in
-an eighth of its window, on a 16 GB laptop, and with Ollama's default
-sampling rather than the settings the card suggests for coding (temperature
-0.6, top_p 0.95, top_k 20).
+an eighth of its window (a quarter on 2026-12-25), on a 16 GB laptop, and
+with Ollama's default sampling rather than the settings the card suggests for
+coding (temperature 0.6, top_p 0.95, top_k 20).
 
-Sources, read on 2026-12-24: Anthropic's [Sonnet 5.5
+Sources, read on 2026-12-25: Anthropic's [Haiku 5.5
+page](https://platform.claude.com/docs/en/models/haiku-5-5/overview) and its
+guide to [prompting Haiku
+5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5).
+Read on 2026-12-24: Anthropic's [Sonnet 5.5
 page](https://platform.claude.com/docs/en/models/sonnet-5-5/overview) and its
 pages on [effort](https://platform.claude.com/docs/en/build-with-claude/effort)
 and [adaptive
@@ -99,6 +115,219 @@ overview](https://docs.z.ai/guides/llm/glm-5.4) and
 model card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's
 ornith-1.5 page](https://ollama.com/library/ornith-1.5); `ollama show
 ornith-1.5:9b` for the layout.
+
+## 2026-12-25 · A speed game for addition
+
+**In short:** Claude Haiku 5.5 built the game, with tests, in 86 seconds for
+$0.03. It plays well, but its help teaches carrying the wrong way round, and
+a few small things are left to fix. That was its second try: the first never
+started, since its profile held another server's address. Two lanes of
+ornith-1.5:9b changed nothing. On CTB Code's own loop it read 20 files 71
+times in 71 minutes, because the loop kept throwing out what it had read.
+Claude Code ended the other lane itself, when the window was full again right
+after its third summary.
+
+**See it** as CTB Code showed it:
+[the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-25-addition-speed-game/),
+read-only.
+
+**The task**, sent at 14:20 KST to three lanes and at 14:46 to a fourth, each
+a git worktree of [math-game](https://github.com/ctbot000/math-game) at
+[`597d6ba`](https://github.com/ctbot000/math-game/commit/597d6ba): 31 small
+arithmetic games in Korean, in plain HTML, CSS and JavaScript. Word for word:
+
+```text
+Add a speed game for addition.
+```
+
+The last run's task was a page long, and this one is a sentence. It leaves
+open what the game is and which files it touches, and it has a trap: the
+project already has a `speed.html`, about the other kind of speed, kilometers
+an hour.
+
+All lanes ran in *Bypass permissions*, on the build of commit
+[`d579273`](https://github.com/ctbot000/ctb-code/commit/d579273), the newest
+at the time.
+
+| | Claude Code / Haiku 5.5 | The same, first try | Local · ornith-1.5:9b | Claude Code harness · local ornith-1.5 |
+|---|---|---|---|---|
+| Ended | finished | never started: *"Nothing answers at http://127.0.0.1:1234/v1."* | at the cap of 40 requests, with a summary | Claude Code gave up: *"Autocompact is thrashing"* |
+| Requests | 15 | none | 40 | 8 |
+| Tool calls | 16: 10 Bash, 4 Write, 2 Edit | none | 80: 72 Read, 7 Bash, 1 Glob | 10: 8 Read, 2 Bash |
+| Changed | 5 files added, 4 edited, +637 lines | nothing | nothing | nothing |
+| Tokens in | 771k, 93% of them from the cache | none | 1.24M, 55% from the cache | 161k, 45% from the cache, and its summaries |
+| Tokens out | 21.0k, 5.0k of them thinking | none | 13.8k | 2.0k, and 7.3k for its summaries |
+| Cost | $0.03 (the meter said $0.00) | none | free (runs locally) | free |
+| Time | 1 min 26 s | none | 71 min 19 s | 31 min 54 s |
+| Context at the end | 68k of 400k | none | 28k of 66k, after 15 trims | 56k of 66k, after 3 summaries |
+
+### Claude Code · Haiku 5.5: model 4, harness 4
+
+It asked git first. Its first answer listed the files, read the top of the
+README and looked at what the last commit had changed. That commit had added
+a game too, so it was a list of every place that a new game has to go, down to
+the test page and the README. Three answers and 44,000 characters of reading
+later it began to write. It took "speed game" for a drill against the clock,
+which is what the project's other games call *도전 90초*.
+
+**Checked afterwards:**
+
+- Its 19 tests pass, and so does the project's test page in Chrome: 984 of
+  984.
+- Played in Chrome, at the size of a desktop and of a phone: right and wrong
+  answers, skipping, all five levels, the 90 seconds, the result, another
+  round, and the best score after a reload. All of it works.
+- It said what it had not done: open the page in a browser, since it found
+  none. It had asked `which`, and on a Mac that does not find Chrome, which
+  was there.
+- **The help is wrong in the one thing it teaches.** Of 47 + 36 it says, in
+  Korean, *"7 + 6 = 13: carry the 3 to the tens, and write the 1 in the
+  ones."* It is the other way round. The next line has it right.
+- **A space is refused.** Its checker ignores spaces, a test of it passes, and
+  its summary says so. But the input field takes only digits and commas, so
+  the browser turns "1 044" away before the checker sees it.
+- **Small things.** *"정답은 13예요"* should be *"13이에요"*, as after every
+  number that ends in 0, 1, 3, 6, 7 or 8. A round begins by showing 0 seconds
+  left, for a quarter of a second. All levels share one record, so that of
+  the one-digit sums stands for the three-digit ones as well.
+
+**Model 4/5.** A whole game from one sentence, in the project's own style and
+in every place where one belongs, and honest about what was not tried. Left to
+fix: one sentence, one attribute and a few lines.
+
+**Harness 4/5.** Nothing stood in the way of the work. But CTB Code had just
+been changed to keep a lane free of what is personal, and part of it still
+came along: *Claude Docs*, a connector that claude.ai adds to the account,
+with 719 tokens of instructions, and tools that act for the account, such as
+scheduled tasks, in a lane that asks before nothing. Haiku stopped to decide
+that it did not need them. And the meter showed $0.00 for a turn that cost
+$0.029.
+
+### Claude Code · Haiku 5.5, first try: not scored, harness 1
+
+CTB Code has no lane with this pair, so it was added as a new profile. The
+form for one starts out filled in for LM Studio: its address, a window of
+32,768 and prices of zero. Choosing Claude Code as the engine left them there,
+and the lane looked for Claude at `127.0.0.1:1234`. With the field emptied,
+the next lane worked.
+
+**Harness 1/5.** The run broke before the model saw the task. The error names
+the address, but not where it came from.
+
+### Local · ornith-1.5:9b: model 1, harness 2
+
+It did not write a line. In 40 requests it read 20 files 71 times, and
+`index.html` and `js/game.js` ten times each. It never asked git.
+
+It had understood the task. At request 10 its thinking had the whole plan: a
+new game, not the `speed.html` that is there, and five steps from the page to
+the README. At request 25 it began again: *"Let me look at the project
+structure first."*
+
+**What came between was the trim.** Past 70% of the window, the loop turns old
+tool results into stubs. In this turn it did so 15 times, before every second
+or third request, and took 75 of the 80 results. What the model had thought is
+not sent back to it either. So what it kept of an hour's reading was a list of
+what had been removed, and the one sentence it had said before each call:
+*"Let me look at the existing speed game…"*
+
+A trim is meant to be rare. It goes down to 30% of the window, but it spares
+the last two exchanges, and in this turn those alone took 21,000 tokens on
+average, which is more than the 30% has room for. So the prompt came down to
+28,000 tokens, not to 19,700, and two or three more files filled it again.
+Each time the server read nearly all of it anew: 23 of the 36 minutes it
+spent on reading.
+
+The loop had noticed, and could not stop it. It said 26 times that the same
+lines had been read before, up to *"8 times"*, and *"if you already know
+enough, go on"*. But of the 51 times that ornith went back to a file, there
+was nothing left of it in the prompt 39 times: it did not know enough any
+more. After 20 requests the loop asked for a start.
+*"Actually, I've been told not to keep reading. Let me be strategic,"* ornith
+thought, and read two files it had read before. The loop asks that once in a
+turn. With five requests left it asked the model to check its work, when there
+was none. The last answer was honest: *"I have **not yet created any
+files**."*
+
+**Model 1/5.** Nothing reached the disk.
+
+**Harness 3/5.** The loop took away what the model had learned, 15 times. That
+cost a third of the turn, and sent ornith back to files it had read. Whether
+it decided the outcome is less clear. Request 25, right after a trim, was sent
+to ornith again afterwards, 22 times: as it was, with its own plan, with notes
+it had written, and each of these with the reminder to start. It read on every
+time, six times a file that was still in its prompt
+([Context for a long task](../book/context-for-a-long-task.md)). The same
+request with nothing trimmed was not tried.
+
+### Claude Code harness · local ornith-1.5: model 1, harness 1
+
+The last fixes hold: the lane has a window of 65,536 tokens, and Claude Code's
+first prompt took 10,609 of them. ornith looked at git's log and found the
+game about kilometers an hour. *"I'll explore the codebase to understand how
+the existing speed games work, then add a new one for addition,"* it said.
+
+It then read `js/speed.js`. Claude Code returns up to 25,000 tokens of a file,
+by its own count and whatever the window. It counts 15,487 in this one, so all
+1,126 lines came back. To ornith, code with Korean in it is almost twice that:
+some 30,000 tokens by estimate, where Claude Code summarizes at 36,152. So it summarized,
+three times:
+
+| Summary | Before, by Claude Code's count | After | The next prompt, by ornith's | Time |
+|---|---|---|---|---|
+| 1, after request 4 | 29,503 | 20,816 | 43,153 | 3 min 11 s |
+| 2, after request 5 | 51,681 | 13,156 | 25,896 | 4 min 42 s |
+| 3, after request 7 | 33,514 | 5,130 | 13,683 | 8 min 3 s |
+
+That is 16 of the 32 minutes, some of it spent waiting for the other lane. The
+first one freed too little: the file it had just read stayed, and by ornith's
+count the next prompt was above the limit again.
+
+The summaries kept a lot: the functions of `js/speed.js` with their line
+numbers, and what to change in each. They also changed the task. The first
+one quotes the request, and explains it as *"an extension of the existing
+speed game rather than a standalone new game"*. Nobody had said so, and the
+next two repeat it.
+
+What no summary has is the text of a file. Claude Code says so in a note, as
+ornith repeats it in its thinking: *"Its contents are not included here; use
+the Read tool if you need it."* So after the third the model read
+`js/speed.js` whole again, and the window was full. Claude Code stops when that has happened three times in a
+row: *"the context refilled to the limit within 3 turns of the previous
+compact"*.
+
+**Model 1/5.** Nothing changed, and it had talked itself into the wrong game.
+
+**Harness 1/5.** The turn ended with an error, half of it spent on summaries.
+
+### What this run asks of CTB Code
+
+None of this is changed yet:
+
+- **What the model learned has to survive a trim.** Notes asked for before
+  results go made ornith read less, but not begin to write, so they are a part
+  of the answer at most.
+- **A trim that lasts.** Spare less than two whole exchanges when they are
+  large, so that a trim gets down to its aim.
+- **More than one nudge.** Ask again for a start, and do not ask for a check
+  of the work when nothing has changed.
+- **A profile for Claude Code.** Its form should not keep a server's address,
+  window and prices when the engine changes, and it should fill in the prices
+  CTB Code knows. Haiku's are five times as high for prompts over 100,000
+  tokens, which CTB Code cannot say yet.
+- **The account stays out.** Turn off claude.ai's connectors in a lane
+  (`disableClaudeAiConnectors`), and look at which tools act for the account.
+- **Shorter reads in a small window.** Claude Code has a limit for them,
+  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`. A lane on a local model could set
+  it to a tenth of the window, as CTB Code's own loop does. Tried with 6,500,
+  Claude Code gave back the first 402 lines of `js/speed.js`, and said where to
+  go on. But it says so in a system message, and ornith's template leaves out
+  those that come later in a conversation
+  ([One long prompt](../book/one-long-prompt.md)), so the lane has to tell
+  ornith some other way.
+- **Two lanes, one local model.** They share one server, and it answers one at
+  a time: ornith's first lane waited 18 of its 71 minutes. Say so, or let them
+  run one after the other.
 
 ## 2026-12-24 · Spelling words
 

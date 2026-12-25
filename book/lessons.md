@@ -5,6 +5,60 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-25 · A speed game for addition
+
+The fourth scored run: one sentence, *Add a speed game for addition*, for a
+project of 31 small arithmetic games. Claude Haiku 5.5 built the game in 86
+seconds, for $0.03. ornith-1.5:9b had a window twice as large as before, in
+CTB Code's own loop and in Claude Code's, and wrote nothing in either.
+Nothing in CTB Code is changed yet; the scorecard lists what the run asks for.
+
+- **A cut takes what was learned, too.** The loop replaced 75 of ornith's 80
+  results with stubs that say what was read. So it read 20 files 71 times,
+  and made its plan three times. When it went back to a file, the text was
+  gone 39 times out of 51. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **A cure has to be tried, too.** Notes written before a cut looked like the
+  answer. Sent the same request again 22 times, with its own plan, with notes
+  or with a reminder to start, ornith read on every time. With its notes it
+  read less. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **A cut that stops short comes back.** Trims were to go down to 30% of the
+  window and got to 42%, because the newest two exchanges stay, and those
+  were large. So there were 15 of them, and they took a third of the turn.
+  *Explained in* [Context for a long task](context-for-a-long-task.md).
+- **A larger window lets in larger reads.** A `Read` may return a tenth of
+  the window. In twice the window, the loop had to trim as often as before.
+  *Explained in* [Context for a long task](context-for-a-long-task.md).
+- **A summary can change the task.** ornith meant to add a new game. Its first
+  summary in Claude Code quoted the request, and explained it as *"an
+  extension of the existing speed game"*. Each later summary copied that as
+  part of the task.
+  *Explained in* [Context for a long task](context-for-a-long-task.md).
+- **A limit has to know the window.** Claude Code returns up to 25,000 tokens
+  of a file, whatever the window. One file filled ornith's again right after
+  each summary, and Claude Code gave up. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **Look at the last change of the same kind.** Haiku's first command asked
+  git what the last commit had touched. It had added a game too, so that was
+  the list of files to change. Haiku read 44,016 characters before it began
+  to write; ornith read 826,270 and never did. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **Of three reminders, one worked.** Told to start, and later that five
+  requests were left, ornith went on reading. Told that the next answer was
+  the last, it stopped and said truthfully that nothing was done. *Explained
+  in* [The budget of a turn](the-budget-of-a-turn.md).
+- **A test of the parts is not a test of the whole.** Haiku's 19 tests pass.
+  The page still refuses an answer that its checker takes, and the help
+  teaches carrying the wrong way round. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **A login brings its own tools.** Claude Code loaded a connector that
+  claude.ai adds to an account, in a lane that was to have nothing personal
+  in it. *Explained in* [One long prompt](one-long-prompt.md).
+- **Two lanes on one local model take turns.** The loop's lane waited 18 of
+  its 71 minutes for the other one, and nothing said so. *Explained in*
+  [A model on your own computer](a-model-on-your-computer.md).
+
 ## 2026-12-24 · Six fixes after the spelling words
 
 Not a scored run. The run below had shown six problems in CTB Code. All are

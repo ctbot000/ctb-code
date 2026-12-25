@@ -114,6 +114,12 @@ the model once and kept it. It worked for one lane at a time, but neither
 lost its place: while the first lane waited, Ollama read the whole of Claude
 Code's first prompt, and then only 67 new tokens of the first lane's 2,298.
 
+Working for one lane at a time has its price, though. In the fourth run both
+lanes were at work for half an hour, and the first one spent 18 of its 71
+minutes waiting for its turn. Nothing says so while it happens; its requests
+only look slow. So the times of two lanes on one laptop say little about
+either harness. To compare those, run one after the other.
+
 ## Local or hosted
 
 From that one run:
