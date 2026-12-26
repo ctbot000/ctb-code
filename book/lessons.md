@@ -14,11 +14,12 @@ taught more than the fixes.
 
 - **What it says keeps facts, not code.** On the fixed loop, ornith's turn had 4
   trims in place of 15, and it wrote six files where it had written none. What it
-  had said it learned lasted to the end. But the game does not take an answer:
-  the function for it had been in the prompt only in pieces, since each `Read` of
-  another game had stopped inside it. *Explained in*
+  had said it learned lasted to the end. But the game does not take an answer.
+  Its prompt had the function for that only in pieces, since each `Read` of
+  another game had stopped inside it. Written again from those pieces, it was
+  wrong eight times out of eight. *Explained in*
   [Context for a long task](context-for-a-long-task.md).
-- **A whole pattern gets copied, not fitted.** Tried again eight times with that
+- **A whole pattern gets copied, not fitted.** Eight times more with that
   function whole in its prompt, ornith copied it nearly line for line. Each time
   it broke where it meets ornith's own scoring, and playing one round would have
   shown it. *Explained in* [Context for a long task](context-for-a-long-task.md).

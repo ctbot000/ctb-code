@@ -278,10 +278,11 @@ The function as ornith wrote it, in the turn and 16 times more. Pick a column
 to see what goes wrong, and which lines stood nowhere in its prompt.
 ```
 
-In pieces, it wrote the second half of the function all eight times, since its
-prompt had that. The first half it made up, each time in another way. One of
-the eight took a right answer as it should, one could deal with *"I don't
-know"*, and none could do everything.
+In pieces, it wrote the function to its end all eight times, since its prompt
+had the second half. So it was chance that it had stopped half way in the turn.
+But the first half it made up, each time in another way. One of the eight took
+a right answer as it should, one could deal with *"I don't know"*, and none
+could do everything.
 
 Whole, it copied the function nearly line for line. A wrong answer and *"I don't
 know"* worked all eight times. A right answer never did. All eight broke at the
