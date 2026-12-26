@@ -60,6 +60,11 @@ export function filesRead(all: readonly Stay[]): FileRow[] {
   return [...rows].map(([file, stays]) => ({ file, stays })).sort((a, b) => b.stays.length - a.stays.length || a.stays[0]!.asked - b.stays[0]!.asked)
 }
 
+/** The requests whose answer wrote a file or changed one. */
+export function wroteAt(all: readonly Stay[]): number[] {
+  return all.filter((stay) => (stay.tool === 'Write' || stay.tool === 'Edit') && !stay.error).map((stay) => stay.asked)
+}
+
 /** The numbered steps an answer's reasoning planned, when it planned any: at least three that name what to make or change. */
 export function planIn(reasoning: string): string[] | null {
   const lists = reasoning.split(/\n(?=1\. )/).slice(1)

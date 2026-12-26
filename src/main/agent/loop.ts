@@ -314,8 +314,9 @@ export class AgentLoop {
           }
           if (!said) {
             this.notice('warn', 'The model ended its turn without saying anything.')
-          } else if (announcesAction(said)) {
+          } else if (!last && announcesAction(said)) {
             // The loop only continues when the model calls a tool; words are not actions.
+            // On the turn's last request it was told to call none.
             this.notice(
               'info',
               'The model said what it would do next, but made no tool call, so the loop ended here. ' +
@@ -1080,9 +1081,10 @@ function isReadOnly(tools: Tool<any>[], call: ToolCallBlock): boolean {
   return Boolean(tool && (tool.kind === 'read' || tool.kind === 'meta') && !call.parseError)
 }
 
-/** "I'll fix this now." at the end of an answer, with no tool call to back it up. */
+/** "I'll fix this now." at the end of an answer, with no tool call to back it up. "Let me know, and I'll…" is an offer. */
 export function announcesAction(text: string): boolean {
-  const last = text.split(/(?<=[.!?:])\s+/).filter(Boolean).slice(-2).join(' ')
+  const ending = text.split(/(?<=[.!?:])\s+/).filter(Boolean).slice(-2)
+  const last = ending.filter((sentence) => !/\blet me know\b/i.test(sentence)).join(' ')
   return /\b(I'll|I will|I'm going to|Let me|Let's|Next,? I|Now I)\b/i.test(last) && !/\?\s*$/.test(last)
 }
 

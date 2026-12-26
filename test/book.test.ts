@@ -153,7 +153,8 @@ describe('the book’s figures', () => {
       '2026-12-16-daily-reward.json',
       '2026-12-22-streak-stickers.json',
       '2026-12-24-spelling-words.json',
-      '2026-12-25-addition-speed-game.json'
+      '2026-12-25-addition-speed-game.json',
+      '2026-12-27-addition-speed-game.json'
     ])
     for (const run of runs) {
       const recording = JSON.parse(read(`docs/sessions/${run}`))

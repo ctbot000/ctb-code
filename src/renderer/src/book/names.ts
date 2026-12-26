@@ -38,6 +38,7 @@ export const WIDGET_NAMES = [
   'reread-map',
   'room-to-work',
   'next-step',
+  'whole-function',
   'streak-merge',
   'hedge-finder'
 ] as const

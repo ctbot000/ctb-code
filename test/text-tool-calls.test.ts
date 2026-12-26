@@ -83,4 +83,9 @@ describe('announcesAction', () => {
     expect(announcesAction('I found the bug. Shall I fix it?')).toBe(false)
     expect(announcesAction('Fixed add() in math.js; the tests pass.')).toBe(false)
   })
+
+  it('takes an offer for what it is', () => {
+    expect(announcesAction("**What's left:** the unit tests. Let me know and I'll finish those on the next turn.")).toBe(false)
+    expect(announcesAction("I'll add the tests now. Let me know what you think.")).toBe(true)
+  })
 })

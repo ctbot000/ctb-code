@@ -1,0 +1,354 @@
+{
+ "model": "ornith-1.5:9b",
+ "ollama": "0.40.25",
+ "captured": "2026-12-27 (KST)",
+ "request": 30,
+ "run": {
+  "text": "    if (state.phase !== 'answer') return;\n\n    var q = state.q;\n    var res = S.grade(q, value);\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      state.score += res.score;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 도전 모드: 첫 입력 시점부터 정답까지 걸린 시간을 기록한다 (초, 소수점 포함).\n      if (state.mode === 'challenge' && state.startsAt) {\n        state.lastTime = (Date.now() - state.startsAt) / 1000;\n        if (state.lastTime < state.best.speed) state.best.speed = state.lastTime;\n      }\n      beep('good');\n    } else {\n      state.streak = 0;\n    }\n\n    // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n    var doneStage = state.streak >= DONE_STREAK && !state.done[state.stageId];\n    if (doneStage) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n    savePrefs();",
+  "own": [
+   3,
+   4,
+   5,
+   6,
+   7,
+   10,
+   11,
+   12,
+   13,
+   15,
+   21
+  ],
+  "wrong": {
+   "right": "does nothing",
+   "wrong": "does nothing",
+   "none": "does nothing"
+  }
+ },
+ "pieces": [
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = S.grade(q, value.v);\n\n    var doneStage = null;\n    if (res.correct && state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n\n    var gained = 0;\n\n    if (state.mode === 'challenge') {\n      // 도전 모드: 정답이면 즉시 다음 문제로 넘어가고 최고 속도를 갱신한다.\n      var t = Date.now() - state.startsAt;\n      if (t < 0) t = 0;\n      if (res.correct && state.best.challenge === 0) {\n        // 첫 문제를 맞힌 시각 — 가장 빠른 시작 기록\n        state.best.challenge = t;\n        savePrefs();\n      }\n      state.score += 10;\n      state.correct++;\n      state.asked++;\n      state.streak++;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n      state.phase = 'reveal';\n      beep(doneStage ? 'complete' : 'good');\n      renderFeedback(q, value, res, doneStage);\n      renderStats();\n      el.btnSubmit.focus({ preventScroll: true });\n\n      if (Date.now() >= state.endsAt) {\n        setTimeout(finishChallenge, 50);\n      } else {\n        setTimeout(newQuestion, 350);\n      }\n    } else {\n      // 연습 모드: 다음 문제를 기다린다\n      state.score += 10;\n      state.correct++;\n      state.asked++;\n      state.phase = 'reveal';\n      beep(doneStage ? 'complete' : 'good');\n      renderFeedback(q, value, res, doneStage);\n      renderStats();\n      el.btnSubmit.textContent = '다음 문제 →';\n      el.btnHint.disabled = true;\n      el.btnSkip.disabled = true;\n      el.btnSubmit.focus({ preventScroll: true });\n    }",
+   "own": [
+    2,
+    4,
+    5,
+    11,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    22,
+    23,
+    24,
+    25,
+    28,
+    29,
+    33,
+    34,
+    36,
+    39,
+    40,
+    41,
+    42,
+    44,
+    45
+   ],
+   "wrong": {
+    "right": "does not count in the streak",
+    "wrong": "counts as right",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n\n    var q = state.q;\n    var res = S.grade(q, value.v);\n    var doneStage = null;\n\n    if (res.correct) {\n      state.streak++;\n      state.correct++;\n      state.score += res.score;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n      // 도전 모드에서 첫 문제를 답히면 시계를 시작한다. 이후 정답이 빠를수록 보너스 점수\n      if (state.mode === 'challenge') {\n        if (!state.startsAt) state.startsAt = Date.now();\n        var ms = Date.now() - state.startsAt;\n        res.score = Math.max(1, Math.round(1000 / Math.max(1, ms)));\n        if (state.streak > 1) res.score += state.streak; // 연속이면 보너스\n      }\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      if (t.optional && !t.input.value.trim() && !res.correct) return;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    11,
+    13,
+    14,
+    15,
+    16,
+    40
+   ],
+   "wrong": {
+    "right": "makes the score “NaN”",
+    "wrong": "",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n\n    var q = state.q;\n    var res = S.grade(q, value.v);\n    if (res.correct) {\n      state.score += 1;\n      state.streak++;\n      state.asked++;\n      state.correct++;\n      state.phase = 'reveal';\n      if (state.mode === 'challenge') {\n        var ms = state.startsAt ? Math.round((Date.now() - state.startsAt) / 100) : 0;\n        state.best.streak = Math.max(state.best.streak, state.streak);\n        setMsg('is-good', '⚡ ' + ms + 'ms!');\n      } else {\n        state.best.streak = Math.max(state.best.streak, state.streak);\n        setMsg('is-good', '');\n      }\n      el.form.classList.add('is-good');\n      el.hintText.hidden = true;\n      el.btnHint.setAttribute('aria-pressed', 'false');\n      state.hint = false;\n      renderStats();\n      renderFeedback(q, value.v, res, null);\n      el.btnSubmit.textContent = '다음 문제 →';\n      el.btnSubmit.focus({ preventScroll: true });\n    } else {\n      state.streak = 0;\n      state.asked++;\n      state.phase = 'reveal';\n      setMsg('is-bad', '');\n      state.best.streak = Math.max(0, state.best.streak);\n      el.form.classList.remove('is-good');\n      el.hintText.hidden = true;\n      el.btnHint.setAttribute('aria-pressed', 'false');\n      state.hint = false;\n      renderStats();\n      renderFeedback(q, value.v, res, null);\n      el.btnSubmit.textContent = '다음 문제 →';\n      el.btnHint.disabled = true;\n      el.btnSkip.disabled = true;\n      renderStats();\n      el.btnSubmit.focus({ preventScroll: true });\n    }",
+   "own": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    11,
+    12,
+    13,
+    15,
+    16,
+    18,
+    23,
+    28,
+    30,
+    31,
+    32,
+    37
+   ],
+   "wrong": {
+    "right": "",
+    "wrong": "",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    state.phase = 'reveal';\n\n    var res = S.grade(state.q, value);\n    var doneStage = null;\n    if (res.correct && state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      if (state.mode === 'challenge') {\n        // 정답 시점과 첫 문제 시점을 비교해 속도를 잰다. 빠를수록 더 높은 점수를 준다.\n        var elapsed = (Date.now() - state.startsAt) / 1000;\n        var speedScore = Math.max(1, Math.round(100 / (1 + elapsed)));\n        state.score += speedScore;\n        res.score = speedScore;\n      } else {\n        state.score += 1;\n        res.score = 1;\n      }\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      if (t.optional && !t.input.value.trim() && !res.correct) return;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(state.q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    3,
+    4,
+    5,
+    11,
+    12,
+    13,
+    15,
+    16,
+    17,
+    18,
+    19,
+    21,
+    22,
+    42
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = S.grade(q, value.v);\n\n    if (res.correct) {\n      state.score += res.score;\n      state.correct++;\n      state.streak++;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 도전 모드: 정답 시점과 첫 문제 시각을 비교해 이번 정답까지 걸린 시간(초, 소수점)을 잰다\n      if (state.mode === 'challenge' && state.startsAt) {\n        state.best.challenge = Math.min(state.best.challenge || Infinity,\n          state.startsAt ? (Date.now() - state.startsAt) / 1000 : Infinity);\n      }\n      beep('good');\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      if (t.optional && !t.input.value.trim() && !res.correct) return;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    var doneStage = res.correct && state.streak >= DONE_STREAK\n      && !state.done[state.stageId] ? STAGES[stageIndex(state.stageId)] : null;\n    if (doneStage) { state.done[state.stageId] = true; doneStage = STAGES[stageIndex(state.stageId)]; syncStages(); }\n    renderStats();\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    4,
+    5,
+    6,
+    7,
+    10,
+    11,
+    12,
+    13,
+    15,
+    21,
+    33,
+    34,
+    35,
+    37
+   ],
+   "wrong": {
+    "right": "makes the score “NaN”",
+    "wrong": "",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = S.grade(q, value.v);\n\n    // 정답이면 즉시 다음 문제로 넘어간다. 속도의 게임 — 오래 두면 점수가 낮아져요.\n    var now = Date.now();\n    var delay = 120;\n    if (res.correct) {\n      delay = Math.max(60, Math.min(500, 1500 - (now - state.startsAt)));\n    }\n    setTimeout(function () { newQuestion(); }, delay);\n\n    if (res.correct) {\n      state.score += res.score;\n      state.streak++;\n      state.correct++;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n      if (state.mode === 'challenge' && now - state.startsAt > 0) {\n        // 도전 모드: 첫 문제를 가장 빠르게 맞힌 기록을 남긴다\n        var time = (now - state.startsAt) / 1000;\n        if (time < state.best.firstTime || state.best.firstTime == null) state.best.firstTime = time;\n      }\n      el.statScore.textContent = String(state.score);\n      el.statStreak.textContent = state.streak + ' 🔥';\n      state.phase = 'reveal';\n      beep('good');\n    } else {\n      state.streak = 0;\n      el.statStreak.textContent = '0';\n      el.statAccuracy.textContent = state.asked\n        ? Math.round((state.correct / state.asked) * 100) + '%'\n        : '—';\n      state.phase = 'reveal';\n      beep('bad');\n    }\n\n    // 이 단계에서 맞혔을 때 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n    var doneStage = null;\n    if (res.correct && state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n    savePrefs();\n\n    el.hintText.hidden = true;\n    el.feedback.hidden = true;\n    el.feedback.innerHTML = '';\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.disabled = true;\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    el.statScore.textContent = String(state.score);\n    el.statStreak.textContent = state.streak > 0 ? state.streak + ' 🔥' : '0';\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10,
+    12,
+    13,
+    14,
+    15,
+    17,
+    18,
+    19,
+    20,
+    23,
+    25,
+    28,
+    33,
+    36,
+    37,
+    38,
+    49,
+    50
+   ],
+   "wrong": {
+    "right": "makes the score “NaN”",
+    "wrong": "",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n\n    var res = S.grade(q, value.v);\n    var gained = res.correct ? res.score : 0;\n\n    if (res.correct) state.correct++;\n    if (state.streak > 0) {\n      state.streak++;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n    } else { state.streak = 0; }\n\n    // 정답이면 도전 모드에서 이 문제까지 걸린 시간을 기록해 최고 기록과 비교한다\n    if (res.correct && state.mode === 'challenge' && state.startsAt > 0) {\n      var ms = Date.now() - state.startsAt;\n      if (ms > 0 && ms < state.best.challenge) state.best.challenge = ms;\n      // 빠르기는 연속 정답이 길어질수록 낮아진다 — 연속 보너스로 점수를 배가한다\n      if (state.streak > 1) gained = Math.round(gained * state.streak);\n    }\n\n    // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n    if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n    savePrefs();\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      if (t.optional && !t.input.value.trim() && !res.correct) return;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, gained, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    3,
+    4,
+    6,
+    7,
+    8,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+   ],
+   "wrong": {
+    "right": "stops with an error: doneStage is not defined",
+    "wrong": "stops with an error: doneStage is not defined",
+    "none": "stops with an error: Cannot read properties of null (reading 'v')"
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    state.phase = 'reveal';\n\n    var q = state.q;\n    var res = S.grade(q, value);\n    state.asked++;\n    if (res.correct) { state.correct++; state.streak++; state.score += res.score;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n      beep('good');\n    } else { state.streak = 0; beep('bad'); }\n    renderStats();\n\n    // 정답이면 속도를 재고 점수를 반영한다 (약속의 \"얼마나 빠르게\"에 대한 보상)\n    if (res.correct && state.mode === 'challenge' && state.startsAt > 0) {\n      var ms = Math.max(1, Date.now() - state.startsAt);\n      var base = S.answerScore(q, ms);\n      if (base > 0) { state.score += base; renderStats(); }\n    }\n\n    // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n    if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n      state.done[state.stageId] = true;\n      doneStage = STAGES[stageIndex(state.stageId)];\n      syncStages();\n    }\n\n    el.form.hidden = true;\n    el.story.hidden = true;\n    el.expr.hidden = true;\n    el.hintText.hidden = true;\n    el.prompt.hidden = true;\n    renderFeedback(q, value, res, doneStage);\n\n    el.btnSubmit.disabled = true;\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    4,
+    5,
+    6,
+    8,
+    9,
+    12,
+    13,
+    14,
+    15,
+    16,
+    31,
+    33
+   ],
+   "wrong": {
+    "right": "stops with an error: doneStage is not defined",
+    "wrong": "stops with an error: doneStage is not defined",
+    "none": "stops with an error: doneStage is not defined"
+   }
+  }
+ ],
+ "whole": [
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = S.POINTS[q.kind] + Math.min(state.streak - 1, 5) * 2;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n\n      // 도전 모드이면 정답 시점과 첫 문제 시각의 차이로 속도를 점수화한다.\n      if (state.mode === 'challenge' && state.startsAt > 0) {\n        var ms = Date.now() - state.startsAt;\n        el.statRight.textContent = Math.max(1, ms) + 'ms';\n        el.statRightTile.classList.remove('is-low');\n      }\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    10,
+    22,
+    23,
+    24,
+    25,
+    44
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = res.score;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    10,
+    37
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null, score: 0 } : S.grade(q, value);\n\n    state.asked++;\n    state.score = Math.round(state.score * 0.98) + res.score;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    5,
+    35
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null, score: 0 } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = res.score;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    10,
+    37
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = res.score;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    10,
+    37
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null, score: 0 } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      // 정답 속도에 따라 기본 점수를 조금씩 낮추면 속도를 부추긴다.\n      var speedBonus = 0;\n      if (state.mode === 'challenge' && state.startsAt) {\n        var ms = Date.now() - state.startsAt;\n        var fast = ms < 1000 ? 2 : ms < 2000 ? 1 : 0;\n        speedBonus = fast;\n      }\n      gained = res.score + speedBonus;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    17,
+    44
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null, score: 0 } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = res.score;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    10,
+    37
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  },
+  {
+   "text": "    if (state.phase !== 'answer') return;\n    var q = state.q;\n    var res = value === null ? { correct: false, ok: {}, mistake: null, score: 0 } : S.grade(q, value);\n\n    state.asked++;\n    var gained = 0;\n    var doneStage = null;\n    if (res.correct) {\n      state.correct++;\n      state.streak++;\n      gained = S.POINTS[q.kind] + Math.min(state.streak - 1, 5) * 2;\n      state.score += gained;\n      if (state.streak > state.best.streak) state.best.streak = state.streak;\n\n      // 이 단계에서 DONE_STREAK 연속이면 그 단계에 완료 표시를 단다\n      if (state.streak >= DONE_STREAK && !state.done[state.stageId]) {\n        state.done[state.stageId] = true;\n        doneStage = STAGES[stageIndex(state.stageId)];\n        syncStages();\n      }\n      savePrefs();\n    } else {\n      state.streak = 0;\n    }\n\n    state.phase = 'reveal';\n    beep(doneStage ? 'complete' : res.correct ? 'good' : 'bad');\n    inputs.forEach(function (t) {\n      t.input.disabled = true;\n      t.input.classList.add(res.ok[t.key] ? 'is-good' : 'is-bad');\n    });\n    setMsg(null, '');\n\n    el.hintText.hidden = true;\n    el.btnHint.setAttribute('aria-pressed', 'false');\n    state.hint = false;\n\n    renderFeedback(q, value, res, doneStage);\n    el.btnSubmit.textContent = '다음 문제 →';\n    el.btnHint.disabled = true;\n    el.btnSkip.disabled = true;\n    renderStats();\n    el.btnSubmit.focus({ preventScroll: true });",
+   "own": [
+    2,
+    10,
+    37
+   ],
+   "wrong": {
+    "right": "counts as wrong",
+    "wrong": "",
+    "none": ""
+   }
+  }
+ ]
+}

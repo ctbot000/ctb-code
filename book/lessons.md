@@ -9,8 +9,23 @@ the [scorecard](../docs/10-scorecard.md).
 
 Not a scored run. The run below had shown seven problems in CTB Code. All are
 fixed, and each fix was tried against ornith, Haiku or a server that only
-records what it is sent. The tries taught more than the fixes.
+records what it is sent. Then ornith got the whole task once more. The tries
+taught more than the fixes.
 
+- **What it says keeps facts, not code.** On the fixed loop, ornith's turn had 4
+  trims in place of 15, and it wrote six files where it had written none. What it
+  had said it learned lasted to the end. But the game does not take an answer:
+  the function for it had been in the prompt only in pieces, since each `Read` of
+  another game had stopped inside it. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **A whole pattern gets copied, not fitted.** Tried again eight times with that
+  function whole in its prompt, ornith copied it nearly line for line. Each time
+  it broke where it meets ornith's own scoring, and playing one round would have
+  shown it. *Explained in* [Context for a long task](context-for-a-long-task.md).
+- **Do not blame a model for doing as asked.** On a turn's last request the loop
+  wants a summary and no more tools. ornith gave one, and the loop remarked that
+  it had made no tool call. *Changed:* no longer on that request. *Explained in*
+  [The budget of a turn](the-budget-of-a-turn.md).
 - **To make a model start, ask for a step.** Told firmly to stop reading and
   write, ornith read on, four times out of four. Asked to say what it had
   learned and to take the first step in the same answer, it began the game in

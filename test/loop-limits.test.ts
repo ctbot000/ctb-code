@@ -85,6 +85,15 @@ describe('the end of a turn', () => {
     expect(notices).toContain('Last request of this turn: asked the model for its summary.')
   })
 
+  it('does not blame the model for calling no tool when it was told to call none', async () => {
+    const promise: MockAnswer = { text: 'The page is done. I will write the tests next.' }
+    const blamed = (notices: string[]) => notices.some((n) => n.startsWith('The model said what it would do next'))
+    const early = await runTurn({ maxSteps: 8, mode: 'acceptEdits' }, { 2: write, 3: promise })
+    expect([early.sent.length, blamed(early.notices)]).toEqual([3, true])
+    const late = await runTurn({ maxSteps: 8, mode: 'acceptEdits' }, { 2: write, 8: promise })
+    expect([late.sent.length, blamed(late.notices)]).toEqual([8, false])
+  })
+
   it('does not ask a turn that has written nothing to check its work', async () => {
     // As in the fourth scored run, where a lane was asked for just that after 35 requests of reading.
     const { sent, notices } = await runTurn({ maxSteps: 8, mode: 'acceptEdits' })

@@ -1,16 +1,19 @@
 // The recorded runs the book's figures are drawn from, extracted by
 // scripts/book-data.mjs from docs/sessions/: the daily-reward task of
 // 2026-12-16, the streak-stickers task of 2026-12-22, the spelling words of
-// 2026-12-24, and the addition game of 2026-12-25.
+// 2026-12-24, the addition game of 2026-12-25, and the same task once more on
+// 2026-12-27, not scored.
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
 import spelling from '@book/data/2026-12-24-spelling-words.json'
 import addition from '@book/data/2026-12-25-addition-speed-game.json'
+import again from '@book/data/2026-12-27-addition-speed-game.json'
 import nextToken from '@book/data/next-token.json'
 import cutOff from '@book/data/cut-off.json'
 import thinking from '@book/data/thinking.json'
 import firstPrompt from '@book/data/first-prompt.json'
 import notes from '@book/data/notes.json'
+import pieces from '@book/data/pieces.json'
 
 export interface RunTool {
   name: string
@@ -38,6 +41,8 @@ export interface RunRequest {
   said: { thinking: number; text: number; calls: number }
   /** The model's reasoning before this answer, as it streamed. */
   reasoning: string
+  /** Where the loop asked what it had learned, before a trim: what it said. */
+  learned?: string
   tools: RunTool[]
 }
 
@@ -82,6 +87,8 @@ export const SONNET = RUN_3.lanes.find((lane) => lane.model.startsWith('claude-s
 export const RUN_4 = addition as unknown as { note: string; lanes: RunLane[] }
 export const ORNITH_4 = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed !== null)!
 export const ORNITH_4_CLAUDE_CODE = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
+/** ornith alone with the same task, after the fixes that the fourth run led to. Not scored. */
+export const ORNITH_AGAIN = (again as unknown as { note: string; lanes: RunLane[] }).lanes[0]!
 export const HAIKU = RUN_4.lanes.find((lane) => lane.model.startsWith('claude-haiku') && lane.requests.length)!
 
 /** ornith's lane in the scored runs long enough to need trims, oldest first. */
@@ -218,6 +225,33 @@ export interface NotesData {
 
 /** What notes change after a trim (scripts/book-notes.mjs). */
 export const NOTES = notes as unknown as NotesData
+
+/** A submitAnswer that ornith wrote for its game. */
+export interface FunctionWritten {
+  /** What stands between its first line and its last. */
+  text: string
+  /** The lines of it, counted from 0, that stood nowhere in the prompt. */
+  own: number[]
+  /** What goes wrong with a right answer, a wrong one, and none ('' where it works). */
+  wrong: Record<'right' | 'wrong' | 'none', string>
+}
+
+export interface PiecesData {
+  model: string
+  ollama: string
+  captured: string
+  /** The request of the turn of 2026-12-27 in which it wrote its game. */
+  request: number
+  /** As it wrote it then. */
+  run: FunctionWritten
+  /** Again, with the prompt as it was: the project's own submitAnswer only in pieces. */
+  pieces: FunctionWritten[]
+  /** Again, had the reads ended between two functions. */
+  whole: FunctionWritten[]
+}
+
+/** What becomes of a function that the reads cut in two (scripts/book-pieces.mjs). */
+export const PIECES = pieces as unknown as PiecesData
 
 /** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

@@ -5,11 +5,11 @@ import { clip } from '@shared/clip'
 import { NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import { notesRequest, startNow } from '../src/main/agent/reminders'
-import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, SONNET, THINKING } from '../src/renderer/src/book/data'
+import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, ORNITH_AGAIN, PIECES, SONNET, THINKING } from '../src/renderer/src/book/data'
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
-import { didNext, filesBetween, filesRead, GROUPS, inPrompt, planIn, readNext, stays, type Stay } from '../src/renderer/src/book/logic/keep'
+import { didNext, filesBetween, filesRead, GROUPS, inPrompt, planIn, readNext, stays, wroteAt, type Stay } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
@@ -186,8 +186,16 @@ describe('the fourth run', () => {
   const rules = fourthRules(ORNITH_4.window)
   const c = calibrate(ORNITH_4, rules)
   const all = stays(ORNITH_4)
-  const reads = all.filter((s) => s.tool === 'Read' && !s.error)
+  const readsOf = (results: readonly Stay[]) => results.filter((s) => s.tool === 'Read' && !s.error)
+  const reads = readsOf(all)
   const mean = (numbers: number[]) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length
+  /** How often it went back to a file, and how often that file's text was gone by then. */
+  const wentBack = (results: readonly Stay[]) => {
+    const back = readsOf(results).filter((s) => readsOf(results).some((r) => r.label === s.label && r.asked < s.asked))
+    return [back.length, back.filter((s) => !readsOf(inPrompt(results, s.asked)).some((r) => r.label === s.label)).length]
+  }
+  /** For how many requests a result that a trim took had been in the prompt. */
+  const stayed = (results: readonly Stay[]) => mean(results.filter((s) => s.gone).map((s) => s.gone! - s.asked - 1))
   const chars = (requests: typeof HAIKU.requests) => requests.reduce((sum, r) => sum + r.tools.reduce((s, t) => s + t.chars, 0), 0)
 
   it('replays its fifteen trims exactly, under the rules CTB Code had then', () => {
@@ -224,10 +232,8 @@ describe('the fourth run', () => {
     expect([all.length, all.filter((s) => s.gone).length]).toEqual([80, 75])
     expect(filesRead(all).slice(0, 2).map((f) => [f.file, f.stays.length])).toEqual([['index.html', 10], ['js/game.js', 10]])
     expect([filesRead(all).length, reads.length]).toEqual([20, 71])
-    const again = reads.filter((s) => reads.some((r) => r.label === s.label && r.asked < s.asked))
-    const gone = again.filter((s) => !inPrompt(all, s.asked).some((r) => r.tool === 'Read' && r.label === s.label))
-    expect([again.length, gone.length]).toEqual([51, 39])
-    expect(mean(all.filter((s) => s.gone).map((s) => s.gone! - s.asked - 1))).toBeCloseTo(2.9, 1)
+    expect(wentBack(all)).toEqual([51, 39])
+    expect(stayed(all)).toBeCloseTo(2.9, 1)
     expect(Math.floor(reads.reduce((sum, s) => sum + s.chars, 0) / c.fit.perToken / ORNITH_4.window)).toBe(5)
   })
 
@@ -253,6 +259,24 @@ describe('the fourth run', () => {
   it('made its plan three times over', () => {
     expect(ORNITH_4.requests.filter((r) => planIn(r.reasoning)).map((r) => r.n)).toEqual([10, 22, 25])
     expect(planIn('Let me think.\n1. Read a file\n2. Look at it\n3. Create a page')).toBeNull()
+  })
+
+  it('got further once more, after the fixes', () => {
+    const again = stays(ORNITH_AGAIN)
+    const { requests } = ORNITH_AGAIN
+    const trims = requests.filter((r) => r.trimmedBefore)
+    expect([requests.length, trims.length]).toEqual([40, 4])
+    expect(mean(trims.map((r) => r.prompt!))).toBeCloseTo(16201, 0)
+    expect(mean(ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => r.prompt!))).toBeCloseTo(27717, 0)
+    expect([filesRead(again).length, readsOf(again).length, ...wentBack(again)]).toEqual([14, 30, 16, 8])
+    expect(stayed(again)).toBeCloseTo(5.7, 1)
+    // Asked right before each trim; the same answer wrote a file twice.
+    const learned = requests.filter((r) => r.learned)
+    expect(learned.map((r) => r.n)).toEqual(trims.map((r) => r.n - 1))
+    expect(learned.map((r) => r.learned!.length)).toEqual([552, 764, 846, 490])
+    expect(wroteAt(again)).toEqual([14, 15, 17, 30, 32, 35, 36, 39])
+    expect(learned.filter((r) => wroteAt(again).includes(r.n)).map((r) => r.n)).toEqual([14, 35])
+    expect(wroteAt(all)).toEqual([])
   })
 
   it('needed far less, as its other model showed', () => {
@@ -337,6 +361,38 @@ describe('the next step after a trim, asked for again', () => {
       tries.filter((s) => s.calls.some((c) => c.name === 'Read' && there.some((t) => t.label === c.on) && [16, 86].includes(c.chars - c.on.length)))
     const whole = [...NOTES.untrimmed, ...NOTES.told.untrimmed]
     expect(again(whole, undone).length + again(all.filter((s) => !whole.includes(s)), sent).length).toBe(10)
+  })
+})
+
+describe('a function that the reads cut in two', () => {
+  it('came out wrong each time, and with one mistake left once it was read whole', async () => {
+    // @ts-expect-error: a plain script, with no types of its own
+    const { bodyIn, judge, ownLines, readWhole, turnAt } = await import('../scripts/book-pieces.mjs')
+    const recording = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-27-addition-speed-game.json'), 'utf8'))
+    const { body, answer, files, logic } = turnAt(recording)
+    const game: string = answer.call.content
+    const prompts = { pieces: body.messages, whole: readWhole(body.messages, files) }
+    const run = { text: bodyIn(game), way: 'pieces' as const, kept: PIECES.run }
+    const again = (['pieces', 'whole'] as const).flatMap((way) => PIECES[way].map((kept) => ({ text: kept.text, way, kept })))
+    // What the book's data says of each is what running it shows.
+    for (const { text, way, kept } of [run, ...again]) {
+      expect({ text, own: ownLines(text, prompts[way]), wrong: judge(text, game, logic) }).toEqual(kept)
+    }
+    const works = (way: 'pieces' | 'whole') => (['right', 'wrong', 'none'] as const).map((answered) => PIECES[way].filter((t) => !t.wrong[answered]).length)
+    expect([works('pieces'), works('whole')]).toEqual([[1, 5, 1], [0, 8, 8]])
+    expect(PIECES.pieces.filter((t) => Object.values(t.wrong).every((wrong) => !wrong))).toEqual([])
+    expect(new Set(PIECES.whole.map((t) => t.wrong.right))).toEqual(new Set(['counts as wrong']))
+    expect(PIECES.pieces.every((t) => t.text.includes("state.phase = 'reveal'") && t.text.includes('renderFeedback('))).toBe(true)
+    expect(Math.max(...PIECES.whole.map((t) => t.own.length))).toBeLessThan(Math.min(...PIECES.pieces.map((t) => t.own.length)))
+    // Nine lines of ten of the whole file stood in its prompt, and what of the function did not.
+    const lines = game.trimEnd().split('\n')
+    expect(lines).toHaveLength(547)
+    expect(Math.round((1 - ownLines(game, body.messages).length / lines.filter((line) => /[\p{L}\d]/u.test(line)).length) * 10)).toBe(9)
+    const at = (file: string) => files[file].findIndex((line: string) => line.startsWith('  function submitAnswer')) + 1
+    expect(['js/speed-game.js', 'js/quiz-game.js', 'js/beat-game.js'].map(at)).toEqual([426, 421, 439])
+    // And what it had said at request 14 was there to the end.
+    const last = recording.session.lanes[0].trace.find((e: { kind: string; step?: number }) => e.kind === 'request' && e.step === 40).data.body.messages
+    expect(last.map((m: { content: string }) => m.content)).toContain(ORNITH_AGAIN.requests[13]!.learned)
   })
 })
 

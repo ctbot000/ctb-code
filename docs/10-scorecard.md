@@ -354,6 +354,27 @@ begun in any of 32 before. In the app, a profile made with the new form ran
 Haiku in Claude Code with 23 tools in place of 29 and no connectors, and showed
 a price for each request.
 
+**The whole turn once more, not scored.** On 27 December, from 00:55 to 01:50
+KST with a pause of 11 minutes, ornith alone got the same prompt at the same
+commit, on the loop with these fixes, as it became commit
+[`935d1b0`](https://github.com/ctbot000/ctb-code/commit/935d1b0)
+([the session](https://ctbot000.github.io/ctb-code/sessions/2026-12-27-addition-speed-game/)).
+The loop trimmed 4 times in place of 15, and ornith wrote from request 14 on: 6
+files and 958 lines, among them a page, its styles, the sums, the game, and a
+card on the home page. The sums are right, and so are their grades, in 27,000
+that were checked. **But the game cannot be played.** The page opens, shows a
+sum and counts down. A right answer does nothing, in either of its modes, since
+the function that takes it stops half way. With 20 lines added to a copy, it
+could be played. There are no tests either, which its summary says. That summary
+also says *"Core logic is tested and verified"*, and not that the game itself was
+never tried. What the turn shows is in the
+[chapter](../book/context-for-a-long-task.md).
+
+It showed one more fault of the loop, also fixed. On the last request the loop
+asks for a summary and no more tools. When the model had written it, the loop
+remarked that it had *"made no tool call"*
+([announcesAction](../src/main/agent/loop.ts#export%20function%20announcesAction)).
+
 ## 2026-12-24 · Spelling words
 
 **In short:** Claude Sonnet 5.5 added the 200 words, with a test, in 66

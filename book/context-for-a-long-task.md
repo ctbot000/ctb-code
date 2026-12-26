@@ -27,7 +27,8 @@ then, a result had been in the prompt for three requests, on average.
 
 ```widget reread-map
 What ornith read, request by request, and how long each text stayed in its
-prompt. Move to any request to see what it still had, and what it thought.
+prompt. Move to any request to see what it still had, and what it thought. The
+second turn in it comes further down.
 ```
 
 It looks like a model that cannot make up its mind. But of the 51 times that
@@ -223,6 +224,78 @@ not say what ornith would have done five steps later. But the first 32 took
 half an hour, and showed that a cure which sounds right falls short before
 anyone had built it in.
 
+## The whole turn again
+
+A step is not a turn. So ornith got the whole task once more, alone, on the
+loop that asks before it trims: the same words, the same commit, the same
+window, and the same 40 requests.
+
+| | The scored run | Once more |
+|---|---|---|
+| Trims | 15 | 4 |
+| Tokens left after a trim, on average | 27,700 | 16,200 |
+| Reads | 71, of 20 files | 30, of 14 files |
+| A result stayed in the prompt for | 2.9 requests | 5.7 requests |
+| Went back to a file whose text was gone | 39 times | 8 times |
+| First file written | never | at request 14 |
+| Written in the end | nothing | 6 files, 958 lines |
+
+Choose *Once more, after the fixes* in the first figure to walk through it. The
+loop asked four times what ornith had learned, right before each trim, and each
+time it said so, in some 500 to 850 characters. Twice it went on to read, and
+twice it wrote in the same answer. What it had said stayed in its prompt to the
+end: how the project names its files, that `speed.html` was taken, seven steps
+to do, and later which of them were done. It never planned from the start again.
+
+One turn proves little, since ornith answers differently each time. But this
+time it got to work.
+
+## What it copied, and what it made up
+
+The game does not work, though. The page opens, shows a sum and counts down,
+and a right answer does nothing. The function that takes the answer,
+`submitAnswer`, stops half way.
+
+ornith wrote that file, 547 lines, in one answer. Nine lines of ten in it stood
+in its prompt word for word, in three other games of the project. But that
+function did not stand there whole. A `Read` ends where its limit falls, after
+430 to 450 lines of these files, and in all three that was inside `submitAnswer`:
+
+| File | Lines in the prompt | `submitAnswer` |
+|---|---|---|
+| `js/speed-game.js` | 1–427 | 426–470 |
+| `js/quiz-game.js` | 1–145 and 451–628 | 421–465 |
+| `js/beat-game.js` | 452–631 | 439–485 |
+
+The lines that would have closed the gap had gone with the last trim. Was that
+the reason? It was tried, like the rest. ornith got the same request again, with
+its own answer up to the first line of that function, and wrote on from there:
+eight times with the prompt as it was, and eight times with the same reads, had
+they ended between two functions. Then each function was run.
+
+```widget whole-function
+The function as ornith wrote it, in the turn and 16 times more. Pick a column
+to see what goes wrong, and which lines stood nowhere in its prompt.
+```
+
+In pieces, it wrote the second half of the function all eight times, since its
+prompt had that. The first half it made up, each time in another way. One of
+the eight took a right answer as it should, one could deal with *"I don't
+know"*, and none could do everything.
+
+Whole, it copied the function nearly line for line. A wrong answer and *"I don't
+know"* worked all eight times. A right answer never did. All eight broke at the
+same place, where the function meets ornith's own scoring. The project's games
+hand their `grade` an object with the answer in it. The `grade` that ornith had
+written at request 14 wants the number, so it takes every answer for a wrong
+one. That file was in the prompt too, but ornith followed the pattern.
+
+So what a model says it has learned carries facts over a trim, not code. To
+write after a pattern, it needs the pattern in front of it, whole. And even then,
+only running the game shows whether the parts fit. ornith ran its sums once, at
+request 18, and the game never. Its summary says *"Core logic is tested and
+verified"* ([Checking an agent's work](checking-the-work.md)).
+
 ## Needing less
 
 The third lane never had to cut anything. Claude Haiku 5.5 began by asking
@@ -258,6 +331,10 @@ local model the third:
 - **Keep what the user said apart from what the model makes of it.** A summary
   that puts both under one heading hands a guess on as the task.
 - **Know what you took away** before you tell a model that it has seen it all.
+- **End a read where the code does**, between two functions. One that stops
+  inside a function hands over half a pattern, and a small model makes up the
+  rest. CTB Code's `Read` still stops where its limit falls
+  ([linesThatFit](../src/main/tools/files.ts#export%20function%20linesThatFit)).
 - **Try a cure on the moments that need it**, and on more than one. Send the
   recorded request again with the cure in it, and look at the next step.
 
@@ -270,5 +347,8 @@ local model the third:
 - In a Claude Code lane that has compacted its conversation, search the Trace
   tab for *being continued* and read the summary. Is the task in it still
   yours?
+- Read ornith's second turn as it ran, in
+  [the recorded session](https://ctbot000.github.io/ctb-code/sessions/2026-12-27-addition-speed-game/).
+  What it says at request 14 is still in the prompt of request 40.
 - Type `/compact` in a lane of CTB Code's own loop between two pieces of
   work, and compare the Context tab before and after.

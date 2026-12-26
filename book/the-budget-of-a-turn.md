@@ -67,7 +67,10 @@ started putting the budget there
   results: how many requests are left, and to use them to check the work,
   run the tests and sum up.
 - **On the last request**, it asks for the summary instead of more tool
-  calls: what changed, what works, what is left.
+  calls: what changed, what works, what is left. An answer without a call ends
+  the turn, and the loop remarks on one that only announces the next step. It
+  does not here, where it wanted no call
+  ([announcesAction](../src/main/agent/loop.ts#export%20function%20announcesAction)).
 - **After 20 requests without a `Write` or `Edit`**, it asks the model to
   start on the change, a part at a time, or to answer if the task needs no
   change.

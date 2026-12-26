@@ -1,47 +1,72 @@
 import { useMemo, useState } from 'react'
-import { ORNITH_4 } from '../data'
-import { filesRead, inPrompt, planIn, stays, type Stay } from '../logic/keep'
-import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, SERIES, Slider, Stat, Stats, SURFACE, tint } from '../kit'
+import { ORNITH_4, ORNITH_AGAIN } from '../data'
+import { filesRead, inPrompt, planIn, stays, wroteAt, type Stay } from '../logic/keep'
+import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, Segmented, SERIES, Slider, Stat, Stats, SURFACE, tint } from '../kit'
 
 // The 40 requests of the fourth run's local lane against the files it read:
 // a dot where it asked for a file, and a line for as long as the file's text
-// stayed in its prompt. A trim ends the oldest lines.
+// stayed in its prompt. A trim ends the oldest lines. The same for the turn
+// that ran the task once more, after the fixes: what it said it had learned
+// stays in the prompt to the end.
 
-const LANE = ORNITH_4
-const COUNT = LANE.requests.length
+const RUNS = {
+  scored: { title: 'The scored run', lane: ORNITH_4, at: 25 },
+  again: { title: 'Once more, after the fixes', lane: ORNITH_AGAIN, at: 14 }
+}
+type Run = keyof typeof RUNS
+/** Both turns ran to the cap. */
+const COUNT = ORNITH_4.requests.length
 /** The middle of a request's column, as a share of the chart's width. */
 const x = (n: number) => `${((n - 0.5) / COUNT) * 100}%`
 const width = (requests: number) => `${(requests / COUNT) * 100}%`
 /** Requests that had a result's text in their prompt: from the one after it was asked for. */
-const lastIn = (stay: Stay) => (stay.gone ?? COUNT + 1) - 1
+const lastIn = (gone: number | null) => (gone ?? COUNT + 1) - 1
 
 export default function RereadMap() {
-  const [at, setAt] = useState(25)
-  const { all, files, trims, plans } = useMemo(() => {
-    const all = stays(LANE)
+  const [run, setRun] = useState<Run>('scored')
+  const [at, setAt] = useState(RUNS.scored.at)
+  const { lane } = RUNS[run]
+  const { all, files, trims, plans, learned, wrote } = useMemo(() => {
+    const all = stays(lane)
+    const where = (is: (r: (typeof lane.requests)[number]) => unknown) => lane.requests.filter(is).map((r) => r.n)
     return {
       all,
       files: filesRead(all),
-      trims: LANE.requests.filter((r) => r.trimmedBefore).map((r) => r.n),
-      plans: LANE.requests.filter((r) => planIn(r.reasoning)).map((r) => r.n)
+      trims: where((r) => r.trimmedBefore),
+      plans: where((r) => planIn(r.reasoning)),
+      learned: where((r) => r.learned),
+      wrote: wroteAt(all)
     }
-  }, [])
-  const request = LANE.requests[at - 1]!
+  }, [lane])
+  const request = lane.requests[at - 1]!
   const before = all.filter((s) => s.asked < at)
-  const there = inPrompt(all, at)
-  const known = [...new Set(before.filter((s) => s.tool === 'Read' && !s.error).map((s) => s.label))]
-  const visible = [...new Set(there.filter((s) => s.tool === 'Read' && !s.error).map((s) => s.label))]
-  const rows = [
-    { name: 'Its plan', dots: plans, lines: [] as Stay[], color: SERIES[2] },
+  const isRead = (s: Stay) => s.tool === 'Read' && !s.error
+  const names = (list: readonly Stay[]) => [...new Set(list.filter(isRead).map((s) => s.label))]
+  const visible = names(inPrompt(all, at))
+  type Row = { name: string; dots: number[]; lines: Array<Pick<Stay, 'asked' | 'gone'>>; color: string }
+  const rows: Row[] = [
+    { name: 'Files written', dots: wrote, lines: [], color: SERIES[3] },
+    learned.length
+      ? { name: 'What it learned', dots: learned, lines: learned.map((asked) => ({ asked, gone: null })), color: SERIES[2] }
+      : { name: 'Its plan', dots: plans, lines: [], color: SERIES[2] },
     ...files.map(({ file, stays }) => ({ name: file, dots: stays.map((s) => s.asked), lines: stays, color: SERIES[1] }))
   ]
   return (
     <div className="flex flex-col gap-3">
       <Controls>
+        <Segmented
+          label="Turn"
+          options={Object.entries(RUNS).map(([value, { title }]) => ({ value: value as Run, label: title }))}
+          value={run}
+          onChange={(next) => {
+            setRun(next)
+            setAt(RUNS[next].at)
+          }}
+        />
         <Slider label="Request" value={at} min={1} max={COUNT} onChange={setAt} className="w-72" />
       </Controls>
       <Stats>
-        <Stat label="Files read so far" value={known.length} hint={`in ${before.filter((s) => s.tool === 'Read' && !s.error).length} reads`} />
+        <Stat label="Files read so far" value={names(before).length} hint={`in ${before.filter(isRead).length} reads`} />
         <Stat label="With text still in the prompt" value={visible.length} hint={visible.length ? visible.join(', ') : 'none'} />
         <Stat label="Results turned into stubs" value={before.filter((s) => s.gone !== null && s.gone <= at).length} hint={`of ${before.length}`} />
       </Stats>
@@ -51,7 +76,8 @@ export default function RereadMap() {
           <Legend
             items={[
               { color: SERIES[1], label: 'Read, and how long its text stayed' },
-              { color: SERIES[2], label: 'Wrote a plan in its thinking' },
+              { color: SERIES[2], label: learned.length ? 'Said what it had learned' : 'Wrote a plan in its thinking' },
+              ...(wrote.length ? [{ color: SERIES[3], label: 'Wrote a file' }] : []),
               { color: 'var(--c-muted)', label: 'Trim', shape: 'dash' }
             ]}
           />
@@ -79,12 +105,12 @@ export default function RereadMap() {
               {rows.map((row) => (
                 <div key={row.name} className="relative h-[19px] border-b border-line/60">
                   {row.lines
-                    .filter((s) => lastIn(s) > s.asked)
+                    .filter((s) => lastIn(s.gone) > s.asked)
                     .map((s, i) => (
                       <div
                         key={i}
                         className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded"
-                        style={{ left: x(s.asked), width: width(lastIn(s) - s.asked), background: tint(row.color, 55) }}
+                        style={{ left: x(s.asked), width: width(lastIn(s.gone) - s.asked), background: tint(row.color, 55) }}
                       />
                     ))}
                   {row.dots.map((n, i) => (
@@ -109,20 +135,22 @@ export default function RereadMap() {
         }
         table={() => (
           <DataTable
-            columns={['File', 'Reads', 'At requests', 'Text gone at']}
-            rows={files.map((f) => [f.file, f.stays.length, f.stays.map((s) => s.asked).join(', '), f.stays.map((s) => s.gone ?? '–').join(', ')])}
+            columns={['What', 'Times', 'At requests', 'Text gone at']}
+            rows={rows.map((row) => [row.name, row.dots.length, row.dots.join(', ') || '–', row.lines.map((s) => s.gone ?? 'never').join(', ') || '–'])}
           />
         )}
       />
       <div className="rounded-lg border border-line bg-subtle px-3 py-2 text-[12px]">
         <div className="mb-1 text-[11px] text-muted">
-          What it thought at request {at}, with a prompt of {fmt.int(request.prompt ?? 0)} tokens:
+          {request.learned ? 'Asked what it had learned, it said' : 'What it thought'} at request {at}, with a prompt of {fmt.int(request.prompt ?? 0)} tokens:
         </div>
-        <div className="max-h-28 overflow-auto whitespace-pre-wrap text-ink">{request.reasoning.trim()}</div>
+        <div className="max-h-28 overflow-auto whitespace-pre-wrap text-ink">{(request.learned ?? request.reasoning).trim() || '(nothing)'}</div>
       </div>
       <Note>
-        Drag the request, or click in the chart. A plan has no line: what ornith thinks is not sent back to it, so the next request has none of
-        it.
+        Drag the request, or click in the chart.{' '}
+        {learned.length
+          ? 'What ornith said stays in its prompt to the end of the turn. What it only thought is not sent back to it.'
+          : 'A plan has no line: what ornith thinks is not sent back to it, so the next request has none of it.'}
       </Note>
     </div>
   )

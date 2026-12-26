@@ -48,11 +48,12 @@ function extractLane(lane) {
       current.reasoning += String(item.text ?? '')
     } else if (item.kind === 'assistant') {
       current.said.text += String(item.text ?? '').length
+      if (current.learned !== undefined) current.learned += String(item.text ?? '')
     } else if (item.kind === 'tool') {
       // As estimateMessageTokens counts a call: its input as JSON, and its name.
       const input = typeof item.input === 'string' ? item.input : JSON.stringify(item.input ?? {})
       current.said.calls += input.length + item.name.length
-      current.tools.push({ name: item.name, label: toolLabel(item.name, item.input), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
+      current.tools.push({ name: item.name, label: toolLabel(item.name, item.input, lane.workdir), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
     } else if (item.kind === 'notice') {
       // "Context nearly full: replaced 6 old tool result(s) with short stubs…",
       // shown after the request begins and before it is sent.
@@ -61,6 +62,9 @@ function extractLane(lane) {
         current.trimmedBefore += Number(match[1])
         noticed = true
       }
+      // "Context nearly full: before old results are removed, asked the model to…":
+      // its answer says what it learned from them.
+      if (/^Context nearly full: before old results are removed, asked the model/.test(String(item.text ?? ''))) current.learned = ''
     }
   }
 
@@ -187,8 +191,8 @@ function usageOf(body) {
   return {}
 }
 
-/** A call in a few words: the file, the pattern or the command. */
-function toolLabel(name, input) {
+/** A call in a few words: the file (from the lane's folder on), the pattern or the command. */
+function toolLabel(name, input, workdir) {
   let args = input
   if (typeof input === 'string') {
     try {
@@ -197,7 +201,8 @@ function toolLabel(name, input) {
       args = {}
     }
   }
-  const pick = args?.file_path ?? args?.pattern ?? args?.command ?? args?.path ?? ''
+  const own = (path) => (workdir && path?.startsWith(`${workdir}/`) ? path.slice(workdir.length + 1) : path)
+  const pick = own(args?.file_path) ?? args?.pattern ?? args?.command ?? args?.path ?? ''
   const text = name === 'TodoWrite' ? 'the plan' : String(pick).replace(/\s+/g, ' ')
   return text.length > 90 ? `${text.slice(0, 89)}…` : text
 }
