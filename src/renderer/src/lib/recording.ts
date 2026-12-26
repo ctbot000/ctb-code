@@ -37,7 +37,8 @@ export function recordingApi(recording: Recording, openLink: (url: string) => vo
       profiles: session.lanes.map((lane) => lane.profile),
       ollamaUrl: '',
       claudeCodeUserSettings: false,
-      maxStepsPerTurn: recording.app?.maxStepsPerTurn ?? 40
+      maxStepsPerTurn: recording.app?.maxStepsPerTurn ?? 40,
+      lanesTakeTurns: false
     }),
     setSettings: readOnly,
     resetProfiles: readOnly,

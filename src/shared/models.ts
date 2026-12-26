@@ -4,14 +4,21 @@ import type { ModelProfile, Pricing, Usage } from './types'
 // dollars per million tokens, as published on the date in `source`; they move,
 // so treat costs in the UI as estimates.
 
+const CLAUDE_LIST = 'Anthropic list price, 2026-12'
 const CLAUDE_PRICES: Record<string, Pricing> = {
-  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: 'Anthropic list price, 2026-12' },
-  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: 'Anthropic list price, 2026-12' },
-  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: 'Anthropic list price, 2026-12' },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.2, source: 'Anthropic list price, 2026-12' }
+  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10, cacheWrite1h: 16, source: CLAUDE_LIST },
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: CLAUDE_LIST },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, cacheWrite1h: 8, source: CLAUDE_LIST },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: CLAUDE_LIST },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4, source: CLAUDE_LIST },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.2, longPrompt: { over: 100_000, times: 5 }, source: CLAUDE_LIST }
 }
 
 const GLM_PRICE: Pricing = { input: 1.4, output: 4.4, cacheRead: 0.26, source: 'docs.z.ai pricing, 2026-12-05' }
+
+/** List prices by model id. */
+export const LIST_PRICES: Record<string, Pricing> = { ...CLAUDE_PRICES, 'glm-5.4': GLM_PRICE }
+export const LOCAL_PRICE: Pricing = { input: 0, output: 0, source: 'runs locally' }
 
 export const ZAI_OPENAI_URLS = ['https://api.z.ai/api/paas/v4', 'https://api.z.ai/api/coding/paas/v4']
 export const ZAI_ANTHROPIC_URL = 'https://api.z.ai/api/anthropic'
@@ -29,7 +36,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     contextWindow: 32768,
     // Its thinking counts against this cap too: leave room for the answer.
     maxOutputTokens: 16384,
-    pricing: { input: 0, output: 0, source: 'runs locally' },
+    pricing: LOCAL_PRICE,
     badge: 'local'
   },
   {
@@ -130,7 +137,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     // first prompt takes 14,000. This leaves about 22,000 for the work.
     contextWindow: 65536,
     maxOutputTokens: 16384,
-    pricing: { input: 0, output: 0, source: 'runs locally' },
+    pricing: LOCAL_PRICE,
     badge: 'harness'
   }
 ]
@@ -158,23 +165,29 @@ export function addUsage(a: Usage, b: Usage): Usage {
 }
 
 /**
- * What a request cost. `inputTokens` here are the uncached prompt tokens;
+ * What one request cost. `inputTokens` here are the uncached prompt tokens;
  * cache reads and writes are billed at their own rates, and a write that is
  * kept for an hour costs more than one kept for five minutes: Claude Code asks
  * for the hour. Reasoning tokens are already part of `outputTokens` (both APIs
  * bill thinking as output).
+ *
+ * A turn costs what its requests cost together. Its total usage does not say,
+ * because some models take more for a request with a long prompt.
  */
 export function costOf(pricing: Pricing | undefined, usage: Usage): number {
   if (!pricing) return 0
   const perToken = (perMillion: number | undefined, fallback: number) => (perMillion ?? fallback) / 1_000_000
   const hour = usage.cacheWrite1hTokens ?? 0
+  const prompt = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
+  const { longPrompt } = pricing
   return (
-    usage.inputTokens * perToken(pricing.input, 0) +
-    usage.outputTokens * perToken(pricing.output, 0) +
-    usage.cacheReadTokens * perToken(pricing.cacheRead, pricing.input) +
-    (usage.cacheWriteTokens - hour) * perToken(pricing.cacheWrite, pricing.input) +
-    // Profiles saved before this price was known have only the other one.
-    hour * perToken(pricing.cacheWrite1h, pricing.cacheWrite === undefined ? pricing.input : 2 * pricing.input)
+    (longPrompt && prompt > longPrompt.over ? longPrompt.times : 1) *
+    (usage.inputTokens * perToken(pricing.input, 0) +
+      usage.outputTokens * perToken(pricing.output, 0) +
+      usage.cacheReadTokens * perToken(pricing.cacheRead, pricing.input) +
+      (usage.cacheWriteTokens - hour) * perToken(pricing.cacheWrite, pricing.input) +
+      // Profiles saved before this price was known have only the other one.
+      hour * perToken(pricing.cacheWrite1h, pricing.cacheWrite === undefined ? pricing.input : 2 * pricing.input))
   )
 }
 

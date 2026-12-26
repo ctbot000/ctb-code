@@ -84,6 +84,12 @@ From `start()` in the engine:
   remembered from your own sessions in the folder. These two settings keep
   both out
   ([projectOnlySettings](../src/main/engines/claude-code-lane.ts#export%20function%20projectOnlySettings)).
+- `disableClaudeAiConnectors: true`, and a list of `disallowedTools`: your
+  account stays out as well. Signed in with a Claude account, Claude Code adds
+  the connectors that account has, and tools that act for it: scheduled
+  tasks, messages to your phone, files for your projects. A lane that asks
+  before nothing should not have those, and neither should a comparison
+  ([BEYOND_THE_LANE](../src/main/engines/claude-code-lane.ts#export%20const%20BEYOND_THE_LANE)).
 - `includePartialMessages: true`: send the stream events.
 - `canUseTool`: called when Claude Code's rules say *ask*.
 - `resume`: the saved session id, so a lane picks up its conversation after
@@ -109,7 +115,7 @@ That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
 
-A model on your own computer needs two things more:
+A model on your own computer needs three things more:
 
 - **Its window.** Claude Code cannot ask Ollama for one, so the lane runs on
   a copy of the model that has it written in
@@ -120,6 +126,15 @@ A model on your own computer needs two things more:
   tool call, which Ollama sends only once it is whole. So the lane turns
   those limits off
   ([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
+- **Shorter reads.** One `Read` returns up to 25,000 tokens of a file,
+  whatever the window, and that by Claude Code's own count. In a window of
+  65,536 a single file can leave no room to work. So the lane sets the limit
+  to a tenth of the room there is
+  ([readLimit](../src/main/engines/claude-code-lane.ts#export%20function%20readLimit)).
+  A `Read` that is cut short says so, but in a system message, and the
+  templates of some local models leave those out. So a `PostToolUse` hook
+  writes it at the end of the result, with the call that goes on from there
+  ([withWhereItStops](../src/main/engines/claude-code-lane.ts#export%20function%20withWhereItStops)).
 
 ## A clean environment
 

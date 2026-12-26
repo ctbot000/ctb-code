@@ -95,6 +95,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | Where | What |
 |---|---|
 | [main/agent/loop.ts](../src/main/agent/loop.ts) | the agent loop |
+| [main/agent/reminders.ts](../src/main/agent/reminders.ts) | what the loop says to the model about limits it cannot see |
 | [shared/loop-limits.ts](../src/shared/loop-limits.ts) | the loop's limits: when it trims, how much a tool may return, when it reminds the model |
 | [shared/prompt-size.ts](../src/shared/prompt-size.ts) | how many tokens the next prompt will be, from the server's count of the last one |
 | [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of how much is missing |
@@ -109,10 +110,12 @@ folder has newer code by then, the lane says so and asks for a restart
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
+| [main/model-queue.ts](../src/main/model-queue.ts) | whose turn it is, among lanes on one local model |
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
 | [main/build.ts](../src/main/build.ts) | which commit the app was built from, and whether its folder has moved on |
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
-| [shared/](../src/shared/types.ts) | types, model profiles, the event reducer |
+| [shared/models.ts](../src/shared/models.ts), [shared/profiles.ts](../src/shared/profiles.ts) | the model profiles and their prices, and what the form for a new one fills in |
+| [shared/](../src/shared/types.ts) | types, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
 | [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader that this guide and the book share, and the source beside them |
 | [shared/book.ts](../src/shared/book.ts) | the book's parts and chapters, read from its contents page |

@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join, matchesGlob } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mergeUsage, toUsage } from '../src/main/engines/claude-agent-sdk'
-import { otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt } from '../src/main/engines/claude-code-lane'
+import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, readLimit, smallestWindow, summarizesAt, withWhereItStops } from '../src/main/engines/claude-code-lane'
 
 // What a Claude Code lane is started with. In the third scored run one ran on
 // a local model with a window too small for its first prompt, and all of them
@@ -36,6 +36,31 @@ describe('Claude Code on another model', () => {
     const hosted = otherModelEnv({ ...local, baseUrl: 'https://api.z.ai/api/anthropic', key: 'k', local: false })
     expect(hosted).toMatchObject({ API_TIMEOUT_MS: '600000', ANTHROPIC_AUTH_TOKEN: 'k' })
     expect(hosted).not.toHaveProperty('API_FORCE_IDLE_TIMEOUT')
+  })
+})
+
+describe('a file that is longer than a small window can take', () => {
+  it('comes back in parts of a tenth of what fits before a summary', () => {
+    expect(readLimit(65536, 16384)).toBe(3615)
+    expect(otherModelEnv({ baseUrl: 'http://127.0.0.1:11434', model: 'm', local: true, contextWindow: 65536, maxOutputTokens: 16384 })).toMatchObject({ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '3615' })
+    // Never more than Claude Code returns by itself, and never next to nothing.
+    expect(readLimit(1_000_000, 32768)).toBe(25_000)
+    expect(readLimit(32768, 16384)).toBe(1000)
+  })
+
+  // What a PostToolUse hook gets from Claude Code 2.1.358 for the first Read of js/speed.js in the fourth scored run, with this limit.
+  const cut = { type: 'text', file: { filePath: '/app/js/speed.js', content: 'one\ntwo', numLines: 223, startLine: 1, totalLines: 1127, truncatedByTokenCap: true } }
+
+  it('says at its end that it goes on, and how to read on', () => {
+    expect(withWhereItStops(cut)).toEqual({
+      type: 'text',
+      file: { ...cut.file, content: 'one\ntwo\n[CTB Code: the file goes on. These were lines 1-223 of 1127. For the next part, call Read with offset 224 and limit 223. To find one thing in it, use Grep.]' }
+    })
+  })
+
+  it('is left as it is when nothing was cut off', () => {
+    const { truncatedByTokenCap: _, ...file } = cut.file
+    for (const other of [{ type: 'text', file }, { type: 'image', file: { base64: '' } }, 'an error', null, undefined]) expect(withWhereItStops(other)).toBeNull()
   })
 })
 
@@ -80,8 +105,11 @@ describe('only the project’s instructions', () => {
     expect(kept(above, join(above, '..'))).toEqual([])
   })
 
-  it('turns off what Claude Code has remembered from your own sessions', () => {
-    expect(projectOnlySettings(project).autoMemoryEnabled).toBe(false)
+  it('turns off what Claude Code has remembered from your own sessions, and what it can do with your account', () => {
+    expect(projectOnlySettings(project)).toMatchObject({ autoMemoryEnabled: false, disableClaudeAiConnectors: true, skillOverrides: { schedule: 'off' } })
+    expect(BEYOND_THE_LANE).toContain('RemoteTrigger')
+    // Its own subagents are reached with this one.
+    expect(BEYOND_THE_LANE).not.toContain('SendMessage')
   })
 })
 

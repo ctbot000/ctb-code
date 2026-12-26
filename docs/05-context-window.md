@@ -80,17 +80,24 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    Each stub says what it replaced ("Earlier output of Read src/app.ts,
    lines 1-240, removed to save context… Read those lines again only if you
    still need them"), so the model knows what it has seen. The latest
-   exchanges are not touched
+   results stay: the model has not seen them yet
    ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
+
+   What the model learned from the others would go with them. So the loop
+   asks for it first: when a trim is due, it sends one more request with
+   everything still in it, and asks the model to say what it has learned, and
+   to go on from there in the same answer. The trim comes with the request
+   after that, and what the model said stays
+   ([askForNotes](../src/main/agent/loop.ts#private%20askForNotes)). If
+   there is no room for such a request, it trims at once.
+
    A model that reads the same lines a third time in a turn is told so
    ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)): a
    small model may otherwise go round reading what it already had.
    Why trim so far at once: a trim rewrites the start of the conversation,
    and a local model then has to process its whole prompt again, which takes
    a small machine most of a minute; fewer, deeper trims cost that less
-   often. It does not always get that far: the latest exchanges stay, and
-   where those are large, the next trim comes soon
-   ([Context for a long task](../book/context-for-a-long-task.md)).
+   often ([Context for a long task](../book/context-for-a-long-task.md)).
    This is done only for providers where history may be edited: GLM's
    preserved reasoning and Claude's signed thinking need the conversation
    exactly as it was.
@@ -174,6 +181,17 @@ same local model all get the largest window any of them asks for
 ([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
 When a lane that needs more joins later, the others follow at their next
 message. A larger window takes more memory: `ollama ps` shows how much.
+
+### One lane at a time
+
+Ollama also answers one request at a time. Two lanes that use a model side by
+side wait for each other at every step, and neither one's time says how long
+it worked. So lanes on the same local model take turns, in all your sessions
+together: one starts when the one before it is done, or waits for you
+([ModelQueue](../src/main/model-queue.ts#export%20class%20ModelQueue)). The
+first is done sooner that way, and the last no later. Until then a lane shows
+*Waiting its turn*, and after whom. If your Ollama answers several requests at
+once (`OLLAMA_NUM_PARALLEL`), you can turn this off in Settings.
 
 ## Prompt caching: why re-sending is affordable
 

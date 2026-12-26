@@ -21,7 +21,8 @@ import { BuiltinEngine } from './engines/builtin'
 import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
 import type { Engine } from './engines/types'
 import { Lane } from './lane'
-import { sharedWindow, wantedWindow } from './providers/ollama-window'
+import { ModelQueue } from './model-queue'
+import { loadedModel, sharedWindow, wantedWindow } from './providers/ollama-window'
 import type { SettingsStore } from './settings'
 import { appendTraceLog, readTraceLog, savedTrace, traceLogPath, type TraceLine } from './trace-log'
 import { createWorkdir, removeWorkdir, workdirDiff, type Workdir } from './workspace'
@@ -64,6 +65,8 @@ export class SessionManager {
   private outbox: LaneEvent[] = []
   private flushTimer: NodeJS.Timeout | null = null
   private readonly dirty = new Set<string>()
+  /** Lanes on one local model take turns, whichever session they are in. */
+  private readonly turns = new ModelQueue()
   private saveTimer: NodeJS.Timeout | null = null
 
   constructor(
@@ -228,9 +231,34 @@ export class SessionManager {
       emit: (laneId, seq, body) => this.queue({ sessionId, laneId, seq, body }),
       changed: () => this.markDirty(sessionId),
       createEngine: (lane) => this.createEngine(session, lane, workdir),
+      takeTurn: (lane, signal) => this.takeTurn(lane, signal),
       isOutdated: (lane) => this.windowFor(session, lane) > (session.lanes.get(lane.laneId)?.window ?? Infinity),
       build: this.build
     })
+  }
+
+  /** Wait until no other lane is at work on the local model this one uses. */
+  private takeTurn(lane: Lane, signal: AbortSignal): Promise<() => void> | null {
+    const { profile } = lane.snapshot
+    const { ollamaUrl, lanesTakeTurns } = this.settings.get()
+    const model = lanesTakeTurns ? loadedModel(profile, ollamaUrl) : null
+    if (!model) return null
+    let told = false
+    return this.turns.enter(
+      model,
+      profile.label,
+      (who) => {
+        lane.setStatus('waiting', `after ${who}`)
+        if (told) return
+        told = true
+        lane.notice(
+          'info',
+          `This lane takes its turn after ${who}. Both run on ${profile.model}, and a local model answers one request at a time. ` +
+            'It begins when that lane is done, or waits for you. To let them share the model instead, change that in Settings.'
+        )
+      },
+      signal
+    )
   }
 
   private async createEngine(session: LiveSession, lane: Lane, workdir: Workdir): Promise<Engine> {
@@ -268,7 +296,7 @@ export class SessionManager {
     return lane
   }
 
-  /** Send one message to several lanes at once; they work in parallel. */
+  /** Send one message to several lanes at once. They work side by side, or in this order where they share a local model. */
   sendPrompt(sessionId: string, laneIds: string[], text: string): void {
     const session = this.load(sessionId)
     session.meta.updatedAt = Date.now()

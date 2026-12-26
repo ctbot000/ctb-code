@@ -195,9 +195,13 @@ which give Claude tools for other services, and claude.ai adds one of its own,
 *Claude Docs*. Claude Code loads what the login has, so a lane that was to
 write a game for children also got 719 tokens on how to write documents, and
 tools that act for the account, such as one that sets up scheduled tasks. The
-model stopped to think about them, and decided that it did not need them. A
-setting keeps the connectors out (`disableClaudeAiConnectors`); CTB Code does
-not use it yet.
+model stopped to think about them, and decided that it did not need them.
+CTB Code now keeps both out. A setting turns the connectors off
+(`disableClaudeAiConnectors`), and the tools that act beyond the lane are left
+out by name
+([BEYOND_THE_LANE](../src/main/engines/claude-code-lane.ts#export%20const%20BEYOND_THE_LANE)).
+Tried on a lane of Haiku's, that took the first prompt from 18,269 tokens to
+17,423, and from 29 tools of Claude Code's own to 23.
 
 The prompt also met a window of 4,096 tokens, which is what Ollama gives a
 model on this laptop unless it is asked for more. Ollama refused it, and
@@ -221,6 +225,12 @@ skips any that come later. So what a harness sends is not always what the
 model reads. The server says how many tokens it read, and that number is
 worth comparing with what was sent. Take the one at the end of the answer:
 Ollama begins with an estimate.
+
+One of the messages it skips says where a file goes on. Claude Code shows only
+the first part of a long one, and tells the model so in a system message after
+it. To ornith the file simply ended there. In a lane on a model of your own,
+CTB Code writes it at the end of the part itself
+([withWhereItStops](../src/main/engines/claude-code-lane.ts#export%20function%20withWhereItStops)).
 
 ## What this means for a harness
 

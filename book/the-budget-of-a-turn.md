@@ -17,6 +17,13 @@ Every turn spends four things at once:
 | Time | yours | each request's time in the transcript, the turn's in its summary |
 | Money | yours | the cost so far, in the meters under the lane's name |
 
+The money is counted request by request, because a price can depend on the
+length of the prompt. Claude Haiku 5.5 costs five times as much when the
+prompt is over 100,000 tokens. In the fourth run no single prompt of its lane
+was that long, but all of them together were. Counted on that sum, the turn
+would have cost $0.144. It cost $0.029
+([costOf](../src/shared/models.ts#export%20function%20costOf)).
+
 The cap is a safety stop: without one, a model that keeps calling tools
 would go on until something else gave out
 ([the guide's Safety stops](../docs/02-the-agent-loop.md)). When the turn
@@ -65,6 +72,12 @@ started putting the budget there
   start on the change, a part at a time, or to answer if the task needs no
   change.
 
+A turn that has written nothing by then needs other words than one that has.
+The loop did not know that at first, as the end of this chapter tells. Now it
+asks such a turn to say what it has learned, and to take a first step in the
+same answer, and it asks again every ten requests
+([reminders.ts](../src/main/agent/reminders.ts#export%20const%20startNow)).
+
 It also remarks when a `Read` returns lines the turn has already read twice
 ([rereadRemark](../src/main/agent/loop.ts#private%20rereadRemark)), since
 reading the same lines again was how ornith spent much of its window.
@@ -102,11 +115,19 @@ ornith's, which read for 40 requests and changed nothing:
 Only the last one worked. It asks for one thing, and nothing the model wants
 to do first stands in its way. The other two leave it a choice. *If you know
 enough to begin*, says the first, and ornith did not think that it did
-([Context for a long task](context-for-a-long-task.md)). It also comes only
+([Context for a long task](context-for-a-long-task.md)). It also came only
 once: for the next 14 requests the loop did not ask for a start again. The
 second one took it for granted that there was work to check.
 
-A budget can say when to stop. It cannot make a model ready to start.
+So the words had to change, and it was not enough to make them stronger. The
+request that came before the 25th answer was sent again with *"Do not read any
+more files now"* in it, and ornith read on, four times out of four. What got it
+to begin, in about half of the tries, was a request with two parts: say what you
+have learned, and take the first step in the same answer
+([Context for a long task](context-for-a-long-task.md) has them all).
+
+A budget can say when to stop. To make a model start, ask for a step that it
+can take now.
 
 ## Try it
 

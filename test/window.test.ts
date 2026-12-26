@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CHARS_PER_TOKEN, maxPromptTokens, RESULTS_SHARE } from '@shared/loop-limits'
+import { CHARS_PER_TOKEN, maxPromptTokens, RESULTS_SHARE, TRIM_AT } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import type { TranscriptItem } from '@shared/types'
 import { sentChars, type AssistantMessage, type Message } from '../src/main/agent/conversation'
@@ -64,7 +64,7 @@ function strings(value: unknown): number {
 
 const readAll: MockAnswer = { text: 'I will read them all.', calls: FILES.map((file_path) => ({ name: 'Read', args: { file_path } })) }
 
-async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop: AgentLoop) => Promise<void>) {
+async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop: AgentLoop) => Promise<void>, maxSteps = 12) {
   const mock = await startMockOpenAI(script, 0)
   const recorded = recordingHost()
   const loop = new AgentLoop(
@@ -74,7 +74,7 @@ async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop
       cwd: dir,
       system: () => 'You are a test agent.',
       gate: new PermissionGate('default'),
-      maxSteps: 12,
+      maxSteps,
       maxTokens: 16384,
       contextWindow: WINDOW,
       env: process.env,
@@ -169,6 +169,94 @@ describe('a prompt the server refuses', () => {
     expect(notices.some((n) => n.includes('Start a new session, or give this model a larger context window'))).toBe(true)
     expect(notices).toContain('Your message was left out of the conversation, because there is no room for it.')
     expect(loop.history).toHaveLength(2)
+  })
+})
+
+describe('a trim', () => {
+  const STUB = '[Earlier output of Read'
+  const ASKED = 'The context is nearly full: the results of your earlier tool calls will be removed after this answer.'
+  const NOTES = `Notes: ${'the rewards live in one list, in file3.js. '.repeat(8)}`
+  const read = (n: number, text = '', limit = 800): MockAnswer => ({
+    text,
+    calls: [{ name: 'Read', args: { file_path: FILES[n % FILES.length], offset: 1 + 100 * Math.floor(n / FILES.length), limit } }]
+  })
+  /** A model that reads one file after another, and says `text` with each, or when it is asked for notes. */
+  const reads = async (text: (asked: boolean) => string, maxSteps = 18, lines?: number) => {
+    const { prompts, script } = server(2.7, (body, n) => read(n, text(JSON.stringify(body.messages?.at(-1)).includes(ASKED)), lines))
+    const { notices, stats } = await run(script, [TASK], undefined, maxSteps)
+    expect(prompts.some((p) => p.refused)).toBe(false)
+    const asked = prompts.flatMap((p, i) => (p.messages.split(ASKED).length > (prompts[i - 1]?.messages.split(ASKED).length ?? 1) ? [i + 1] : []))
+    const trimmed = prompts.flatMap((p, i) => (p.messages.split(STUB).length > (prompts[i - 1]?.messages.split(STUB).length ?? 1) ? [i + 1] : []))
+    return { prompts, notices, stats, asked, trimmed }
+  }
+
+  it('waits for the notes it asks for, which stay', async () => {
+    const { prompts, asked, trimmed, notices } = await reads((noting) => (noting ? NOTES : ''))
+    expect(asked.length).toBeGreaterThan(1)
+    // Each time the request after, with the notes in it.
+    expect(trimmed).toEqual(asked.map((n) => n + 1))
+    const [first, second] = asked as [number, number]
+    expect(prompts[first - 1]!.messages).not.toContain(STUB)
+    expect(prompts[first - 1]!.tokens).toBeGreaterThan(WINDOW * TRIM_AT * 0.95)
+    expect(prompts[first]!.messages).toContain(NOTES.trim())
+    expect(prompts[first]!.tokens).toBeLessThan(WINDOW * 0.45)
+    expect(prompts[first - 1]!.messages).toContain('what you learned from those results that this task needs')
+    expect(prompts[second - 1]!.messages).toContain('what you learned from those results and have not said yet that this task needs')
+    expect(notices).toContain('Context nearly full: before old results are removed, asked the model to say what it learned from them, and to go on from there.')
+  })
+
+  it('asks once more when none came and there is room, and then goes ahead', async () => {
+    const { prompts, asked, trimmed } = await reads(() => 'Let me read on.', 30, 60)
+    expect(asked.slice(0, 2)).toEqual([asked[0], asked[0]! + 1])
+    expect(prompts[asked[1]! - 1]!.messages).toContain('Your last answer did not say what was in them. So first say')
+    expect(trimmed[0]).toBe(asked[0]! + 2)
+  })
+
+  it('goes on when the model gave only the notes, and ends when it was done', async () => {
+    // The loop had asked for these words. Taken for a final answer, they would end the turn.
+    const answer = (words: string) => {
+      let said = 0
+      return server(2.7, (body, n) => (said ? { text: 'Done.' } : JSON.stringify(body.messages?.at(-1)).includes(ASKED) ? (said++, { text: words }) : read(n)))
+    }
+    const only = answer(NOTES)
+    const { stats, notices } = await run(only.script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    const [asked, after] = only.prompts.slice(-2)
+    expect(asked!.messages).not.toContain('There was no tool call in your answer')
+    expect(after!.messages).toContain('There was no tool call in your answer. If the task is not done yet, take the next step now.')
+    expect(after!.messages).toContain(NOTES.trim())
+    expect(after!.messages).toContain(STUB)
+    expect(notices).toContain('The model said what it has learned, but took no step: asked it to go on, or to answer.')
+
+    const done = answer('All done: the reward is in place, and the tests pass.')
+    expect((await run(done.script)).stats[0]!.stopReason).toBe('stop')
+    expect(done.prompts.at(-1)!.messages).toContain(ASKED)
+    expect(done.prompts).toHaveLength(only.prompts.length - 1)
+
+    // On the way to the turn's last request there is no step left to ask for.
+    const late = answer(NOTES)
+    await run(late.script, [TASK], undefined, only.prompts.length)
+    expect(late.prompts).toHaveLength(only.prompts.length)
+    expect(late.prompts.at(-1)!.messages).toContain('This is the last model request in this turn. Do not call any more tools')
+    expect(late.prompts.at(-1)!.messages).not.toContain('There was no tool call in your answer')
+  })
+
+  it('does not wait when there is no room to ask', async () => {
+    // Four reads at once, from under the point where it trims to past what a prompt may be.
+    const { prompts, script } = server(2.7, (_, n) => (n === 3 ? { calls: [3, 4, 5, 6].map((i) => read(i).calls![0]!) } : n < 6 ? read(n) : { text: 'Done.' }))
+    const { stats } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts.some((p) => p.refused)).toBe(false)
+    for (const { tokens } of prompts) expect(tokens).toBeLessThanOrEqual(maxPromptTokens(WINDOW, 16384) * 1.02)
+  })
+
+  it('leaves the last request of a turn whole when it fits', async () => {
+    const { asked } = await reads(() => NOTES)
+    const { prompts, notices } = await reads(() => NOTES, asked[0])
+    expect(prompts).toHaveLength(asked[0]!)
+    expect(prompts.at(-1)!.tokens).toBeGreaterThan(WINDOW * TRIM_AT)
+    expect(prompts.at(-1)!.messages).not.toMatch(/The context is nearly full|removed to save context/)
+    expect(notices.at(-1)).toContain('Stopped after')
   })
 })
 

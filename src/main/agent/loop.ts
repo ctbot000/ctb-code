@@ -15,15 +15,20 @@ import type {
 } from '@shared/types'
 import {
   CUT_OFF_TIMES,
+  IDLE_AGAIN,
   IDLE_REQUESTS,
   linesPerCall,
   maxPromptTokens,
   maxReadChars,
   maxResultChars,
   MIN_RESULT_CHARS,
+  NOTES_ASKED_AT_MOST,
+  NOTES_AT_LEAST,
+  NOTES_FOR,
   REREAD_TIMES,
   resultsRoom,
   TRIM_AT,
+  TRIM_SPARES,
   TRIM_TO,
   WRAP_UP_LEFT
 } from '@shared/loop-limits'
@@ -44,6 +49,7 @@ import {
   type ToolResultBlock
 } from './conversation'
 import type { PermissionGate } from './permissions'
+import { FEW_LEFT, goOn, LAST_REQUEST, notesRequest, startNow, STEP_NOW, type Done } from './reminders'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THE AGENT LOOP
@@ -144,7 +150,12 @@ export class AgentLoop {
   private rereadNoticed = new Set<string>()
   /** The request of this turn that last changed a file with Write or Edit (0: none yet). */
   private lastEditStep = 0
-  private idleNudged = false
+  /** The request that last asked the model to start (0: none yet). */
+  private nudgedStep = 0
+  /** The notes a trim waits for: how often the model was asked for them, and whether they came. */
+  private notes = { asked: 0, written: false }
+  /** Whether the conversation has notes from an earlier trim. */
+  private hasNotes = false
 
   constructor(
     private readonly config: LoopConfig,
@@ -186,7 +197,7 @@ export class AgentLoop {
     this.reads.clear()
     this.rereadNoticed.clear()
     this.lastEditStep = 0
-    this.idleNudged = false
+    this.nudgedStep = 0
     const asked = userText(prompt)
 
     try {
@@ -212,15 +223,20 @@ export class AgentLoop {
         this.host.setPhase('compose')
         const system = this.config.system()
         this.traceSystemPrompt(system)
-        if (step > 1) this.addReminders(step)
-        this.fit(system, this.history)
+        // Before old results go, the model writes down what it needs of them.
+        // And for the turn's last answer they can stay, as long as they fit.
+        const last = step === this.config.maxSteps
+        const noting = !last && this.askForNotes(system, step)
+        const starting = step > 1 && this.addReminders(step, noting)
+        this.fit(system, this.history, !noting && !last)
         const request = {
           system,
           messages: this.history,
           tools: this.specs,
           maxTokens: this.config.maxTokens,
           effort: this.config.effort,
-          think
+          // Notes only thought would be lost: a local model's thinking is not sent back to it.
+          think: think && !noting && !starting
         }
         await this.host.gate('before_request', `Request #${step} to ${this.config.provider.model}`, {
           endpoint: this.config.provider.endpoint(),
@@ -236,13 +252,20 @@ export class AgentLoop {
         // The server's count, or our estimate where its count cannot be the
         // whole prompt (PromptSize.counted).
         this.lastPromptTokens = this.size.tokens(this.promptChars(system, this.history)) + response.usage.outputTokens
-        this.host.usage(response.usage, this.lastPromptTokens, costOf(this.config.pricing, response.usage))
+        const costUsd = costOf(this.config.pricing, response.usage)
+        stats.costUsd += costUsd
+        this.host.usage(response.usage, this.lastPromptTokens, costUsd)
 
         // 4. PARSE: keep the answer in the conversation, then look for tool calls.
         this.host.setPhase('parse')
         for (const note of response.notes) this.notice('warn', note)
         const calls = toolCallsOf(response.message)
         const said = textOf(response.message).trim()
+        const noted = (noting || starting) && said.length >= NOTES_AT_LEAST
+        if (noted) {
+          this.hasNotes = true
+          if (noting) this.notes.written = true
+        }
         this.host.trace({
           kind: 'note',
           step,
@@ -274,6 +297,14 @@ export class AgentLoop {
           this.notice('error', 'The model declined to continue (stop reason: refusal).')
           stats.stopReason = 'refusal'
           break
+        }
+        if (noted && !cut && calls.length === 0) {
+          // It put into words what it was asked for, and took no step. Those
+          // words were the loop's wish, so they do not end the turn.
+          this.history.push({ role: 'user', blocks: [] })
+          // The turn's last request comes with words of its own (addReminders).
+          if (step + 1 < this.config.maxSteps) this.remind(step + 1, STEP_NOW, 'The model said what it has learned, but took no step: asked it to go on, or to answer.')
+          continue
         }
         if (calls.length === 0) {
           // No tool calls: the model considers the task done (or is asking you something).
@@ -335,7 +366,6 @@ export class AgentLoop {
     stats.cacheReadTokens = turnUsage.cacheReadTokens
     stats.cacheWriteTokens = turnUsage.cacheWriteTokens
     stats.reasoningTokens = turnUsage.reasoningTokens
-    stats.costUsd = costOf(this.config.pricing, turnUsage)
     stats.durationMs = Date.now() - started
     return stats
   }
@@ -581,33 +611,67 @@ export class AgentLoop {
   }
 
   /**
-   * Notes for the model, added to the message about to be sent (the one that
-   * carries the last tool results): the turn's end is near, or many requests
-   * went by without a change.
+   * When a trim is due, ask the model first to say what it has learned from
+   * the results it will take, and to go on from there in the same answer. The
+   * trim then waits for the next request. In the fourth scored run nobody
+   * asked: a small model lost what it had read 15 times over, read it again,
+   * and never began to write. False when there is no need to ask, or no room
+   * left for it.
    */
-  private addReminders(step: number): void {
+  private askForNotes(system: string, step: number): boolean {
+    const { contextWindow: window, maxTokens, canTrimHistory } = this.config
+    const total = this.size.tokens(this.promptChars(system, this.history))
+    if (!canTrimHistory || total < window * TRIM_AT || !this.trimWaitsForNotes) return false
+    if (freeable(this.history.slice(0, -TRIM_SPARES)) / this.size.charsPerToken < window * NOTES_FOR) return false
+    const text = notesRequest(this.done, this.hasNotes, this.notes.asked > 0)
+    if (total + text.length / this.size.charsPerToken > maxPromptTokens(window, maxTokens)) return false
+    this.notes.asked++
+    this.remind(step, text, 'Context nearly full: before old results are removed, asked the model to say what it learned from them, and to go on from there.')
+    return true
+  }
+
+  /** Whether the model still has to be asked for notes before the next trim. */
+  private get trimWaitsForNotes(): boolean {
+    return !this.notes.written && this.notes.asked < NOTES_ASKED_AT_MOST
+  }
+
+  private get done(): Done {
+    return this.config.gate.mode === 'plan' ? 'plan' : this.lastEditStep ? 'begun' : 'nothing'
+  }
+
+  /**
+   * Reminders for the model, added to the message about to be sent (the one
+   * that carries the last tool results): the turn's end is near, or many
+   * requests went by without a change. `noting`: this request asks for notes
+   * already, and to begin. Says whether it asked for that itself.
+   */
+  private addReminders(step: number, noting: boolean): boolean {
+    const { done } = this
     const left = this.config.maxSteps - step + 1
+    const idle = step - 1 - this.lastEditStep
+    const begin = done === 'nothing' && !noting
     if (left === 1) {
-      this.remind(
-        step,
-        'This is the last model request in this turn. Do not call any more tools: reply with a short summary of what you changed, what works, and what is left.',
-        'Last request of this turn: asked the model for its summary.'
-      )
+      const [text, notice] = LAST_REQUEST[done]
+      this.remind(step, `This is the last model request in this turn. Do not call any more tools: ${text}`, `Last request of this turn: asked the model for ${notice}.`)
     } else if (left === WRAP_UP_LEFT) {
+      const [text, notice] = FEW_LEFT[done]
       this.remind(
         step,
-        `${left} model requests are left in this turn; then the loop stops until the user says to continue. Use them to check your work (run the tests, if there are any) and end with a short summary: what you changed, what works, and what is left.`,
-        `${left} requests left in this turn: asked the model to check its work and sum up.`
+        `${left} model requests are left in this turn; then the loop stops until the user says to continue.${noting && done === 'nothing' ? '' : ` ${text}`}`,
+        `${left} requests left in this turn: asked the model to ${notice}.`
       )
-    } else if (!this.idleNudged && left > WRAP_UP_LEFT && step - 1 - this.lastEditStep >= IDLE_REQUESTS && this.config.gate.mode !== 'plan') {
-      this.idleNudged = true
-      const idle = step - 1 - this.lastEditStep
-      this.remind(
-        step,
-        `${idle} requests in this turn without a Write or Edit. If the task needs changes and you know enough to begin, start making them now, a part at a time; if it needs none, give your answer.`,
-        `${idle} requests without a Write or Edit: asked the model to start on the change, or to answer.`
-      )
+      return begin
+    } else if (noting) {
+      if (done === 'nothing') this.nudgedStep = step
+    } else if (left > WRAP_UP_LEFT && done !== 'plan' && idle >= IDLE_REQUESTS && (!this.nudgedStep || (begin && step - this.nudgedStep >= IDLE_AGAIN))) {
+      this.nudgedStep = step
+      if (begin) {
+        this.remind(step, startNow(idle), `${idle} requests, and nothing is written yet: asked the model to begin, or to answer.`)
+        return true
+      }
+      this.remind(step, goOn(idle), `${idle} requests without a Write or Edit: asked the model to go on with the change, or to answer.`)
     }
+    return false
   }
 
   private remind(step: number, text: string, notice: string): void {
@@ -643,12 +707,12 @@ export class AgentLoop {
   /**
    * Keep a prompt inside the window, with room left for the answer, and say
    * whether that changed anything. First the usual trim, unless `trim` is
-   * false: past TRIM_AT of the window, the oldest results become stubs. If
-   * the prompt is still too long, give up what matters least until it fits:
-   * the results of the exchange before this one become stubs as well; the
-   * newest, which the model has not seen yet, are cut shorter; the oldest
-   * calls go, stubs and all; and the newest results are cut to almost
-   * nothing. What you asked for always stays.
+   * false: past TRIM_AT of the window, the oldest results become stubs. All
+   * may go but the newest, which the model has not seen yet. If the prompt is
+   * still too long, give up what matters least until it fits: without the
+   * usual trim, as many old results as it takes; then the newest are cut
+   * shorter; the oldest calls go, stubs and all; and the newest results are
+   * cut to almost nothing. What you asked for always stays.
    */
   private fit(system: string, messages: Message[], trim = true): boolean {
     const { contextWindow: window, maxTokens, canTrimHistory, tools } = this.config
@@ -686,7 +750,10 @@ export class AgentLoop {
       this.host.trace({ kind: 'context', step: this.step || undefined, title: `Left out ${done.dropped} old tool calls`, summary: `~${total} tokens now, window ${window}` })
     }
 
-    if (canTrimHistory && trim) stub(window * TRIM_AT, window * TRIM_TO, 4)
+    if (canTrimHistory && trim && total >= window * TRIM_AT) {
+      stub(window * TRIM_AT, window * TRIM_TO, TRIM_SPARES)
+      this.notes = { asked: 0, written: false }
+    }
     if (canTrimHistory && total > limit) stub(limit, limit, 1)
     if (total > limit) cutNewest(MIN_RESULT_CHARS)
     if (canTrimHistory && total > limit) drop()
@@ -697,18 +764,18 @@ export class AgentLoop {
   /**
    * How many characters the results of the latest answer may have together:
    * half the window's worth, or less when the rest of the conversation leaves
-   * less (resultsRoom). Room that the next trim can make counts as there.
+   * less (resultsRoom). While a trim waits for notes, they have to leave room
+   * for the request that asks for them, with everything still in it. If that
+   * is not even room for one full read, or the next request trims anyway,
+   * what the trim will free counts as room.
    */
   private resultRoom(): number {
     const { contextWindow: window, maxTokens, canTrimHistory } = this.config
-    let chars = this.promptChars(this.lastSystemPrompt, this.history)
-    if (canTrimHistory) {
-      // The trim spares the exchange before this one, and this answer.
-      for (const message of this.history.slice(0, -3)) {
-        for (const block of message.blocks) if (isTrimmable(block)) chars -= block.content.length - STUB_CHARS
-      }
-    }
-    return resultsRoom(window, maxTokens, this.size.tokens(chars)) * this.size.charsPerToken
+    const chars = this.promptChars(this.lastSystemPrompt, this.history)
+    const room = (freed: number) => resultsRoom(window, maxTokens, this.size.tokens(chars - freed)) * this.size.charsPerToken
+    const whole = room(0)
+    if (!canTrimHistory || (this.trimWaitsForNotes && whole >= this.maxReadChars)) return whole
+    return room(freeable(this.history.slice(0, -1)))
   }
 
   /** Replace the conversation with a summary written by the model itself. */
@@ -732,6 +799,8 @@ export class AgentLoop {
     if (!summary) throw new Error('Compaction failed: the model returned no summary.')
     this.history = [userText(`[This conversation was compacted to save context. Summary of the work so far:]\n\n${summary}`)]
     this.size.forget()
+    this.notes = { asked: 0, written: false }
+    this.hasNotes = false
     this.lastPromptTokens = this.size.tokens(this.promptChars(system, this.history))
     this.host.usage(response.usage, this.lastPromptTokens, costOf(this.config.pricing, response.usage))
     this.notice('info', `Compacted: a prompt of ~${before} tokens is now ~${this.lastPromptTokens}, with a summary in place of the conversation.`)
@@ -849,6 +918,9 @@ function promptTokensOf(usage: Usage): number {
 const STUB_CHARS = 150
 /** Results shorter than this are not worth a stub, and a stub is never made one again. */
 const isTrimmable = (block: Block): block is ToolResultBlock => block.type === 'tool_result' && block.content.length >= 400
+/** The characters a trim of all these messages would free. */
+const freeable = (messages: Message[]): number =>
+  messages.reduce((sum, message) => message.blocks.reduce((s, block) => s + (isTrimmable(block) ? block.content.length - STUB_CHARS : 0), sum), 0)
 
 export interface TrimOptions {
   /** The whole prompt's tokens, as estimated, and how many characters make one. */

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES } from '@shared/models'
+import { repairProfile } from '@shared/profiles'
 import { isWindowedCopy } from './providers/ollama-window'
 
 // App settings, saved as JSON in the app's data folder. API keys are never
@@ -14,7 +15,8 @@ export function defaultSettings(): AppSettings {
     profiles: structuredClone(DEFAULT_PROFILES),
     ollamaUrl: DEFAULT_OLLAMA_URL,
     claudeCodeUserSettings: false,
-    maxStepsPerTurn: 40
+    maxStepsPerTurn: 40,
+    lanesTakeTurns: true
   }
 }
 
@@ -30,7 +32,7 @@ export class SettingsStore {
     if (!existsSync(this.file)) return defaults
     try {
       const saved = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>
-      const profiles = Array.isArray(saved.profiles) ? saved.profiles : []
+      const profiles = (Array.isArray(saved.profiles) ? saved.profiles : []).map(repairProfile)
       // New built-in profiles from an app update are added; yours are kept.
       for (const profile of DEFAULT_PROFILES) {
         if (!profiles.some((p) => p.id === profile.id)) profiles.push(structuredClone(profile))

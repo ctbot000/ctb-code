@@ -3,16 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionMode } from '@shared/types'
-import { CHARS_PER_TOKEN, linesPerCall } from '@shared/loop-limits'
-import { AgentLoop, IDLE_REQUESTS, TRIM_AT, TRIM_TO, trimToolResults, WRAP_UP_LEFT, type LoopHost } from '../src/main/agent/loop'
+import { CHARS_PER_TOKEN, IDLE_AGAIN, IDLE_REQUESTS, linesPerCall, TRIM_AT, TRIM_SPARES, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
+import { AgentLoop, trimToolResults, type LoopHost } from '../src/main/agent/loop'
 import { sentChars, type Message } from '../src/main/agent/conversation'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
 import { linesThatFit, readTool } from '../src/main/tools/files'
 import { FileState } from '../src/main/tools/types'
+import { remindersFor } from '../src/renderer/src/book/logic/reminders'
 import { recordingHost } from './helpers/loop-host'
-import { startMockOpenAI, type MockServer } from './helpers/mock-openai'
+import { startMockOpenAI, type MockAnswer, type MockServer } from './helpers/mock-openai'
 
 // What keeps a long turn on track: reminders before the request cap, a nudge
 // after many requests without a change, a remark on reading the same lines
@@ -21,9 +22,15 @@ import { startMockOpenAI, type MockServer } from './helpers/mock-openai'
 let mock: MockServer
 let dir: string
 
+// A model that never stops: it reads the README again and again.
+const readAgain: MockAnswer = { text: 'Reading it once more.', call: { name: 'Read', args: { file_path: 'README.md' } } }
+const write: MockAnswer = { text: 'Writing.', call: { name: 'Write', args: { file_path: 'new.js', content: 'export {}\n' } } }
+/** What it does instead at one request of the turn. */
+let instead: Record<number, MockAnswer> = {}
+let turnStart = 0
+
 beforeAll(async () => {
-  // A model that never stops: it reads the README again and again.
-  mock = await startMockOpenAI(() => ({ text: 'Reading it once more.', call: { name: 'Read', args: { file_path: 'README.md' } } }), 1)
+  mock = await startMockOpenAI((_, n) => instead[n - turnStart] ?? readAgain, 1)
   dir = mkdtempSync(join(tmpdir(), 'ctb-limits-'))
   writeFileSync(join(dir, 'README.md'), '# Demo\nhello\n')
 })
@@ -52,8 +59,11 @@ function makeLoop(host: LoopHost, options: { maxSteps?: number; contextWindow?: 
 }
 
 /** Run one turn and return each request the model was sent, as JSON text. */
-async function runTurn(options: Parameters<typeof makeLoop>[1]) {
+async function runTurn(options: Parameters<typeof makeLoop>[1], other: Record<number, MockAnswer> = {}) {
   const start = mock.requests.length
+  rmSync(join(dir, 'new.js'), { force: true })
+  turnStart = start
+  instead = other
   const recorded = recordingHost()
   const stats = await makeLoop(recorded.host, options).runTurn('Keep going.', new AbortController().signal)
   const sent = mock.requests.slice(start).map((request) => JSON.stringify(request['messages']))
@@ -62,17 +72,33 @@ async function runTurn(options: Parameters<typeof makeLoop>[1]) {
 
 describe('the end of a turn', () => {
   it('asks the model to wrap up a few requests before the cap, and for a summary on the last one', async () => {
-    const { stats, sent, notices } = await runTurn({ maxSteps: 8 })
+    const { stats, sent, notices } = await runTurn({ maxSteps: 8, mode: 'acceptEdits' }, { 2: write })
     expect(stats.stopReason).toBe('max_steps')
     expect(sent).toHaveLength(8)
     // Request #4 is the first with 5 left (8 - 4 + 1).
     const first = 8 - WRAP_UP_LEFT
     expect(sent.slice(0, first).some((s) => s.includes('requests are left'))).toBe(false)
-    expect(sent[first]).toContain(`${WRAP_UP_LEFT} model requests are left in this turn`)
+    expect(sent[first]).toContain(`${WRAP_UP_LEFT} model requests are left in this turn; then the loop stops until the user says to continue. Use them to check your work`)
     expect(sent[6]).not.toContain('This is the last model request')
-    expect(sent[7]).toContain('This is the last model request in this turn. Do not call any more tools')
+    expect(sent[7]).toContain('This is the last model request in this turn. Do not call any more tools: reply with a short summary of what you changed')
     expect(notices).toContain(`${WRAP_UP_LEFT} requests left in this turn: asked the model to check its work and sum up.`)
     expect(notices).toContain('Last request of this turn: asked the model for its summary.')
+  })
+
+  it('does not ask a turn that has written nothing to check its work', async () => {
+    // As in the fourth scored run, where a lane was asked for just that after 35 requests of reading.
+    const { sent, notices } = await runTurn({ maxSteps: 8, mode: 'acceptEdits' })
+    expect(sent[7]).not.toContain('check your work')
+    expect(sent[3]).toContain(`${WRAP_UP_LEFT} model requests are left in this turn; then the loop stops until the user says to continue. Nothing is written yet. First say, before any tool call`)
+    expect(sent[7]).toContain('Do not call any more tools: nothing was written in this turn. If the task needs no changes, give your answer. If it does, say what the next turn needs')
+    expect(notices).toContain('Last request of this turn: asked the model for its answer, or notes for the next turn.')
+  })
+
+  it('asks for the plan in plan mode', async () => {
+    const { sent } = await runTurn({ maxSteps: 8, mode: 'plan' })
+    expect(sent[3]).toContain('Look up only what you still need, and end with your plan, or your answer.')
+    expect(sent[7]).toContain('Do not call any more tools: reply with your plan, or your answer')
+    expect(sent[7]).not.toMatch(/check your work|is written yet/)
   })
 
   it('points out reading the same lines a third time, once in the transcript', async () => {
@@ -88,16 +114,41 @@ describe('the end of a turn', () => {
 })
 
 describe('a turn without changes', () => {
-  it(`nudges the model once after ${IDLE_REQUESTS} requests without a Write or Edit`, async () => {
-    const { sent, notices } = await runTurn({ maxSteps: IDLE_REQUESTS + WRAP_UP_LEFT + 3 })
-    const nudge = `${IDLE_REQUESTS} requests in this turn without a Write or Edit`
-    expect(sent.findIndex((s) => s.includes(nudge))).toBe(IDLE_REQUESTS)
-    expect(notices.filter((n) => n.includes('without a Write or Edit'))).toHaveLength(1)
+  /** The requests that a reminder with this text came with first. */
+  const cameWith = (sent: string[], text: RegExp) => sent.flatMap((s, i) => ((s.match(text)?.length ?? 0) > (sent[i - 1]?.match(text)?.length ?? 0) ? [i + 1] : []))
+  const enough = IDLE_REQUESTS + 2 * IDLE_AGAIN + WRAP_UP_LEFT + 1
+
+  it(`asks the model to begin after ${IDLE_REQUESTS} requests, and again every ${IDLE_AGAIN} while nothing is written`, async () => {
+    const { sent, notices } = await runTurn({ maxSteps: enough })
+    expect(cameWith(sent, /requests in this turn, and nothing is written yet\. First say, before any tool call/g)).toEqual([IDLE_REQUESTS + 1, IDLE_REQUESTS + IDLE_AGAIN + 1, IDLE_REQUESTS + 2 * IDLE_AGAIN + 1])
+    expect(notices).toContain(`${IDLE_REQUESTS} requests, and nothing is written yet: asked the model to begin, or to answer.`)
+  })
+
+  it('asks once to go on when something is written already', async () => {
+    const { sent, notices } = await runTurn({ maxSteps: enough, mode: 'acceptEdits' }, { 3: write })
+    expect(cameWith(sent, /requests in this turn without a Write or Edit/g)).toEqual([3 + IDLE_REQUESTS + 1])
+    expect(notices.filter((n) => n.includes('asked the model to go on with the change'))).toHaveLength(1)
+    expect(sent.at(-1)).not.toContain('nothing is written yet')
   })
 
   it('leaves plan mode alone, where no change is expected', async () => {
-    const { sent } = await runTurn({ maxSteps: IDLE_REQUESTS + WRAP_UP_LEFT + 3, mode: 'plan' })
-    expect(sent.some((s) => s.includes('without a Write or Edit'))).toBe(false)
+    const { sent } = await runTurn({ maxSteps: enough, mode: 'plan' })
+    expect(sent.some((s) => /without a Write or Edit|is written yet/.test(s))).toBe(false)
+  })
+})
+
+describe('the book’s figure of the reminders', () => {
+  it.each([[[]], [[3]], [[3, 30]]])('shows them where the loop puts them, with changes at %j', async (edits: number[]) => {
+    const writes = edits.map((n): [number, MockAnswer] => [n, { ...write, call: { name: 'Write', args: { file_path: `new${n}.js`, content: '' } } }])
+    for (const n of edits) rmSync(join(dir, `new${n}.js`), { force: true })
+    const { sent } = await runTurn({ maxSteps: 40, mode: 'acceptEdits' }, Object.fromEntries(writes))
+    const seen = sent.map((messages) => {
+      const text = String((JSON.parse(messages) as Array<{ content: unknown }>).at(-1)!.content)
+      if (!text.startsWith('[CTB Code:')) return null
+      const kind = text.includes('last model request') ? 'summary' : text.includes('requests are left') ? 'wrap-up' : 'idle'
+      return { kind, nothing: /nothing (is|was) written/i.test(text) }
+    })
+    expect(seen).toEqual(remindersFor(40, new Set(edits)))
   })
 })
 
@@ -144,7 +195,7 @@ describe('trimToolResults', () => {
       charsPerToken: CHARS_PER_TOKEN,
       from: window * TRIM_AT,
       to: window * TRIM_TO,
-      spare: 4,
+      spare: TRIM_SPARES,
       tools: TOOLS
     })
   const numbered = (from: number, to: number) =>
@@ -154,7 +205,7 @@ describe('trimToolResults', () => {
     { role: 'user', blocks: [{ type: 'tool_result', callId: id, name, content }] }
   ]
 
-  it('turns old results into stubs that say what they held, and spares the latest exchanges', () => {
+  it('turns old results into stubs that say what they held, and spares the latest, which the model has not seen', () => {
     const history: Message[] = [
       { role: 'user', blocks: [{ type: 'text', text: 'Add a daily reward.' }] },
       ...exchange('c1', 'Read', { file_path: 'src/profile.js' }, numbered(1, 240)),
@@ -163,13 +214,15 @@ describe('trimToolResults', () => {
       ...exchange('c4', 'Read', { file_path: 'src/ui.js' }, numbered(1, 240))
     ]
     const { trimmed } = trim(history, 18_000)
-    expect(trimmed).toBe(2)
+    // The fourth scored run spared one exchange more, and its trims seldom came near their aim.
+    expect(trimmed).toBe(3)
     const results = history.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.content] : [])))
     expect(results[0]).toMatch(
       /^\[Earlier output of Read src\/profile\.js, lines 1-240, removed to save context \([\d,]+ characters\)\. Read those lines again only if you still need them\.\]$/
     )
     expect(results[1]).toMatch(/^\[Earlier output of Grep "daily" in src removed to save context \(5,100 characters\)\. Run it again only if you still need it\.\]$/)
-    expect(results[2]).toBe(numbered(100, 340))
+    expect(results[2]).toContain('[Earlier output of Read src/main.js')
+    expect(results[2]).toContain('lines 100-340, removed')
     expect(results[3]).toBe(numbered(1, 240))
   })
 

@@ -1,24 +1,29 @@
 // When CTB Code's loop adds a reminder to a turn (addReminders in
 // src/main/agent/loop.ts), for a cap and the requests whose calls changed
 // a file. The numbers are the loop's own (src/shared/loop-limits.ts).
-import { IDLE_REQUESTS, WRAP_UP_LEFT } from '@shared/loop-limits'
+import { IDLE_AGAIN, IDLE_REQUESTS, WRAP_UP_LEFT } from '@shared/loop-limits'
 
-export type Reminder = 'idle' | 'wrap-up' | 'summary'
+export interface Reminder {
+  kind: 'idle' | 'wrap-up' | 'summary'
+  /** Whether nothing is written yet: the loop then asks for something else. */
+  nothing: boolean
+}
 
 export function remindersFor(cap: number, editsAt: ReadonlySet<number>): Array<Reminder | null> {
   const out: Array<Reminder | null> = []
   let lastEdit = 0
-  let nudged = false
+  let nudged = 0
   for (let step = 1; step <= cap; step++) {
     const left = cap - step + 1
-    let reminder: Reminder | null = null
-    if (left === 1) reminder = 'summary'
-    else if (left === WRAP_UP_LEFT) reminder = 'wrap-up'
-    else if (!nudged && left > WRAP_UP_LEFT && step - 1 - lastEdit >= IDLE_REQUESTS) {
-      nudged = true
-      reminder = 'idle'
+    const nothing = lastEdit === 0
+    let kind: Reminder['kind'] | null = null
+    if (left === 1) kind = 'summary'
+    else if (left === WRAP_UP_LEFT) kind = 'wrap-up'
+    else if (left > WRAP_UP_LEFT && step - 1 - lastEdit >= IDLE_REQUESTS && (!nudged || (nothing && step - nudged >= IDLE_AGAIN))) {
+      nudged = step
+      kind = 'idle'
     }
-    out.push(reminder)
+    out.push(kind && { kind, nothing })
     if (editsAt.has(step)) lastEdit = step
   }
   return out

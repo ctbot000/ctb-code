@@ -89,26 +89,66 @@ export function filesBetween({ at, left, file }: Cut): number {
   return Math.max(0, (at - left) / file)
 }
 
-export type Did = 'read' | 'write' | 'other'
+export type Did = 'read' | 'write' | 'notes' | 'other'
 
-/** What a step did for the task: began to write a file, or looked at the project again. */
+type Call = NextStepTaken['calls'][number]
+/** Notes put into a file, or into a list. */
+const isNotes = (call: Call) => call.name === 'TodoWrite' || (call.name === 'Write' && /\bnotes?\b[^/]*\.(md|txt)$/i.test(call.on))
+const writes = (call: Call) => call.name === 'Write' || call.name === 'Edit' || (call.name === 'Bash' && /(^|\s)(cat|tee)\s*>|<<\s*'?EOF/.test(call.on))
+
+/** What a step did for the task: began to write a file of it, put its notes into one of their own, or looked at the project again. */
 export function didNext(step: NextStepTaken): Did {
-  const writes = (call: NextStepTaken['calls'][number]) => call.name === 'Write' || call.name === 'Edit' || (call.name === 'Bash' && /(^|\s)(cat|tee)\s*>|<<\s*'?EOF/.test(call.on))
-  if (step.calls.some(writes)) return 'write'
+  if (step.calls.some((call) => writes(call) && !isNotes(call))) return 'write'
+  if (step.calls.some(isNotes)) return 'notes'
   return step.calls.some((call) => ['Read', 'Bash', 'Grep', 'Glob'].includes(call.name)) ? 'read' : 'other'
 }
 
 /** The files a step asked to read. */
 export const readNext = (step: NextStepTaken): number => step.calls.filter((call) => call.name === 'Read').length
 
-/** The ways the request was sent again, each with its tries and the notes a try was given. */
-export const WAYS: ReadonlyArray<{ title: string; tries: (data: NotesData) => NextStepTaken[]; notes: (data: NotesData, at: number) => string | null }> = [
-  { title: 'As it was sent, after the trim', tries: (d) => d.asSent, notes: () => null },
-  { title: 'With that trim undone', tries: (d) => d.untrimmed, notes: () => null },
-  { title: 'With its own plan from request 10', tries: (d) => d.ownPlan, notes: (d) => d.plan },
-  { title: 'With notes it wrote before the trim', tries: (d) => d.asked.map((a) => a.next), notes: (d, at) => d.asked[at]!.notes },
-  { title: 'As it was sent, and told to start', tries: (d) => d.told.asSent, notes: () => null },
-  { title: 'With that trim undone, and told to start', tries: (d) => d.told.untrimmed, notes: () => null },
-  { title: 'With its plan, and told to start', tries: (d) => d.told.ownPlan, notes: (d) => d.plan },
-  { title: 'With its notes, and told to start', tries: (d) => d.told.asked, notes: (d, at) => d.asked[at]!.notes }
+export interface Way {
+  title: string
+  tries: (data: NotesData) => NextStepTaken[]
+  /** The notes that a try was given. */
+  notes?: (data: NotesData, at: number) => string
+}
+
+/** The ways the request was sent again, by what was tried with them. */
+export const GROUPS: ReadonlyArray<{ title: string; ways: readonly Way[] }> = [
+  {
+    title: 'Given back what it had lost, or told to start',
+    ways: [
+      { title: 'As it was sent, after the trim', tries: (d) => d.asSent },
+      { title: 'With that trim undone', tries: (d) => d.untrimmed },
+      { title: 'With its own plan from request 10', tries: (d) => d.ownPlan, notes: (d) => d.plan },
+      { title: 'With notes it wrote before the trim', tries: (d) => d.asked.map((a) => a.next), notes: (d, at) => d.asked[at]!.notes },
+      { title: 'As it was sent, and told to start', tries: (d) => d.told.asSent },
+      { title: 'With that trim undone, and told to start', tries: (d) => d.told.untrimmed },
+      { title: 'With its plan, and told to start', tries: (d) => d.told.ownPlan, notes: (d) => d.plan },
+      { title: 'With its notes, and told to start', tries: (d) => d.told.asked, notes: (d, at) => d.asked[at]!.notes },
+      { title: 'With that trim undone, and told firmly to stop reading', tries: (d) => d.atOnce.firmly.tries }
+    ]
+  },
+  {
+    title: 'Asked to say what it knows, and to begin in the same answer',
+    ways: [
+      { title: 'As it was sent', tries: (d) => d.atOnce.after.tries },
+      { title: 'With that trim undone', tries: (d) => d.atOnce.before.tries },
+      { title: 'Request 7, with its trim undone', tries: (d) => d.atOnce.first.tries }
+    ]
+  },
+  {
+    title: 'Asked to write notes, and to begin in the same answer',
+    ways: [
+      { title: 'With that trim undone', tries: (d) => d.words.notes.before.tries },
+      { title: 'Request 7, with its trim undone', tries: (d) => d.words.notes.first.tries }
+    ]
+  },
+  {
+    title: 'Asked to write notes “right here”, and to begin in the same answer',
+    ways: [
+      { title: 'With that trim undone', tries: (d) => d.words.here.before.tries },
+      { title: 'Request 7, with its trim undone', tries: (d) => d.words.here.first.tries }
+    ]
+  }
 ]

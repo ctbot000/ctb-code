@@ -17,7 +17,7 @@ const WHOLE_FILE = 30797
 
 const PRESETS: Record<string, { label: string; window: number; cut: Cut; note: string }> = {
   loop: {
-    label: 'CTB Code’s loop',
+    label: 'CTB Code’s loop, in the run',
     window: WINDOW,
     cut: { at: Math.round(WINDOW * TRIM_AT), left: Math.round(AFTER_TRIMS.reduce((a, b) => a + b, 0) / AFTER_TRIMS.length), file: LOOP_READ },
     note: 'As in the run: it spared the last two exchanges, so a trim left 28,000 tokens on average. One answer often read two files.'
@@ -26,7 +26,7 @@ const PRESETS: Record<string, { label: string; window: number; cut: Cut; note: s
     label: 'A trim that reaches 30%',
     window: WINDOW,
     cut: { at: Math.round(WINDOW * TRIM_AT), left: Math.round(WINDOW * TRIM_TO), file: LOOP_READ },
-    note: 'What the loop aims for, and did not get to.'
+    note: 'What the loop aims for. In the run it did not get there. Now that a trim spares only the newest results, it does.'
   },
   claude: {
     label: 'Claude Code',
@@ -35,10 +35,11 @@ const PRESETS: Record<string, { label: string; window: number; cut: Cut; note: s
     note: 'As in the run, after its third summary: the file it went back to was larger than all the room there was.'
   },
   small: {
-    label: 'Claude Code, small reads',
+    label: 'Claude Code, shorter reads',
     window: WINDOW,
-    cut: { at: 36152, left: 13683, file: Math.round(WINDOW / 10) },
-    note: 'The same lane with a Read cut off at a tenth of the window.'
+    // Counted by ornith's tokenizer: what such a lane gets of js/speed.js at once (readLimit in claude-code-lane.ts).
+    cut: { at: 36152, left: 13683, file: 5298 },
+    note: 'The same lane with the reads it gets since this run: of that file the first 223 lines at once, not all 1,126.'
   }
 }
 

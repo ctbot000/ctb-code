@@ -66,7 +66,7 @@ more. The loop itself had taken that away.
 
 A cut is worth its price only if a good stretch of work fits before the next
 one. The loop means to trim from 70% of the window down to 30%. In this turn
-a trim got it down to 42%, on average. It leaves the newest two exchanges
+a trim got it down to 42%, on average. It left the newest two exchanges
 alone, since the model is most likely at work on those. Here these two took
 21,000 tokens, more than the 30% has room for. That left 18,000 tokens until
 the next trim, and each request brought in 9,000.
@@ -90,6 +90,7 @@ same requests and of the same sizes. With others:
 | spare the newest one | 11 | 19,000 |
 | spare two, and return half as much for a `Read` | 7 | 20,700 |
 | spare one, and return half as much | 7 | 17,500 |
+| spare one, and trim one request later, as CTB Code does now | 8 | 17,400 |
 
 What the replay cannot say is what ornith would have done with another text
 in front of it.
@@ -140,15 +141,16 @@ So let the model write down what it needs before the results go. That was to
 be this chapter's advice. It sounds right, so it was tried first. Request 25
 came right after a trim, and ornith began over there. The same request was
 sent to it again, 32 times in eight ways, and only its next step counts: does
-it begin to write a file, or go back to reading?
+it begin to write a file, or go back to reading? The figure has 32 tries more,
+which come further down.
 
 ```widget next-step
-The same request, sent again 32 times. A square is one try, and its number
-says how many files ornith read next. Pick one to see what it was given and
-what it said.
+Two requests of the turn, sent again 64 times in all. A square is one try, and
+its number says how many files ornith read next. Pick one to see what it was
+given and what it said.
 ```
 
-It went back to reading every time.
+In those 32 it went back to reading every time.
 
 - **With that trim undone** it read on all the same. The five files that the
   trim had taken were back, 52,000 tokens in place of 32,000. *"Now I have a
@@ -172,16 +174,54 @@ its notes with the five files still in front of it, and it did not always
 stop there. In two of the four tries it went straight on to write a file,
 `js/addition.js` in one and `js/sumadd.js` in the other. It did that in none
 of the 32. So the order may matter: first the notes, then the work, and only
-then the trim. Four tries are few, though, and no tools were on offer in
-them, so that is a lead to follow and not yet an answer.
+then the trim.
 
-The test has its limits. Nine trims before that one had taken 44 results, and
-those stayed gone. Each line that ornith had read by then, counted once, makes
-some 100,000 tokens, and the window holds 65,536. So the turn cannot be tried
-without any trim. And these are single steps from one moment of it. They do
-not say what ornith would have done five steps later. But they took half an
-hour, and showed that a cure which sounds right falls short before anyone had
-built it in.
+## What it knows, and the first step
+
+So the lead was followed: one request that asks for both, sent while
+everything is still in the prompt. It was tried at two moments, with the trim
+there undone. One is request 25 again. The other is request 7, right after the
+turn's first trim.
+
+One word mattered more than the rest. Asked for *notes*, ornith thought of a
+file:
+
+| What it was asked, for one answer | At request 7 | At request 25 |
+|---|---|---|
+| *Write notes for yourself* … *then take the first of these steps* | 4 of 4 made a file or a list of them, none began | 2 made a file or a list, 1 began |
+| *Write notes for yourself, right here* … *then make the first file of the change itself* | 4 made a file, none began | none made a file, 1 began |
+| *First say, before any tool call* … *then, in the same answer, take the first of these steps* | none made a file, 1 began | none made a file, 3 began |
+
+Asked for notes at request 7, it said nothing in any of the eight tries. It
+made a to-do list once, and called `Write` seven times: for a `NOTES.md` in the
+project, for a file at the top of the disk, for one in the user's home folder.
+That was its first step. *Right here* and *the change itself* were meant to
+prevent just that. At request 25 they did, at request 7 they did not.
+
+So the loop does not ask for notes. It asks the model to say what it has
+learned ([notesRequest](../src/main/agent/reminders.ts#export%20function%20notesRequest)).
+What ornith knew was then in its answer all eight times, and it began the game
+in four of them. One time in two is not always. But the loop asks again: at the
+next trim, and every ten requests while nothing is written.
+
+The order matters, as the lead said. After the trim, with the five files gone,
+the same request got a beginning in one try of four. And being firm did not do
+it. *"Do not read any more files now"*, a reminder said for this test, and
+*"your next call must be Write or Edit"*. ornith read on, four times out of
+four.
+
+Four tries are few. In an earlier round, at request 25 and at the first trim of
+another turn, *right here* had won with three beginnings in four at request 25.
+Tried again for the figure, it had one. The loop's words began in half of the
+tries in both rounds.
+
+These tries have their limits. Before request 25, nine earlier trims had taken
+44 results, and those stayed gone. Each line that ornith had read by then,
+counted once, makes some 100,000 tokens, and the window holds 65,536. So that
+moment cannot be tried without any trim. And these are single steps. They do
+not say what ornith would have done five steps later. But the first 32 took
+half an hour, and showed that a cure which sounds right falls short before
+anyone had built it in.
 
 ## Needing less
 
@@ -200,26 +240,33 @@ line.
 
 ## What this means for a harness
 
-None of this is changed in CTB Code yet. The run asks for it:
+CTB Code's loop now does the first two of these, and its Claude Code lanes on a
+local model the third:
 
-- **Keep what was learned, not only what was read.** Notes written before a
-  trim made ornith read less, though not begin. Ask for them without offering
-  tools: with tools, it called one instead. And see whether it can go on from
-  them before anything is cut.
+- **Keep what was learned, not only what was read.** Before a trim, with
+  everything still in the prompt, ask the model to say what it has learned, and
+  to take the next step in the same answer
+  ([askForNotes](../src/main/agent/loop.ts#private%20askForNotes)). Then trim.
 - **Cut to where work fits.** A trim that stops short of its aim comes back
-  two requests later. In the replay, shorter reads did the most for that.
+  two requests later. CTB Code spares only the newest exchange now
+  ([TRIM_SPARES](../src/shared/loop-limits.ts#export%20const%20TRIM_SPARES)).
 - **Fit a read to the window.** In a small one, no tool should return more
-  than a fraction of the room between two cuts.
+  than a fraction of the room between two cuts
+  ([readLimit](../src/main/engines/claude-code-lane.ts#export%20function%20readLimit)).
+  Choose *Claude Code, shorter reads* in the figure above: four of them fit,
+  where not one whole file did.
 - **Keep what the user said apart from what the model makes of it.** A summary
   that puts both under one heading hands a guess on as the task.
 - **Know what you took away** before you tell a model that it has seen it all.
-- **Try a cure on the moment that needs it.** Send the recorded request again
-  with the cure in it, and look at the next step.
+- **Try a cure on the moments that need it**, and on more than one. Send the
+  recorded request again with the cure in it, and look at the next step.
 
 ## Try it
 
 - In a local lane's Trace tab, open the request after a *Trimmed* entry and
   look for *Earlier output of* in its messages. What would you still know?
+- A little above it, search for *nearly full*: there the loop asks the model
+  what it has learned. Compare its answer with what the trim took.
 - In a Claude Code lane that has compacted its conversation, search the Trace
   tab for *being continued* and read the summary. Is the task in it still
   yours?

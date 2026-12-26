@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CUT_OFF_TIMES } from '@shared/loop-limits'
 import { AgentLoop } from '../src/main/agent/loop'
@@ -87,14 +88,14 @@ describe('a full window', () => {
 })
 
 /** A turn of the loop: what the model is sent, and what the transcript shows. */
-async function turn(chat: (request: number) => object[], can: string[] = []) {
+async function turn(chat: (request: number) => object[], can: string[] = [], cwd = tmpdir()) {
   const sent: Array<Record<string, unknown>> = []
   const { host, items, notices } = recordingHost()
   const loop = new AgentLoop(
     {
       provider: new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent, can) }),
       tools: TOOLS,
-      cwd: tmpdir(),
+      cwd,
       system: () => 'You are a test.',
       gate: new PermissionGate('acceptEdits'),
       maxSteps: 12,
@@ -127,6 +128,28 @@ describe('an answer that was all thinking', () => {
     const { sent, notices } = await turn((n) => (n === 1 ? thought : chatOf({ prompt_eval_count: 9528 })))
     expect(sent.map((body) => 'think' in body)).toEqual([false, false])
     expect(notices.at(-1)).toMatch(/Asked it to take one small step now\.$/)
+  })
+})
+
+describe('a full window, before old results go', () => {
+  const reading = (tokens: number, file_path = 'package-lock.json') => [
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Read', arguments: { file_path } } }] }, done: false },
+    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: tokens, eval_count: 40 }
+  ]
+
+  it('asks for notes with the thinking off, since what a local model thinks is not sent back to it', async () => {
+    const { sent } = await turn((n) => (n < 5 ? reading([0, 4000, 9000, 18000, 24000][n]!) : chatOf({ prompt_eval_count: 8000, eval_count: 12 })), ['thinking'], join(import.meta.dirname, '..'))
+    const asks = sent.map((body) => JSON.stringify((body.messages as object[]).at(-1)).includes('So first say, before any tool call'))
+    expect(asks).toEqual([false, false, false, true, false])
+    expect(sent.map((body) => body.think)).toEqual([true, true, true, false, true])
+  })
+
+  it('asks a model that only reads to begin in the same way', async () => {
+    // Five requests before its last, which is the twelfth.
+    const { sent } = await turn((n) => reading(1000 + 200 * n, 'tsconfig.json'), ['thinking'], join(import.meta.dirname, '..'))
+    const asks = sent.map((body) => JSON.stringify((body.messages as object[]).at(-1)).includes('Nothing is written yet. First say, before any tool call'))
+    expect(asks.indexOf(true)).toBe(7)
+    expect(sent.map((body) => body.think)).toEqual(sent.map((_, i) => i !== 7))
   })
 })
 

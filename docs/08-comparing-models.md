@@ -82,15 +82,28 @@ and harness scored.
 - Start from a clean, committed state, so every lane sees the same code.
 - Remember what each model was asked to spend: effort levels, and how much
   each model thinks, change both quality and cost.
+- Lanes on the same local model work one after the other, so that each one's
+  time is its own ([One lane at a time](05-context-window.md)).
 - Prices are list prices from the date in each profile; the costs shown are
-  estimates.
+  estimates. Each request is priced on its own, since some models charge more
+  for a long prompt: Haiku 5.5 takes five times as much for one of more than
+  100,000 tokens.
 
 ## Your own models
 
-Settings lists the model profiles; **Add profile** makes a new one for any OpenAI-compatible server
-(LM Studio, vLLM, llama.cpp's server, OpenRouter) or any Ollama model: the
-base URL, the model name, the environment variable that holds its key (keys
-are read from the environment, never typed into the app), the context window,
-and prices if you want costs.
+Settings lists the model profiles, and **Add profile** makes a new one:
+
+- **For CTB Code's loop**, any OpenAI-compatible server (LM Studio, vLLM,
+  llama.cpp's server, OpenRouter) or any Ollama model: the base URL, the
+  model name, the environment variable that holds its key (keys are read from
+  the environment, never typed into the app), the context window, and prices
+  if you want costs.
+- **For Claude Code**, choose it as the engine and type a Claude model's id,
+  such as `claude-haiku-5-5`. An empty base URL means your own Claude Code
+  login. With an address in it, Claude Code runs on the model of that server.
+
+The form fills in what follows from your choices: the window that goes with
+the engine, and the list price of a model that CTB Code knows. What you type
+yourself stays ([profiles.ts](../src/shared/profiles.ts)).
 
 Next: [How CTB Code is built](09-how-ctb-code-is-built.md).

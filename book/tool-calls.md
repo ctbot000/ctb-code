@@ -66,7 +66,11 @@ and returned.
 
 A model may ask for more than one call in a single answer. In the first
 scored run, several of ornith's answers held two: a `Read` and a `Grep`. The
-harness runs them and sends all the results back together.
+harness runs them and sends all the results back together. That is easy to
+forget when only one call is on your mind. In step mode, where each call waits
+for you, two `Read`s in one answer used to stop CTB Code's lane for good: only
+the later one could be let through. Now they wait one behind the other
+([pauses](../src/main/lane.ts#private%20pauses)).
 
 ## When the text is not quite a call
 

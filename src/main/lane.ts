@@ -28,6 +28,11 @@ export interface LaneDeps {
   /** Something worth saving changed. */
   changed(): void
   createEngine(lane: Lane): Promise<Engine>
+  /**
+   * Waits until the local model this lane runs on is free, and resolves with
+   * what gives it back. Null for a lane that has its model to itself.
+   */
+  takeTurn?(lane: Lane, signal: AbortSignal): Promise<() => void> | null
   /** Whether the engine was started with something that has changed since. It is then started anew, with what it has saved. */
   isOutdated?(lane: Lane): boolean
   /** The code this app runs, when known, and whether its folder has newer code. */
@@ -41,8 +46,12 @@ export class Lane implements LaneHost {
   private abort: AbortController | null = null
   private readonly permissions = new Map<string, { itemId: string | null; resolve(response: PermissionResponse): void }>()
   private gateWaiter: { gateId: string; resolve(): void; reject(error: Error): void } | null = null
+  /** The pauses of step mode asked for so far, one after another. */
+  private pauses: Promise<unknown> = Promise.resolve()
   private traceSeq: number
   private saidBehind = false
+  /** Gives the local model back, for the next lane in line; null when this lane does not have it. */
+  private giveBack: (() => void) | null = null
   busy = false
 
   constructor(
@@ -113,6 +122,7 @@ export class Lane implements LaneHost {
   }
 
   askPermission(itemId: string | null, prompt: Omit<PermissionPrompt, 'requestId'>, signal?: AbortSignal): Promise<PermissionResponse> {
+    this.letNextLaneIn()
     const requestId = this.newId()
     const full: PermissionPrompt = { ...prompt, requestId }
     if (itemId) this.patchItem(itemId, { permission: full, status: 'awaiting_permission' })
@@ -129,8 +139,18 @@ export class Lane implements LaneHost {
     })
   }
 
-  async gate(kind: PendingGate['kind'], title: string, data: unknown, signal?: AbortSignal): Promise<void> {
+  gate(kind: PendingGate['kind'], title: string, data: unknown, signal?: AbortSignal): Promise<void> {
+    // Reads that run side by side ask for their pause at the same moment, and
+    // there is one Step button. So they take it in turns.
+    const paused = this.pauses.then(() => this.pause(kind, title, data, signal))
+    this.pauses = paused.catch(() => undefined)
+    return paused
+  }
+
+  private async pause(kind: PendingGate['kind'], title: string, data: unknown, signal?: AbortSignal): Promise<void> {
     if (!this.snapshot.stepMode) return
+    if (signal?.aborted || this.abort?.signal.aborted) throw abortError()
+    this.letNextLaneIn()
     const gateId = this.newId()
     const previous = this.snapshot.status
     this.emit({ type: 'pending', pending: { gateId, kind, title, data: shrink(data) } })
@@ -159,6 +179,22 @@ export class Lane implements LaneHost {
     return this.engine
   }
 
+  /** With other lanes on the same local model, wait for this one's turn. `lost` says what does not happen if that is interrupted. */
+  private async takeTurn(signal: AbortSignal, lost: string): Promise<void> {
+    try {
+      this.giveBack = (await this.deps.takeTurn?.(this, signal)) ?? null
+    } catch (error) {
+      if (signal.aborted) this.notice('warn', `Interrupted while it was waiting. ${lost}`)
+      throw error
+    }
+  }
+
+  /** The next lane can have the local model: this one is done, or waits for you. */
+  private letNextLaneIn(): void {
+    this.giveBack?.()
+    this.giveBack = null
+  }
+
   async send(text: string): Promise<void> {
     if (this.busy) {
       this.notice('warn', 'This lane is still working. Wait for it, or interrupt it first.')
@@ -176,6 +212,7 @@ export class Lane implements LaneHost {
         const { commit, date } = build.info
         this.notice('warn', `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`)
       }
+      await this.takeTurn(abort.signal, 'The message was not sent.')
       const engine = await this.ensureEngine()
       const stats = await engine.send(text, abort.signal)
       if (stats) this.addItem({ kind: 'turn', id: this.newId(), stats })
@@ -192,6 +229,7 @@ export class Lane implements LaneHost {
     const abort = new AbortController()
     this.abort = abort
     try {
+      await this.takeTurn(abort.signal, 'The conversation was not summed up.')
       const engine = await this.ensureEngine()
       await engine.compact(abort.signal)
     } catch (error) {
@@ -210,6 +248,7 @@ export class Lane implements LaneHost {
   }
 
   private finishWork(): void {
+    this.letNextLaneIn()
     this.busy = false
     this.abort = null
     if (this.engine) this.engineState = this.engine.saveState()
@@ -250,6 +289,7 @@ export class Lane implements LaneHost {
 
   async dispose(): Promise<void> {
     this.interrupt()
+    this.letNextLaneIn()
     await this.engine?.dispose()
     this.engine = null
   }

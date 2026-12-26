@@ -13,7 +13,8 @@ Anthropic.
 
 - **Side-by-side lanes.** A session runs up to five lanes at once, each a
   model in a harness, each in its own git worktree (or copy) of your project.
-  One message goes to all of them; **Compare changes** shows every lane's diff.
+  One message goes to all of them; lanes on the same local model take turns.
+  **Compare changes** shows every lane's diff.
 - **Two harnesses.** CTB Code's own agent loop, small enough to read in one
   sitting, with adapters for the Anthropic Messages API, any OpenAI-compatible
   server (GLM on Z.ai, LM Studio, vLLM…) and Ollama. And the real Claude Code,

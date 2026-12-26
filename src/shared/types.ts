@@ -33,6 +33,8 @@ export interface Pricing {
   cacheWrite?: number
   /** For a cache that lasts an hour. Claude's costs twice as much as plain input. */
   cacheWrite1h?: number
+  /** Where a long prompt costs more: with over `over` tokens in it, cached or not, every price of that request is `times` as high. */
+  longPrompt?: { over: number; times: number }
   /** Where and when the numbers were taken from. */
   source?: string
 }
@@ -83,6 +85,8 @@ export type Isolation =
 export type LaneStatus =
   | 'idle'
   | 'starting'
+  /** Another lane is at work on the same local model (src/main/model-queue.ts). */
+  | 'waiting'
   | 'requesting'
   | 'streaming'
   | 'running_tool'
@@ -348,6 +352,8 @@ export interface AppSettings {
   claudeCodeUserSettings: boolean
   /** Most model requests the built-in loop makes for one message before it stops and asks. */
   maxStepsPerTurn: number
+  /** Lanes on the same local model work one after the other (src/main/model-queue.ts). */
+  lanesTakeTurns: boolean
 }
 
 export interface FolderInfo {

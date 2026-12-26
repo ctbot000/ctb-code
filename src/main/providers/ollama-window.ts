@@ -96,7 +96,8 @@ export function sameModel(a: ModelProfile, b: ModelProfile, ollamaUrl: string): 
   return key !== null && key === loadedModel(b, ollamaUrl)
 }
 
-function loadedModel(profile: ModelProfile, ollamaUrl: string): string | null {
+/** The server and the model a lane runs on, when that is an Ollama of your own; null when it is not. */
+export function loadedModel(profile: ModelProfile, ollamaUrl: string): string | null {
   // Only these lanes can choose a window: one asks for it, the other gets a copy.
   const claudeCode = profile.engine === 'claude-agent-sdk' && isLocalServer(profile.baseUrl)
   if (profile.provider !== 'ollama' && !claudeCode) return null

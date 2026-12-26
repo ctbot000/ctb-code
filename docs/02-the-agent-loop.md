@@ -59,6 +59,12 @@ often write *"I'll fix the file now."* and then stop — words, but no tool
 call, so the loop ends. CTB Code points it out in the transcript, but does not
 paper over it: watching it happen is the lesson.
 
+There is one exception. When the loop itself asked for words, such as what the
+model has learned before old results go
+([The context window](05-context-window.md)), an answer with nothing but those
+does not end the turn. The loop asks for the next step, or for the final answer
+([STEP_NOW](../src/main/agent/reminders.ts#export%20const%20STEP_NOW)).
+
 ## 5. Permit
 
 Every call passes the permission gate before it runs. Reading is allowed;
@@ -87,9 +93,15 @@ over at step 1, with a slightly longer conversation.
   model cannot see that limit, so the loop tells it: five requests before the
   end it asks the model to check its work and sum up, and on the last request
   to reply with its summary instead of calling tools
-  ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). The
-  same method asks a model that has gone 20 requests without a Write or Edit
-  to start on the change, or to answer.
+  ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). If
+  nothing is written by then, there is no work to check. Then it asks the
+  model to begin, or to answer.
+- **Reading without end.** The same method steps in when 20 requests went by
+  without a Write or Edit, and again every 10 while nothing is written at
+  all. *"Start now"* alone does not help a small model that wants one more
+  look. So the loop asks for two things in one answer: what the model has
+  learned, in its own words, and the first step
+  ([Context for a long task](../book/context-for-a-long-task.md)).
 - **Interrupt** (the square button) aborts the request or tool in flight. The
   loop then repairs the conversation: every tool call must have a result, so
   unfinished ones get "Not run: the turn was interrupted"

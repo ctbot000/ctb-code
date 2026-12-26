@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { maxReadChars, maxResultChars } from '@shared/loop-limits'
 import { LOCAL_RUNS } from '../data'
-import { calibrate, firstChanges, nowRules, runRules, simulateRun } from '../logic/run'
+import { calibrate, firstChanges, nowRules, runRules, secondChanges, simulateRun } from '../logic/run'
 import type { Rules } from '../logic/trim'
 import { AXIS, ChartOrTable, Controls, DataTable, fmt, GRID, Legend, Note, SERIES, Segmented, Stat, Stats, SURFACE, Tip } from '../kit'
 
@@ -19,6 +19,7 @@ const RUN = runRules(W)
 const PRESETS = {
   run: { label: 'As in the run', rules: RUN },
   first: { label: 'After the first run', rules: firstChanges(W) },
+  second: { label: 'After the second', rules: secondChanges(W) },
   now: { label: 'CTB Code now', rules: nowRules(W) }
 } as const
 
@@ -80,6 +81,24 @@ export default function TrimSim() {
         <label className="flex items-center gap-2 pb-1 text-[12.5px] text-ink">
           <input type="checkbox" checked={rules.shareRoom} onChange={(e) => set({ shareRoom: e.target.checked })} className="accent-[var(--c-accent)]" />
           One answer’s results share half the window
+        </label>
+      </Controls>
+      <Controls>
+        <div className="flex flex-col gap-1">
+          <span className="text-[12px] text-muted">A trim leaves alone the results of</span>
+          <Segmented
+            label="A trim leaves alone the results of"
+            options={[
+              { value: '2', label: 'the last two answers' },
+              { value: '1', label: 'the last' }
+            ]}
+            value={String(rules.spare)}
+            onChange={(v) => set({ spare: Number(v) })}
+          />
+        </div>
+        <label className="flex items-center gap-2 pb-1 text-[12.5px] text-ink">
+          <input type="checkbox" checked={rules.notes} onChange={(e) => set({ notes: e.target.checked })} className="accent-[var(--c-accent)]" />
+          It waits one request, for the model to say what it learned
         </label>
       </Controls>
       <Controls>

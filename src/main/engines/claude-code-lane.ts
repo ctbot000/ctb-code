@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Settings } from '@anthropic-ai/claude-agent-sdk'
 
 // What a Claude Code lane is started with, beyond the SDK's own options: the
 // environment that points it at another model and tells it that model's
@@ -40,6 +41,7 @@ export function otherModelEnv(other: OtherModel): Record<string, string> {
     // tokens, and would never see that the conversation no longer fits.
     CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(other.contextWindow),
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(other.maxOutputTokens),
+    CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: String(readLimit(other.contextWindow, other.maxOutputTokens)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     ...(other.local ? NEVER_HANG_UP : { API_TIMEOUT_MS: '600000' })
   }
@@ -78,6 +80,36 @@ export function smallestWindow(maxOutputTokens: number): number {
   return Math.ceil(tokens / 4096) * 4096
 }
 
+// ── files that are longer than a small window can take ───────────────────────
+
+/** The most one Read returns when nobody says otherwise, by Claude Code's own count. */
+const READ_AT_MOST = 25_000
+
+/**
+ * How much of a file one Read may return, in tokens as Claude Code counts
+ * them: a tenth of what the conversation holds before a summary. In the fourth
+ * scored run nobody had said, and one file came back whole: 15,487 tokens by
+ * that count, 30,797 by the model's own, where a summary was due at 36,152.
+ */
+export function readLimit(contextWindow: number, maxOutputTokens: number): number {
+  return Math.max(1000, Math.min(READ_AT_MOST, Math.round(summarizesAt(contextWindow, maxOutputTokens) / 10)))
+}
+
+/**
+ * What Read returned, with a last line that says where the limit cut it off;
+ * null when it did not. Claude Code says so too, but in a system message after
+ * the result, and the chat templates of some models leave out every system
+ * message but the first. Such a model would take the part for the whole.
+ */
+export function withWhereItStops(result: unknown): unknown {
+  const read = result as { type?: string; file?: { content: string; numLines: number; startLine: number; totalLines: number; truncatedByTokenCap?: boolean } } | null
+  if (read?.type !== 'text' || !read.file?.truncatedByTokenCap) return null
+  const { content, numLines, startLine, totalLines } = read.file
+  const next = startLine + numLines
+  const note = `[CTB Code: the file goes on. These were lines ${startLine}-${next - 1} of ${totalLines}. For the next part, call Read with offset ${next} and limit ${numLines}. To find one thing in it, use Grep.]`
+  return { ...read, file: { ...read.file, content: `${content}\n${note}` } }
+}
+
 // ── only the project's instructions ──────────────────────────────────────────
 
 /** The files Claude Code reads notes from, in the lane's folder and in every folder above it. */
@@ -90,9 +122,10 @@ const NOTES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/CLAUDE.md',
  * folder above the lane's, and one of those is your home folder, where
  * ~/.claude/CLAUDE.md then counts as the notes of a project. What it has
  * remembered from your own sessions in the folder (auto memory) comes along
- * as well.
+ * as well, and so do the connectors of your claude.ai account, each with its
+ * tools and instructions.
  */
-export function projectOnlySettings(cwd: string): { autoMemoryEnabled: false; claudeMdExcludes: string[] } {
+export function projectOnlySettings(cwd: string): Required<Pick<Settings, 'autoMemoryEnabled' | 'claudeMdExcludes' | 'disableClaudeAiConnectors' | 'skillOverrides'>> {
   const excludes = new Set(NOTES.map((file) => join(asPattern(homedir()), file)))
   // The folder's name may lead through a link: Claude Code can see either path.
   for (const folder of [cwd, realpathSync(cwd)]) {
@@ -101,8 +134,28 @@ export function projectOnlySettings(cwd: string): { autoMemoryEnabled: false; cl
       for (const file of NOTES) excludes.add(join(asPattern(dir), file))
     }
   }
-  return { autoMemoryEnabled: false, claudeMdExcludes: [...excludes] }
+  return {
+    autoMemoryEnabled: false,
+    claudeMdExcludes: [...excludes],
+    disableClaudeAiConnectors: true,
+    // They explain how to use two of the tools that a lane does not get.
+    skillOverrides: { schedule: 'off', 'send-to-project': 'off' }
+  }
 }
+
+/**
+ * Claude Code's tools that reach beyond the lane, into your account or your
+ * other sessions. With your Claude login it offers them to every session, and
+ * a lane that may do everything without asking could use them.
+ */
+export const BEYOND_THE_LANE = [
+  'RemoteTrigger', // creates and runs scheduled tasks in the cloud
+  'PushNotification', // notifies your computer and your phone
+  'SavePlugin', // uploads a plugin to your account
+  'SendToProject', // posts to a project on claude.ai, as you
+  'SendToProjectContext',
+  'ListAgents' // lists your other sessions, here and in the cloud
+]
 
 /** The nearest folder, from this one upward, that is a git checkout; without one, the folder itself. */
 function projectRoot(folder: string): string {

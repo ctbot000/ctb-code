@@ -4,8 +4,10 @@
 
 /** When this many requests are left in a turn, the model is asked to wrap up. */
 export const WRAP_UP_LEFT = 5
-/** Requests without a Write or Edit after which the model is asked to start, or to answer. */
+/** Requests without a Write or Edit after which the model is asked to start, or to answer… */
 export const IDLE_REQUESTS = 20
+/** …and asked again, for as long as nothing is written: every so many requests. */
+export const IDLE_AGAIN = 10
 /** Reading the same lines this many times in one turn earns a remark. */
 export const REREAD_TIMES = 3
 /** This many answers in a row, cut off before they did anything (in a tool call, or while still thinking), end the turn. */
@@ -14,6 +16,14 @@ export const CUT_OFF_TIMES = 3
 export const TRIM_AT = 0.7
 /** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */
 export const TRIM_TO = 0.3
+/** The latest messages a trim leaves alone: the last answer, and its results, which the model has not seen yet. */
+export const TRIM_SPARES = 2
+/** Before a trim, the model is asked for notes on what it is about to lose. An answer with fewer characters than this has none… */
+export const NOTES_AT_LEAST = 200
+/** …and then it is asked again, but no more often than this. */
+export const NOTES_ASKED_AT_MOST = 2
+/** A trim that frees less of the window than this is not worth notes. */
+export const NOTES_FOR = 0.1
 /** The share of the window a prompt leaves free for the answer. */
 export const ANSWER_SHARE = 0.15
 /** The most of the window the results of one answer's calls take together… */

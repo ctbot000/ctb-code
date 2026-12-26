@@ -21,7 +21,7 @@ import { isLocalServer } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
 import { ProviderError } from '../providers/types'
-import { otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt } from './claude-code-lane'
+import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
 import type { Engine, LaneHost } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -113,6 +113,8 @@ interface Turn {
   resolve(stats: TurnStats | null): void
   started: number
   usage: Usage
+  /** What its requests cost, each at its own price. */
+  costUsd: number
   requests: number
   toolCalls: number
   interrupted: boolean
@@ -215,6 +217,11 @@ export class ClaudeAgentEngine implements Engine {
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Interrupted by the user.' } }
       }
     }
+    // Tell a model that is not Claude where a long file was cut off.
+    const readHook: HookCallback = async (hookInput) => {
+      const updatedToolOutput = hookInput.hook_event_name === 'PostToolUse' ? withWhereItStops(hookInput.tool_response) : null
+      return updatedToolOutput ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } } : {}
+    }
     const options: Options = {
       cwd: this.cwd,
       model: this.model,
@@ -223,13 +230,16 @@ export class ClaudeAgentEngine implements Engine {
       canUseTool: this.canUseTool,
       includePartialMessages: true,
       // Without 'user', your own settings, skills and agents stay out. Your
-      // notes need more than that, so that every lane gets the same,
-      // project-only instructions.
+      // notes and your account need more than that, so that every lane gets
+      // the same, project-only instructions, and works in its own folder only.
       settingSources: sources,
-      ...(yours ? {} : { settings: projectOnlySettings(this.cwd) }),
+      ...(yours ? {} : { settings: projectOnlySettings(this.cwd), disallowedTools: BEYOND_THE_LANE }),
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       env: harnessEnv(this.backend),
-      hooks: { PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }] },
+      hooks: {
+        PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }],
+        ...(this.profile.baseUrl ? { PostToolUse: [{ matcher: 'Read', hooks: [readHook] }] } : {})
+      },
       spawnClaudeCodeProcess: (spawnOptions) => this.spawnHarness(spawnOptions),
       ...(this.isClaudeModel ? { effort: this.profile.effort, thinking: { type: 'adaptive', display: 'summarized' } as const } : {}),
       ...(this.sessionId ? { resume: this.sessionId } : {})
@@ -246,7 +256,7 @@ export class ClaudeAgentEngine implements Engine {
           ...(this.backend['ANTHROPIC_AUTH_TOKEN'] ? { ANTHROPIC_AUTH_TOKEN: '(not shown)' } : {})
         },
         canUseTool: '[function]',
-        hooks: '[PreToolUse step-mode hook]',
+        hooks: this.profile.baseUrl ? '[PreToolUse step-mode hook, PostToolUse hook for long files]' : '[PreToolUse step-mode hook]',
         spawnClaudeCodeProcess: '[function]'
       }
     })
@@ -283,7 +293,7 @@ export class ClaudeAgentEngine implements Engine {
   async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
     if (!this.q) this.start()
     const done = new Promise<TurnStats | null>((resolve) => {
-      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), requests: 0, toolCalls: 0, interrupted: false }
+      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false }
     })
     const onAbort = () => {
       if (this.turn) this.turn.interrupted = true
@@ -492,10 +502,14 @@ export class ClaudeAgentEngine implements Engine {
         const usage = this.request.usage
         const promptTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
         const contextUsed = promptTokens + usage.outputTokens
-        this.host.addUsage(usage, contextUsed, costOf(this.profile.pricing, usage))
+        const costUsd = costOf(this.profile.pricing, usage)
+        this.host.addUsage(usage, contextUsed, costUsd)
         // Claude Code streams once the answer starts, so this is the answer's own time.
         if (this.request.marker) this.host.patchItem(this.request.marker, { promptTokens, outputTokens: usage.outputTokens, durationMs: Date.now() - this.request.started })
-        if (this.turn) this.turn.usage = addUsage(this.turn.usage, usage)
+        if (this.turn) {
+          this.turn.usage = addUsage(this.turn.usage, usage)
+          this.turn.costUsd += costUsd
+        }
         this.request = null
         return
       }
@@ -573,7 +587,7 @@ export class ClaudeAgentEngine implements Engine {
           cacheReadTokens: turn.usage.cacheReadTokens,
           cacheWriteTokens: turn.usage.cacheWriteTokens,
           reasoningTokens: 0,
-          costUsd: costOf(this.profile.pricing, turn.usage),
+          costUsd: turn.costUsd,
           durationMs: Date.now() - turn.started,
           stopReason: turn.interrupted ? 'interrupted' : (m.stop_reason ?? m.subtype)
         }

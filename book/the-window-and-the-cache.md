@@ -170,7 +170,8 @@ at the same requests, each stubbing as many results.
 ```widget trim-sim
 A run replayed under other rules: when it trims, what the server reads
 again, and how long that takes. *After the first run* has the first two
-changes below; *CTB Code now* has them all.
+changes below, and *After the second* has them all. *CTB Code now* has what
+the fourth run changed as well.
 ```
 
 - **Trim seldom, and deeply.** Every trim costs a whole rebuild, however
@@ -230,6 +231,13 @@ were 3.6% off on average, at worst 16% too low, and no prompt was longer than
 the lane spent on reading. What had gone wrong was not when the loop cut, but
 what was left after it
 ([Context for a long task](context-for-a-long-task.md)).
+
+So since then a trim leaves only the newest results alone. It also comes one
+request later, once the model has been asked to say what it has learned.
+Under these rules the replay of the fourth run trims 8 times instead of 15.
+That of the first run trims 5 times and reads for 8.3 minutes, and that of the
+second 6 times, for 8.6. The price is a longer prompt: up to 79% of the
+window, where 85% is the most that the loop sends.
 
 There is no free choice of what to cut. Cutting the newest results would
 keep more of the cache, but those are the results the model is most likely

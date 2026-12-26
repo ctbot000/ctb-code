@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { startMockOllama } from '../test/helpers/mock-ollama'
 import { startMockOpenAI, type MockServer } from '../test/helpers/mock-openai'
 
 // End to end: the real app, the real agent loop and tools, a fake model.
@@ -99,6 +100,53 @@ test('a lane runs the loop: streams, reads a file, asks before running a command
   await page.screenshot({ path: 'test-results/03-inspector.png' })
 })
 
+test('lanes on one local model take turns', async () => {
+  // Each lane runs a command for two seconds, and then says so.
+  const ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) =>
+    messages.at(-1).role === 'tool' ? { content: 'Slept well.' } : { tool_calls: [{ function: { name: 'Bash', arguments: { command: 'sleep 2' } } }] }
+  )
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const local = settings.profiles.find((p) => p.provider === 'ollama')!
+        const lanes = ['First', 'Second'].map((label) => ({ ...local, id: `turn-${label}`, label: `${label} lane`, baseUrl: url }))
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, ...lanes] })
+        await window.ctb.createSession({ folder: folder!, title: 'Two on one model', profileIds: lanes.map((p) => p.id), isolation: 'worktree', permissionMode: 'bypassPermissions' })
+      },
+      [ollama.url, repo]
+    )
+    await page.getByText('Two on one model').click()
+    const composer = page.getByPlaceholder('Ask 2 agents at once…')
+    await composer.fill('Sleep a little.')
+    await composer.press('Enter')
+    await expect(page.getByText('Waiting its turn · after First lane')).toBeVisible()
+    await expect(page.getByText('This lane takes its turn after First lane.')).toBeVisible()
+    await page.screenshot({ path: 'test-results/02b-turns.png' })
+    await expect(page.getByText('Slept well.')).toHaveCount(2)
+    expect(ollama.requests.map(({ body }) => body.messages.length)).toEqual([2, 4, 2, 4])
+  } finally {
+    await ollama.close()
+  }
+})
+
+test('the form for a new profile follows the engine and the model', async () => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Add profile' }).click()
+  await expect(page.getByLabel('Base URL')).toHaveValue('http://127.0.0.1:1234/v1')
+  // The form for Claude Code used to keep that address, and the lane looked for Claude there.
+  await page.getByLabel('Engine').selectOption('claude-agent-sdk')
+  await expect(page.getByLabel('Base URL (empty: your Claude Code login)')).toHaveValue('')
+  await page.getByLabel('Label').fill('Claude Code · Haiku')
+  await page.getByLabel('Model id').fill('claude-haiku-5-5')
+  await expect(page.getByLabel('Price in')).toHaveValue('0.1')
+  await expect(page.getByLabel('Price out')).toHaveValue('0.5')
+  await expect(page.getByText(/100,000/)).toBeVisible()
+  await page.screenshot({ path: 'test-results/02c-profile.png' })
+  await page.getByRole('button', { name: 'Save profile' }).click()
+  await expect(page.getByText('claude-haiku-5-5 · your Claude Code login · 1.00M context')).toBeVisible()
+})
+
 test('Learn shows every chapter and opens the real source behind a link', async () => {
   await page.getByText('Learn how it works').click()
   const nav = page.locator('nav').last()
@@ -175,8 +223,8 @@ test("the book's figures work, and keep their state while the page changes aroun
   const replay = page.locator('[data-widget="trim-sim"]')
   await expect(replay.getByText('the run: 10')).toBeVisible()
   await replay.getByRole('radio', { name: 'CTB Code now' }).click()
-  await expect(replay.getByText('Trims', { exact: true }).locator('..')).toContainText('7')
-  await expect(replay.getByText('−3.5 min against the run')).toBeVisible()
+  await expect(replay.getByText('Trims', { exact: true }).locator('..')).toContainText('5')
+  await expect(replay.getByText('−4.9 min against the run')).toBeVisible()
   await replay.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/08-book-trim-replay.png' })
 

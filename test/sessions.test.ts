@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_PROFILES, emptyUsage } from '@shared/models'
-import type { LaneSnapshot, TraceEntry } from '@shared/types'
+import type { LaneSnapshot, TraceEntry, TranscriptItem } from '@shared/types'
 import type { Lane } from '../src/main/lane'
 import { SessionManager } from '../src/main/sessions'
 import type { SettingsStore } from '../src/main/settings'
@@ -17,11 +17,16 @@ import { startMockOllama, type MockOllama } from './helpers/mock-ollama'
 const entry = (n: number): TraceEntry => ({ id: `t${n}`, seq: n, at: n, kind: 'note', title: `#${n}` })
 
 let dir: string
+const opened: SessionManager[] = []
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ctb-sessions-'))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  // A session saves itself a moment later, by then into a folder that is gone.
+  for (const sessions of opened.splice(0)) sessions.flushAll()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 function writeOldSession(trace: TraceEntry[]): void {
   const snapshot: LaneSnapshot = {
@@ -74,29 +79,75 @@ describe('saving the trace', () => {
   })
 })
 
-describe('lanes on one local model', () => {
-  let ollama: MockOllama
-  afterEach(() => ollama.close())
+let ollama: MockOllama
+afterEach(() => ollama?.close())
 
-  /** Sessions with these windows to choose from, one profile for each; and a way to send lanes one message at once. */
-  function setUp(windows: Record<string, number>) {
-    const local = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
-    const profiles = Object.entries(windows).map(([id, contextWindow]) => ({ ...local, id, contextWindow, baseUrl: ollama.url }))
-    const settings = { get: () => ({ maxStepsPerTurn: 5, ollamaUrl: ollama.url, profiles }), profile: (id: string) => profiles.find((p) => p.id === id) }
-    const sessions = new SessionManager(dir, settings as unknown as SettingsStore, () => undefined)
-    return {
-      sessions,
-      start: async (...profileIds: string[]) => (await sessions.create({ folder: dir, profileIds, isolation: 'shared', permissionMode: 'acceptEdits' })).id,
-      /** The window and the messages of each request that came of it. */
-      ask: async (id: string, laneIds: string[], text: string) => {
-        const before = ollama.requests.length
-        sessions.sendPrompt(id, laneIds, text)
-        await expect.poll(() => sessions.open(id).lanes.filter((l) => laneIds.includes(l.id)).map((l) => l.items.at(-1)?.kind)).toEqual(laneIds.map(() => 'turn'))
-        return ollama.requests.slice(before).map(({ body }) => `${body.options.num_ctx} ${body.messages.map((m: { role: string }) => m.role).join(' ')}`)
-      }
+/** Sessions with these windows to choose from, one profile for each; and a way to send lanes one message at once. */
+function setUp(windows: Record<string, number>, more: object = {}) {
+  const local = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
+  const profiles = Object.entries(windows).map(([id, contextWindow]) => ({ ...local, id, contextWindow, baseUrl: ollama.url }))
+  const settings = { get: () => ({ maxStepsPerTurn: 5, ollamaUrl: ollama.url, profiles, ...more }), profile: (id: string) => profiles.find((p) => p.id === id) }
+  const sessions = new SessionManager(dir, settings as unknown as SettingsStore, () => undefined)
+  opened.push(sessions)
+  return {
+    sessions,
+    start: async (...profileIds: string[]) => (await sessions.create({ folder: dir, profileIds, isolation: 'shared', permissionMode: 'acceptEdits' })).id,
+    /** The window and the messages of each request that came of it. */
+    ask: async (id: string, laneIds: string[], text: string) => {
+      const before = ollama.requests.length
+      sessions.sendPrompt(id, laneIds, text)
+      await expect.poll(() => sessions.open(id).lanes.filter((l) => laneIds.includes(l.id)).map((l) => l.items.at(-1)?.kind)).toEqual(laneIds.map(() => 'turn'))
+      return ollama.requests.slice(before).map(({ body }) => `${body.options.num_ctx} ${body.messages.map((m: { role: string }) => m.role).join(' ')}`)
     }
   }
+}
 
+describe('step mode', () => {
+  /** A lane that reads two files in one answer and then says "Done.", paused before its first request. */
+  async function paused() {
+    writeFileSync(join(dir, 'a.txt'), 'a')
+    const read = { function: { name: 'Read', arguments: { file_path: 'a.txt' } } }
+    ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) => (messages.at(-1).role === 'tool' ? { content: 'Done.' } : { tool_calls: [read, read] }))
+    const { sessions, start } = setUp({ one: 32768 })
+    const id = await start('one')
+    const lane = () => sessions.open(id).lanes[0]!
+    sessions.setStepMode(id, lane().id, true)
+    sessions.sendPrompt(id, [lane().id], 'Read it twice.')
+    const pause = async (title: string) => {
+      await expect.poll(() => lane().pending?.title).toBe(title)
+      return lane().pending!.gateId
+    }
+    return { sessions, id, lane, pause, step: async (title: string) => sessions.step(id, lane().id, await pause(title)) }
+  }
+
+  it('pauses before each request and each call, also for calls that run side by side', async () => {
+    const { lane, step } = await paused()
+    await step('Request #1 to ornith-1.5:9b')
+    // Both ask at once. One used to take the other's place, and the lane never went on.
+    await step('Run Read a.txt')
+    await step('Run Read a.txt')
+    await step('Request #2 to ornith-1.5:9b')
+    await expect.poll(() => lane().items.at(-1)?.kind).toBe('turn')
+    expect(lane().items.flatMap((i) => (i.kind === 'tool' ? [i.status] : []))).toEqual(['done', 'done'])
+  })
+
+  it('ends when it is interrupted, or turned off, while two calls wait', async () => {
+    const { sessions, id, lane, pause, step } = await paused()
+    await step('Request #1 to ornith-1.5:9b')
+    await pause('Run Read a.txt')
+    sessions.interrupt(id, lane().id)
+    await expect.poll(() => lane().status).toBe('idle')
+    expect(lane().pending).toBeNull()
+
+    sessions.sendPrompt(id, [lane().id], 'Again.')
+    await pause('Request #1 to ornith-1.5:9b')
+    sessions.setStepMode(id, lane().id, false)
+    await expect.poll(() => lane().items.at(-1)?.kind).toBe('turn')
+    await expect.poll(() => lane().status).toBe('idle')
+  })
+})
+
+describe('lanes on one local model', () => {
   it('ask for one window, also when a lane that needs more joins later', async () => {
     ollama = await startMockOllama({ 'ornith-1.5:9b': {} })
     const { sessions, start, ask } = setUp({ some: 32768, more: 49152, most: 65536 })
@@ -123,6 +174,78 @@ describe('lanes on one local model', () => {
     const fourth = (await sessions.addLane(id, 'some')).id
     expect(await ask(id, [first], 'Still there?')).toEqual([expect.stringMatching(/^65536 /)])
     expect(await ask(id, [fourth], 'Hi')).toEqual(['65536 system user'])
+  })
+
+  /** Lanes that run a command and then say "Done.", with what each request was about, in the order they came. */
+  async function twoAtWork(lanesTakeTurns: boolean) {
+    ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) =>
+      messages.at(-1).role === 'tool' ? { content: 'Done.' } : { tool_calls: [{ function: { name: 'Bash', arguments: { command: 'sleep 0.2' } } }] }
+    )
+    const { sessions, start } = setUp({ one: 32768, two: 32768 }, { lanesTakeTurns })
+    const id = await start('one', 'two')
+    const lane = (n: number) => sessions.open(id).lanes[n]!
+    const said = (n: number) => lane(n).items.flatMap((i) => (i.kind === 'notice' ? [i.text] : []))
+    return {
+      sessions,
+      id,
+      lane,
+      said,
+      send: () => sessions.sendPrompt(id, [lane(0).id, lane(1).id], 'Go'),
+      done: (n: number) => expect.poll(() => lane(n).items.at(-1)?.kind).toBe('turn'),
+      permission: async (n: number) => {
+        await expect.poll(() => lane(n).status).toBe('awaiting_permission')
+        const item = lane(n).items.at(-1) as Extract<TranscriptItem, { kind: 'tool' }>
+        return () => sessions.respond(id, lane(n).id, { requestId: item.permission!.requestId, decision: 'allow' })
+      }
+    }
+  }
+  /** How many messages each request had: 2 for a lane's first, 4 for its second. */
+  const lengths = () => ollama.requests.map(({ body }) => body.messages.length)
+
+  it('work one after the other, so that none waits for another at every step', async () => {
+    const { sessions, id, lane, said, send, done } = await twoAtWork(true)
+    for (const n of [0, 1]) await sessions.setPermissionMode(id, lane(n).id, 'bypassPermissions')
+    send()
+    await expect.poll(() => lane(1).status).toBe('waiting')
+    expect(lane(1).statusDetail).toBe(`after ${lane(0).profile.label}`)
+    await done(1)
+    expect(lengths()).toEqual([2, 4, 2, 4])
+    expect(said(0)).not.toContainEqual(expect.stringContaining('one request at a time'))
+    expect(said(1)).toEqual(expect.arrayContaining([expect.stringContaining(`This lane takes its turn after ${lane(0).profile.label}. Both run on ornith-1.5:9b`)]))
+  })
+
+  it('let the next one in while they wait for you', async () => {
+    const { send, done, permission } = await twoAtWork(true)
+    send()
+    const first = await permission(0)
+    const second = await permission(1)
+    expect(lengths()).toEqual([2, 2])
+    second()
+    await done(1)
+    first()
+    await done(0)
+    expect(lengths()).toEqual([2, 2, 4, 4])
+  })
+
+  it('leave a message unsent that is interrupted while it waits', async () => {
+    const { sessions, id, lane, said, send, done } = await twoAtWork(true)
+    await sessions.setPermissionMode(id, lane(0).id, 'bypassPermissions')
+    send()
+    await expect.poll(() => lane(1).status).toBe('waiting')
+    sessions.interrupt(id, lane(1).id)
+    await expect.poll(() => lane(1).status).toBe('idle')
+    expect(said(1).at(-1)).toBe('Interrupted while it was waiting. The message was not sent.')
+    await done(0)
+    expect(lengths()).toEqual([2, 4])
+  })
+
+  it('share the model instead when Settings say so', async () => {
+    const { sessions, id, lane, send, done } = await twoAtWork(false)
+    for (const n of [0, 1]) await sessions.setPermissionMode(id, lane(n).id, 'bypassPermissions')
+    send()
+    await done(0)
+    await done(1)
+    expect(lengths()).toEqual([2, 2, 4, 4])
   })
 
   it('may still edit what they had read when their window grows', async () => {

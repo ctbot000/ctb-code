@@ -5,13 +5,47 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-27 · Seven fixes after the addition game
+
+Not a scored run. The run below had shown seven problems in CTB Code. All are
+fixed, and each fix was tried against ornith, Haiku or a server that only
+records what it is sent. The tries taught more than the fixes.
+
+- **To make a model start, ask for a step.** Told firmly to stop reading and
+  write, ornith read on, four times out of four. Asked to say what it had
+  learned and to take the first step in the same answer, it began the game in
+  four tries of eight. *Changed:* the loop asks for both, before each trim and
+  when nothing is written after 20 requests. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **One word can send it the wrong way.** Asked for *notes* at the turn's first
+  trim, it put them into a file or a to-do list in eight tries of eight, and
+  took that for its first step. *Changed:* the loop asks it to *say* what it
+  has learned. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **Try a cure twice, and at two moments.** One wording began the game in three
+  tries of four, and in one of four when it was tried again. At the turn's first
+  trim it never did. *Changed:* the book's tries send two requests again.
+  *Explained in* [Context for a long task](context-for-a-long-task.md).
+- **A note has to be where the model looks.** When Claude Code shows only the
+  first part of a file, it says so in a system message, and ornith's template
+  leaves those out. *Changed:* the lane writes it at the end of the part
+  itself, with the limit for the next one, since asking with an offset alone
+  is an error. *Explained in* [One long prompt](one-long-prompt.md).
+- **A price is for one request.** Haiku 5.5 costs five times as much for a
+  prompt of over 100,000 tokens. Counted on the sum of a turn, its lane would
+  have cost $0.144; it cost $0.029. *Changed:* each request is priced on its
+  own. *Explained in* [The budget of a turn](the-budget-of-a-turn.md).
+- **Two calls can meet at one gate.** In step mode an answer that asked for two
+  files stopped its lane for good: both calls waited, and only one could be let
+  through. *Changed:* they go through one after the other. *Explained in*
+  [Tool calls are text too](tool-calls.md).
+
 ## 2026-12-25 · A speed game for addition
 
 The fourth scored run: one sentence, *Add a speed game for addition*, for a
 project of 31 small arithmetic games. Claude Haiku 5.5 built the game in 86
 seconds, for $0.03. ornith-1.5:9b had a window twice as large as before, in
 CTB Code's own loop and in Claude Code's, and wrote nothing in either.
-Nothing in CTB Code is changed yet; the scorecard lists what the run asks for.
 
 - **A cut takes what was learned, too.** The loop replaced 75 of ornith's 80
   results with stubs that say what was read. So it read 20 files 71 times,

@@ -186,7 +186,8 @@ export interface NextStepTaken {
   prompt?: number
   tokens?: number
   said: string
-  calls: Array<{ name: string; on: string; chars: number }>
+  /** `starts`: the first words of the text a begun Write was for, where they were asked for. */
+  calls: Array<{ name: string; on: string; chars: number; starts?: string }>
 }
 
 export interface NotesData {
@@ -205,6 +206,14 @@ export interface NotesData {
   asked: Array<{ notes: string; then: { name: string; on: string } | null; tokens: number; next: NextStepTaken }>
   /** Each of these, and told to start. */
   told: { reminder: string; asSent: NextStepTaken[]; untrimmed: NextStepTaken[]; ownPlan: NextStepTaken[]; asked: NextStepTaken[] }
+  /**
+   * Asked in one answer for what it learned and for the first step, as the loop
+   * does now: before that trim, after it, and before the turn's first trim. And
+   * only told firmly to stop reading. All with its thinking off.
+   */
+  atOnce: Record<'before' | 'after' | 'first' | 'firmly', { text: string; tries: NextStepTaken[] }> & { captured: string }
+  /** The same asked for as "notes", before both trims; and with where they go and what the file is said more exactly. */
+  words: Record<'notes' | 'here', Record<'before' | 'first', { text: string; tries: NextStepTaken[] }>>
 }
 
 /** What notes change after a trim (scripts/book-notes.mjs). */

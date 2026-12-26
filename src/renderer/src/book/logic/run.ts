@@ -1,6 +1,6 @@
 // ornith's lane of a recorded run, ready for the trim replay.
 import { ORNITH, type RunLane } from '../data'
-import { maxReadChars, maxResultChars, TRIM_AT, TRIM_TO } from '@shared/loop-limits'
+import { maxReadChars, maxResultChars, TRIM_AT, TRIM_SPARES, TRIM_TO } from '@shared/loop-limits'
 import { cost, fitPrompt, replay, type Exchange, type Fit, type Rules } from './trim'
 
 export function exchangesOf(lane: RunLane): Exchange[] {
@@ -10,7 +10,7 @@ export function exchangesOf(lane: RunLane): Exchange[] {
 /** The rules both runs were made under. */
 export function runRules(window: number): Rules {
   const cap = maxResultChars(window)
-  return { window, trimAt: TRIM_AT, trimTo: 0.5, readCap: cap, resultCap: cap, estimate: 'all', shareRoom: false }
+  return { window, trimAt: TRIM_AT, trimTo: 0.5, readCap: cap, resultCap: cap, estimate: 'all', shareRoom: false, spare: 2, notes: false }
 }
 
 /** The rules after the first run: deeper trims and shorter reads. The second run was to test them, but ran on the build before. */
@@ -18,17 +18,22 @@ export function firstChanges(window: number): Rules {
   return { ...runRules(window), trimTo: TRIM_TO, readCap: maxReadChars(window) }
 }
 
-/** The rules CTB Code has now, after the second. */
-export function nowRules(window: number): Rules {
+/** The rules after the second run: the server's count, and room shared by one answer's results. */
+export function secondChanges(window: number): Rules {
   return { ...firstChanges(window), estimate: 'count', shareRoom: true }
 }
 
 /** What the server counts for so many characters sent, by the fit to the counts it gave. */
 const countBy = (fit: Fit) => (sent: number) => Math.round(fit.base + sent / fit.perToken)
 
-/** The rules the fourth run was made under, the first with those of now. Its stubs say more than the ones before. */
+/** The rules the fourth run was made under. Its stubs say more than the ones before. */
 export function fourthRules(window: number): Rules {
-  return { ...nowRules(window), stub: 149 }
+  return { ...secondChanges(window), stub: 149 }
+}
+
+/** The rules CTB Code has now, after the fourth: a trim spares only the newest exchange, and waits for notes. */
+export function nowRules(window: number): Rules {
+  return { ...fourthRules(window), spare: TRIM_SPARES / 2, notes: true }
 }
 
 /** Everything the replay needs from a lane, fitted to what it recorded under the rules it had. */

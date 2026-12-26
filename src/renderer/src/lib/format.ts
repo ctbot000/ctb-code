@@ -34,6 +34,7 @@ export function basename(path: string): string {
 export const STATUS_LABEL: Record<LaneStatus, string> = {
   idle: 'Idle',
   starting: 'Starting',
+  waiting: 'Waiting its turn',
   requesting: 'Waiting for the model',
   streaming: 'Writing',
   running_tool: 'Running a tool',
@@ -51,6 +52,7 @@ export function isBusy(status: LaneStatus): boolean {
 export function statusDot(status: LaneStatus): string {
   switch (status) {
     case 'idle':
+    case 'waiting':
       return 'bg-faint/50'
     case 'error':
       return 'bg-bad'

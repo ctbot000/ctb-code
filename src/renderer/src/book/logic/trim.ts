@@ -1,13 +1,13 @@
 // A replay of CTB Code's trimming over a recorded turn (The window and the
 // cache). Before each request the loop estimates the prompt; past TRIM_AT of
 // the window it turns the oldest bulky tool results into stubs until the
-// estimate is under TRIM_TO, never touching the last two exchanges unless the
-// rules say so (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
+// estimate is under TRIM_TO, never touching the newest exchanges
+// (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
 // stay as they were recorded: only the rules change. Over a recorded run,
 // with the rules it ran under, this gives the same trims at the same
 // requests as the run itself.
 
-import { maxPromptTokens, MIN_RESULT_CHARS, resultsRoom } from '@shared/loop-limits'
+import { maxPromptTokens, MIN_RESULT_CHARS, NOTES_FOR, resultsRoom } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import { CHARS_PER_TOKEN_THEN, estimateThen } from './tokens'
 
@@ -31,8 +31,10 @@ export interface Rules {
   estimate: 'all' | 'sent' | 'count'
   /** Whether the results of one answer share the room the window has for them. */
   shareRoom: boolean
-  /** The newest exchanges a trim leaves alone: two, unless said otherwise. */
-  spare?: number
+  /** The newest exchanges a trim leaves alone. */
+  spare: number
+  /** Whether a trim waits for one more request with everything in it, which asks for notes; and the turn's last request is left whole. */
+  notes: boolean
   /** The length of a stub in characters: STUB_CHARS, unless said otherwise. */
   stub?: number
 }
@@ -62,6 +64,8 @@ export const STUB_CHARS = 96
 export const KEEP_UNDER = 400
 /** The most a local lane's answer may take (its profile's maxOutputTokens). */
 const MAX_ANSWER = 16384
+/** About how long the loop's request for notes is, in characters. */
+const ASK_CHARS = 700
 
 /**
  * `fixed` is the system prompt and tool schemas, in tokens of 3.5
@@ -75,7 +79,7 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
     calls: number
     results: Array<{ chars: number; stubbed: boolean }>
   }
-  const { window, estimate: from, spare = 2, stub = STUB_CHARS } = rules
+  const { window, estimate: from, spare, stub = STUB_CHARS } = rules
   const history: Held[] = []
   const chars = (thinking: boolean) =>
     history.reduce((sum, h) => sum + (thinking ? h.thinking : 0) + h.text + h.calls + h.results.reduce((s, r) => s + r.chars, 0), task)
@@ -85,12 +89,21 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
   const fixedChars = fixed * CHARS_PER_TOKEN_THEN
   const estimate = () => (from === 'count' ? size.tokens(fixedChars + chars(false)) : fixed + estimateThen(chars(from === 'all')))
   const tokensIn = (n: number) => (from === 'count' ? n / size.charsPerToken : estimateThen(n))
+  /** The characters a trim could free now, if it spared the newest `n` exchanges. */
+  const freeable = (n: number) =>
+    history.slice(0, history.length - n).reduce((sum, h) => sum + h.results.reduce((s, r) => s + (r.stubbed || r.chars < KEEP_UNDER ? 0 : r.chars - stub), 0), 0)
 
   const out: Replayed[] = []
+  /** Whether the model was asked for notes for the trim that is due. */
+  let noted = false
   for (let i = 0; i < exchanges.length; i++) {
     let total = estimate()
     let trimmed = 0
-    if (total >= window * rules.trimAt) {
+    const due = total >= window * rules.trimAt
+    const last = i === exchanges.length - 1
+    const wait: boolean = rules.notes && (last || !noted) && tokensIn(freeable(spare)) >= window * NOTES_FOR && total + tokensIn(last ? 0 : ASK_CHARS) <= longestPrompt(window)
+    if (due) noted = wait
+    if (due && !wait) {
       for (let x = 0; x < history.length - spare && total > window * rules.trimTo; x++) {
         for (const result of history[x]!.results) {
           if (total <= window * rules.trimTo) break
@@ -111,10 +124,10 @@ export function replay(fixed: number, task: number, exchanges: readonly Exchange
     history.push(held)
     let share = Infinity
     if (rules.shareRoom && exchange.results.length) {
-      // What the next trim can free counts as free; it spares this exchange and the one before.
-      const freeable = history.slice(0, history.length - spare).reduce((sum, h) => sum + h.results.reduce((s, r) => s + (r.stubbed || r.chars < KEEP_UNDER ? 0 : r.chars - stub), 0), 0)
-      const room = resultsRoom(window, MAX_ANSWER, size.tokens(fixedChars + chars(false) - freeable)) * size.charsPerToken
-      share = Math.max(MIN_RESULT_CHARS, Math.floor(room / exchange.results.length))
+      const room = (freed: number) => resultsRoom(window, MAX_ANSWER, size.tokens(fixedChars + chars(false) - freed)) * size.charsPerToken
+      // What the next trim can free counts as free, unless the trim is to wait and there is room for a read without it.
+      const whole = room(0)
+      share = Math.max(MIN_RESULT_CHARS, Math.floor((rules.notes && !noted && whole >= rules.readCap ? whole : room(freeable(spare))) / exchange.results.length))
     }
     held.results = exchange.results.map((r) => ({ chars: Math.min(r.chars, r.name === 'Read' ? rules.readCap : rules.resultCap, share), stubbed: false }))
   }

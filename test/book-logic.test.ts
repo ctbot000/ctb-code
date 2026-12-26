@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
+import { NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
+import { notesRequest, startNow } from '../src/main/agent/reminders'
 import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, SONNET, THINKING } from '../src/renderer/src/book/data'
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
-import { didNext, filesBetween, filesRead, inPrompt, planIn, readNext, stays, WAYS, type Stay } from '../src/renderer/src/book/logic/keep'
+import { didNext, filesBetween, filesRead, GROUPS, inPrompt, planIn, readNext, stays, type Stay } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
-import { calibrate, firstChanges, fourthRules, nowRules, runRules, simulateRun } from '../src/renderer/src/book/logic/run'
+import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
 import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
@@ -95,13 +97,15 @@ describe('the trim replay', () => {
     }
     expect(at(runRules(W))).toBe('10 trims, 13.2 min')
     expect(at(firstChanges(W))).toBe('8 trims, 10.5 min')
-    expect(at(nowRules(W))).toBe('7 trims, 9.7 min')
+    expect(at(secondChanges(W))).toBe('7 trims, 9.7 min')
+    expect(at(nowRules(W))).toBe('5 trims, 8.3 min')
   })
 
   it('leaves room for the longest answer', () => {
     const largest = (rules: ReturnType<typeof runRules>) => Math.max(...simulateRun(c, rules).steps.map((s) => s.prompt)) / ORNITH.window
     expect(Math.round(largest(runRules(ORNITH.window)) * 100)).toBe(76)
-    expect(Math.round(largest(nowRules(ORNITH.window)) * 100)).toBe(68)
+    expect(Math.round(largest(secondChanges(ORNITH.window)) * 100)).toBe(68)
+    expect(Math.round(largest(nowRules(ORNITH.window)) * 100)).toBe(77)
     // Counting only what is sent, but still at 3.5 characters a token, comes closest to the window.
     expect(Math.round(largest({ ...firstChanges(ORNITH.window), estimate: 'sent' }) * 100)).toBe(82)
     expect(Math.max(...ORNITH.requests.map((r) => r.output ?? 0))).toBe(955)
@@ -171,10 +175,10 @@ describe('the second run', () => {
     const second = run.steps[1]!.prompt
     expect(second).toBeGreaterThan(ORNITH_2.window * 1.4)
     expect(Math.round(second / 100) * 100).toBe(46800)
-    const rules = [runRules(ORNITH_2.window), firstChanges(ORNITH_2.window), nowRules(ORNITH_2.window)].map((r) => simulateRun(c, r))
-    expect(rules.map((r) => r.trims)).toEqual([16, 14, 8])
-    expect(rules.map((r) => (r.seconds / 60).toFixed(1))).toEqual(['17.4', '13.7', '9.5'])
-    expect(rules.map((r) => Math.round((Math.max(...r.steps.map((s) => s.prompt)) / ORNITH_2.window) * 100))).toEqual([146, 95, 69])
+    const rules = [runRules, firstChanges, secondChanges, nowRules].map((r) => simulateRun(c, r(ORNITH_2.window)))
+    expect(rules.map((r) => r.trims)).toEqual([16, 14, 8, 6])
+    expect(rules.map((r) => (r.seconds / 60).toFixed(1))).toEqual(['17.4', '13.7', '9.5', '8.6'])
+    expect(rules.map((r) => Math.round((Math.max(...r.steps.map((s) => s.prompt)) / ORNITH_2.window) * 100))).toEqual([146, 95, 69, 79])
   })
 })
 
@@ -186,7 +190,7 @@ describe('the fourth run', () => {
   const mean = (numbers: number[]) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length
   const chars = (requests: typeof HAIKU.requests) => requests.reduce((sum, r) => sum + r.tools.reduce((s, t) => s + t.chars, 0), 0)
 
-  it('replays its fifteen trims exactly, under the rules CTB Code has now', () => {
+  it('replays its fifteen trims exactly, under the rules CTB Code had then', () => {
     const recorded = ORNITH_4.requests.filter((r) => r.trimmedBefore).map((r) => [r.n, r.trimmedBefore])
     expect(recorded).toHaveLength(15)
     expect(c.recorded.filter((s) => s.trimmed).map((s) => [s.n, s.trimmed])).toEqual(recorded)
@@ -201,6 +205,7 @@ describe('the fourth run', () => {
     expect(at({ spare: 1 })).toEqual([11, 19000])
     expect(at({ readCap: rules.readCap / 2 })).toEqual([7, 20700])
     expect(at({ spare: 1, readCap: rules.readCap / 2 })).toEqual([7, 17500])
+    expect(at(nowRules(ORNITH_4.window))).toEqual([8, 17400])
   })
 
   it('had in each prompt the results that a replay of its trims leaves there', () => {
@@ -260,13 +265,16 @@ describe('the fourth run', () => {
 })
 
 describe('the next step after a trim, asked for again', () => {
-  const all = WAYS.flatMap((w) => w.tries(NOTES))
+  const ways = GROUPS.flatMap((g) => g.ways)
+  /** The first eight ways, with notes, a plan or a reminder. The others tell it firmly, or ask for a step. */
+  const cures = ways.slice(0, 8)
+  const all = cures.flatMap((w) => w.tries(NOTES))
 
   it('has four tries of each way, each with the notes it was given', () => {
-    expect(WAYS.map((w) => w.tries(NOTES).length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4])
+    expect(ways.map((w) => w.tries(NOTES).length)).toEqual(Array(16).fill(4))
     for (const [i, one] of NOTES.asked.entries()) {
       expect(one.notes.length, `notes ${i + 1}`).toBeGreaterThan(200)
-      expect(WAYS.filter((w) => w.notes(NOTES, i) === one.notes)).toHaveLength(2)
+      expect(ways.filter((w) => w.notes?.(NOTES, i) === one.notes)).toHaveLength(2)
     }
     // What it went on to from them, with nothing cut yet.
     expect(NOTES.asked.filter((one) => one.then?.name === 'Write').map((one) => one.then!.on)).toEqual(['js/addition.js', 'js/sumadd.js'])
@@ -285,14 +293,41 @@ describe('the next step after a trim, asked for again', () => {
 
   it('tells a step that begins to write from one that reads', () => {
     const step = (name: string, on = ''): NextStepTaken => ({ ...NOTES.asSent[0]!, calls: [{ name, on, chars: 10 }] })
-    expect(['Write', 'Edit', 'Read', 'Grep', 'TodoWrite'].map((name) => didNext(step(name)))).toEqual(['write', 'write', 'read', 'read', 'other'])
+    expect(['Write', 'Edit', 'Read', 'Grep', 'TodoWrite', ''].map((name) => didNext(step(name)))).toEqual(['write', 'write', 'read', 'read', 'notes', 'other'])
+    expect([didNext(step('Write', 'NOTES.md')), didNext(step('Write', 'js/notes-game.js'))]).toEqual(['notes', 'write'])
     expect([didNext(step('Bash', "cat > js/a.js <<'EOF'")), didNext(step('Bash', 'ls js/'))]).toEqual(['write', 'read'])
     expect(readNext(NOTES.asSent[0]!)).toBe(2)
   })
 
+  it('was asked for notes and the first step in the words that the loop has now', () => {
+    for (const at of ['before', 'first'] as const) expect(NOTES.atOnce[at].text).toBe(`[CTB Code: ${notesRequest('nothing', false, false)}]`)
+    expect(NOTES.atOnce.after.text).toBe(`[CTB Code: ${startNow(NOTES.request - 1)}]`)
+  })
+
+  it('began in some tries when asked to say what it knows, and put “notes” into files', () => {
+    /** Of these tries: those that said what they know in the answer, that put it into a file or a list, and that began the game. */
+    const outcome = ({ tries }: { tries: NextStepTaken[] }) => [
+      tries.filter((s) => s.said.length >= NOTES_AT_LEAST).length,
+      tries.filter((s) => didNext(s) === 'notes').length,
+      tries.filter((s) => didNext(s) === 'write').length
+    ]
+    const { atOnce, words } = NOTES
+    expect({
+      say: [atOnce.first, atOnce.before, atOnce.after].map(outcome),
+      notes: [words.notes.first, words.notes.before].map(outcome),
+      here: [words.here.first, words.here.before].map(outcome),
+      firmly: outcome(atOnce.firmly)
+    }).toEqual({
+      say: [[4, 0, 1], [4, 0, 3], [3, 0, 1]],
+      notes: [[0, 4, 0], [2, 2, 1]],
+      here: [[0, 4, 0], [4, 0, 1]],
+      firmly: [0, 0, 0]
+    })
+  })
+
   it('went back to reading each time, less often with its notes, and to files it still had', () => {
     expect(all.map(didNext)).toEqual(Array(32).fill('read'))
-    expect(WAYS.map((w) => w.tries(NOTES).reduce((sum, s) => sum + readNext(s), 0))).toEqual([10, 8, 9, 5, 8, 6, 9, 6])
+    expect(cures.map((w) => w.tries(NOTES).reduce((sum, s) => sum + readNext(s), 0))).toEqual([10, 8, 9, 5, 8, 6, 9, 6])
     const run = stays(ORNITH_4)
     const sent = inPrompt(run, NOTES.request)
     const undone = [...sent, ...run.filter((s) => s.gone === NOTES.request)]

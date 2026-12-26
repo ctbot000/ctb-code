@@ -26,7 +26,7 @@ diff is read and the tests are run: the project's and the lane's own.
 |---|---|---|---|---|
 | 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
 | 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5, first try | – | 1 |
-| 2026-12-25 | Speed game for addition | Local · ornith-1.5:9b | 1 |3 |
+| 2026-12-25 | Speed game for addition | Local · ornith-1.5:9b | 1 | 3 |
 | 2026-12-25 | Speed game for addition | Claude Code harness · local ornith-1.5 | 1 | 1 |
 | 2026-12-24 | Spelling words | Claude Code · Sonnet 5.5 | 4 | 4 |
 | 2026-12-24 | Spelling words | Local · ornith-1.5:9b | 1 | 2 |
@@ -299,38 +299,60 @@ within 3 turns of the previous compact"*.
 
 **Harness 1/5.** The turn ended with an error, half of it spent on summaries.
 
-### What this run asks of CTB Code
+### What changed in CTB Code after this run
 
-None of this is changed yet:
+All seven problems it had shown are fixed:
 
-- **What the model learned has to survive a trim.** Notes asked for before
-  results go, and handed back after, made ornith read less, but not begin to
-  write. But in two of four tries it went straight on from writing its notes to
-  writing a file. So the first thing to try is to let it work from its notes
-  before anything goes.
-- **A trim that lasts.** Spare less than two whole exchanges when they are
-  large, so that a trim gets down to its aim.
-- **A nudge that works.** The reminder to start did nothing in the run, nor in
-  16 tries afterwards. The one on the last request says *"Do not call any more
-  tools"*, and ornith did as it said, with the tools still on offer. And a
-  lane that has changed nothing should not be asked to check its work.
-- **A profile for Claude Code.** Its form should not keep a server's address,
-  window and prices when the engine changes, and it should fill in the prices
-  CTB Code knows. Haiku's are five times as high for prompts over 100,000
-  tokens, which CTB Code cannot say yet.
-- **The account stays out.** Turn off claude.ai's connectors in a lane
-  (`disableClaudeAiConnectors`), and look at which tools act for the account.
-- **Shorter reads in a small window.** Claude Code has a limit for them,
-  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`, and a lane on a local model could
-  set it. It goes by Claude Code's own count. With 6,500, a tenth of the
-  window, it gave back the first 402 lines of `js/speed.js`, which are 9,755
-  tokens to ornith, and said where to go on. But it says so in a system
-  message, and ornith's template leaves out those that come later in a
-  conversation ([One long prompt](../book/one-long-prompt.md)), so the lane has
-  to tell ornith some other way.
-- **Two lanes, one local model.** They share one server, and it answers one at
-  a time: ornith's first lane waited 18 of its 71 minutes. Say so, or let them
-  run one after the other.
+- **What the model learned survives a trim.** Before old results go, the loop
+  asks the model to say what it learned from them, and to go on from there in
+  the same answer. The results stay for that one request, and what the model
+  says is part of the conversation from then on
+  ([askForNotes](../src/main/agent/loop.ts#private%20askForNotes)).
+- **A trim lasts.** It spares the newest exchange, not the newest two
+  ([TRIM_SPARES](../src/shared/loop-limits.ts#export%20const%20TRIM_SPARES)).
+  Replayed under the new rules, this turn has 8 trims in place of 15, and each
+  leaves 17,400 tokens in place of 28,400.
+- **A nudge that asks for a step.** A turn that has written nothing after 20
+  requests is asked for the same: what it learned, and a first step. It is asked
+  again every ten requests
+  ([startNow](../src/main/agent/reminders.ts#export%20const%20startNow)). A
+  lane that has changed nothing is no longer told to check its work.
+- **A profile for Claude Code.** The form follows the engine and the model: it
+  lets go of a server's address, window and prices, and fills in the prices
+  that CTB Code knows
+  ([withModel](../src/shared/profiles.ts#export%20function%20withModel)).
+  Prices can now differ for long prompts, and each request is counted at its
+  own ([costOf](../src/shared/models.ts#export%20function%20costOf)). A
+  profile made with the old form, like this run's, is put right when CTB Code
+  starts.
+- **The account stays out.** Claude Code's lanes load no connectors, and six
+  tools that act beyond the lane are left out, such as the ones that schedule
+  tasks in the cloud or send notifications
+  ([BEYOND_THE_LANE](../src/main/engines/claude-code-lane.ts#export%20const%20BEYOND_THE_LANE)).
+- **Shorter reads in a small window.** A lane on a model of your own gets at
+  most a tenth of the room it has before Claude Code summarizes: 3,615 tokens
+  by its own count here, 5,298 by ornith's
+  ([readLimit](../src/main/engines/claude-code-lane.ts#export%20function%20readLimit)).
+  Where a file goes on is written at the end of the part it got, not in a
+  system message, so ornith can see it.
+- **One lane at a time on a local model.** The second waits for the first, and
+  says so
+  ([model-queue.ts](../src/main/model-queue.ts#export%20class%20ModelQueue)).
+  A lane that waits for you lets the next one in. Settings can turn it off,
+  for a server that answers several at once.
+
+Trying them showed one more, now fixed as well. In step mode, a model that
+asked for two files in one answer stopped its lane for good: both calls waited
+at the same gate, and only the second could be let through
+([pauses](../src/main/lane.ts#private%20pauses)).
+
+**Tried by hand, not scored.** The words of the first and the third fix were
+tried on recorded requests, at two moments of this turn
+([Context for a long task](../book/context-for-a-long-task.md)): asked for both
+in one answer, ornith began the game in four tries of eight, where it had not
+begun in any of 32 before. In the app, a profile made with the new form ran
+Haiku in Claude Code with 23 tools in place of 29 and no connectors, and showed
+a price for each request.
 
 ## 2026-12-24 · Spelling words
 
