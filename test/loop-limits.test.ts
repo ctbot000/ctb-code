@@ -9,7 +9,7 @@ import { sentChars, type Message } from '../src/main/agent/conversation'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
-import { linesThatFit, readTool } from '../src/main/tools/files'
+import { endOfRead, linesThatFit, readTool } from '../src/main/tools/files'
 import { FileState } from '../src/main/tools/types'
 import { remindersFor } from '../src/renderer/src/book/logic/reminders'
 import { recordingHost } from './helpers/loop-host'
@@ -186,6 +186,50 @@ describe('reads sized to the window', () => {
     expect(next.content).toMatch(new RegExp(`^ *${fit + 1}\\t`))
     const whole = await readTool.run({ file_path: 'long.txt' }, ctx(60_000))
     expect(whole.content).not.toContain('lines in total')
+  })
+
+  // A read that ended inside a function showed the model half of it, and in the
+  // run of 2026-12-27 it made up the other half (test/book-logic.test.ts).
+  const body = (name: string, indent = '') => [`${indent}${name} {`, ...Array.from({ length: 8 }, (_, i) => `${indent}  step(${i})`), `${indent}}`]
+  /** The line that the next read begins with, when `fit` lines of these fit in one. */
+  const nextAfter = (file: string[], fit: number) => file[endOfRead(file, fit)]
+
+  it('ends a read between two functions, where the code leaves a choice', () => {
+    const spaced = [...body('function a()'), '', ...body('function b()'), '', '/** What c does. */', ...body('function c()'), '', ...body('function d()')]
+    for (const fit of [23, 25, 27]) expect(nextAfter(spaced, fit), `${fit} lines`).toBe('/** What c does. */')
+    // Without blank lines between them, and in a class.
+    const dense = ['a', 'b', 'c', 'd'].flatMap((name) => body(`function ${name}()`))
+    for (const fit of [21, 23, 25]) expect(nextAfter(dense, fit), `${fit} lines`).toBe('function c() {')
+    const methods = ['class Game {', ...['a()', 'b()', 'c()', 'd()'].flatMap((name) => [...body(name, '\t'), '']), '}']
+    for (const fit of [24, 26, 28]) expect(nextAfter(methods, fit), `${fit} lines`).toBe('\tc() {')
+    const python = ['a', 'b', 'c'].flatMap((name) => ['@cached', `def ${name}():`, ...Array.from({ length: 8 }, (_, i) => `    step(${i})`), '', ''])
+    for (const fit of [25, 28, 30]) expect(nextAfter(python, fit), `${fit} lines`).toBe('@cached')
+    // A closing line is never the first one of the next read.
+    const page = ['<main>', ...['One', 'Two', 'Three'].flatMap((title) => ['  <section>', ...Array.from({ length: 8 }, () => `    <p>${title}</p>`), '  </section>']), '</main>']
+    for (const fit of [21, 23, 26]) expect(nextAfter(page, fit), `${fit} lines`).toBe('  <section>')
+  })
+
+  it('ends one of a text between two paragraphs, and gives up no more than a fifth of what fits', () => {
+    const text = Array.from({ length: 100 }, (_, i) => (i % 10 === 9 ? '' : `line ${i + 1}`))
+    expect(nextAfter(text, 58)).toBe('line 51')
+    expect(nextAfter(text, 60)).toBe('line 61')
+    // The whole rest fits, or no line is better than another.
+    expect(endOfRead(text, 100)).toBe(100)
+    expect(endOfRead(lines, 58)).toBe(58)
+    const long = [...body('function a()'), '', 'function b() {', ...Array.from({ length: 200 }, (_, i) => `  step(${i})`), '}']
+    expect(endOfRead(long, 100)).toBe(100)
+  })
+
+  it('returns the lines that the model asks for as they are, and stops only its own reads early', async () => {
+    const code = ['a', 'b', 'c', 'd', 'e'].flatMap((name) => [...body(`function ${name}()`), ''])
+    writeFileSync(join(dir, 'code.js'), code.join('\n'))
+    const asked = await readTool.run({ file_path: 'code.js', offset: 3, limit: 25 }, ctx(60_000))
+    expect(asked.content).toContain('(54 lines in total; showing 3-27. Use offset/limit to read more.)')
+    // Room for 25 lines: those of its own choosing, or two functions whole.
+    const room = code.slice(0, 25).reduce((chars, line) => chars + line.length + 8, 0)
+    expect((await readTool.run({ file_path: 'code.js' }, ctx(room))).content).toContain('showing 1-22, as many as fit in one read here. Read on with offset 23.')
+    expect((await readTool.run({ file_path: 'code.js', limit: 25 }, ctx(room))).content).toContain('showing 1-25. Use offset/limit to read more.')
+    expect((await readTool.run({ file_path: 'code.js', limit: 40 }, ctx(room))).content).toContain('showing 1-22, as many as fit in one read here.')
   })
 
   it('gives a small window a smaller read', () => {

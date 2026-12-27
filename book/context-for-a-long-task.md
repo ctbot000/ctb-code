@@ -258,7 +258,7 @@ and a right answer does nothing. The function that takes the answer,
 
 ornith wrote that file, 547 lines, in one answer. Nine lines of ten in it stood
 in its prompt word for word, in three other games of the project. But that
-function did not stand there whole. A `Read` ends where its limit falls, after
+function did not stand there whole. A `Read` ended where its limit fell, after
 430 to 450 lines of these files, and in all three that was inside `submitAnswer`:
 
 | File | Lines in the prompt | `submitAnswer` |
@@ -334,10 +334,39 @@ local model the third:
 - **Know what you took away** before you tell a model that it has seen it all.
 - **End a read where the code does**, between two functions. One that stops
   inside a function hands over half a pattern, and a small model makes up the
-  rest. CTB Code's `Read` still stops where its limit falls
-  ([linesThatFit](../src/main/tools/files.ts#export%20function%20linesThatFit)).
+  rest. CTB Code's `Read` did that until this run. The next part tells how it
+  stopped.
 - **Try a cure on the moments that need it**, and on more than one. Send the
   recorded request again with the cure in it, and look at the next step.
+
+## Where a read ends
+
+A `Read` returns as many lines as fit its limit, and the limit knows nothing
+of the code. How often does it fall inside a function? We let CTB Code's `Read`
+go through 1,704 files of JavaScript, TypeScript and Python, from the first line
+to the last, and counted the reads that ended inside a function, though it was
+short enough to fit whole into one read:
+
+| Window | As it was | As it is now | Reads it takes now |
+|---|---|---|---|
+| 32K | 54 of 100 | 11 of 100 | 4% more |
+| 64K | 60 of 100 | 7 of 100 | 2% more |
+| 128K | 61 of 100 | 7 of 100 | 1% more |
+
+In the project of the addition game it had been 52 reads of 53, since its files
+are long and each game's functions stand inside one large function.
+
+So a `Read` that has to stop early now looks back over the last fifth of what
+fits, and ends before the line that is indented least, after a blank line if
+there is a choice
+([endOfRead](../src/main/tools/files.ts#export%20function%20endOfRead)). It
+knows no language, and needs none: people indent what belongs together. In the
+three files above, it now ends right before `submitAnswer`. The next read begins
+with that function, and has it whole.
+
+A fifth is a compromise. With a tenth, 16 of 100 still ended inside a function.
+Going by blank lines alone it was 30, since people leave them inside functions,
+too.
 
 ## Try it
 

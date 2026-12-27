@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
-import { NOTES_AT_LEAST } from '@shared/loop-limits'
+import { maxReadChars, NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import { notesRequest, startNow } from '../src/main/agent/reminders'
+import { endOfRead, linesThatFit } from '../src/main/tools/files'
 import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, ORNITH_AGAIN, PIECES, SONNET, THINKING } from '../src/renderer/src/book/data'
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
@@ -367,7 +368,7 @@ describe('the next step after a trim, asked for again', () => {
 describe('a function that the reads cut in two', () => {
   it('came out wrong each time, and with one mistake left once it was read whole', async () => {
     // @ts-expect-error: a plain script, with no types of its own
-    const { bodyIn, judge, ownLines, readWhole, turnAt } = await import('../scripts/book-pieces.mjs')
+    const { bodyIn, ENDS, judge, ownLines, readWhole, turnAt } = await import('../scripts/book-pieces.mjs')
     const recording = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-27-addition-speed-game.json'), 'utf8'))
     const { body, answer, files, logic } = turnAt(recording)
     const game: string = answer.call.content
@@ -390,6 +391,13 @@ describe('a function that the reads cut in two', () => {
     expect(Math.round((1 - ownLines(game, body.messages).length / lines.filter((line) => /[\p{L}\d]/u.test(line)).length) * 10)).toBe(9)
     const at = (file: string) => files[file].findIndex((line: string) => line.startsWith('  function submitAnswer')) + 1
     expect(['js/speed-game.js', 'js/quiz-game.js', 'js/beat-game.js'].map(at)).toEqual([426, 421, 439])
+    // Where the reads of "whole" ended is where Read ends them by itself now. (Of
+    // speed-game.js the run read no further: a line of the function stands for the next.)
+    for (const [file, end] of Object.entries(ENDS)) {
+      const fit = linesThatFit(files[file], maxReadChars(65_536))
+      expect(fit, file).toBeGreaterThan(at(file))
+      expect(endOfRead([...files[file], '    return;'], fit), file).toBe(end)
+    }
     // And what it had said at request 14 was there to the end.
     const last = recording.session.lanes[0].trace.find((e: { kind: string; step?: number }) => e.kind === 'request' && e.step === 40).data.body.messages
     expect(last.map((m: { content: string }) => m.content)).toContain(ORNITH_AGAIN.requests[13]!.learned)

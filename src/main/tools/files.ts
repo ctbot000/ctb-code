@@ -24,6 +24,8 @@ const MAX_LINES = 2000
 const MAX_LINE_LENGTH = 2000
 /** Room for the line that says where a read stopped and how to go on. */
 const WHERE_NEXT = 200
+/** A read that cannot take the rest of a file may give up this share of its lines, to end in a better place. */
+const GIVE_UP = 0.2
 
 function diffDisplay(path: string, before: string, after: string): ToolDisplay {
   const patch = createTwoFilesPatch(path, path, before, after, '', '', { context: 3 })
@@ -85,6 +87,38 @@ export function linesThatFit(lines: string[], budget: number): number {
   return count
 }
 
+/**
+ * Where to end a read that cannot take all of `lines`, though `fit` of them
+ * fit: how many to return.
+ *
+ * One that ends inside a function shows the model half of it, and a small
+ * model makes up the other half (book/context-for-a-long-task.md). So it ends
+ * before the least indented line of its last fifth, after a blank line where
+ * there is a choice. In nearly every language that is between two functions,
+ * and between two paragraphs in a text. On 1,700 files of JavaScript,
+ * TypeScript and Python, with a window of 64K, 60 reads in 100 ended inside a
+ * function that would have fit whole, and 7 do now, for 2 more reads in 100.
+ */
+export function endOfRead(lines: string[], fit: number): number {
+  let end = fit
+  let least = Infinity
+  let apart = false
+  for (let n = Math.max(1, Math.ceil(fit * (1 - GIVE_UP))); n <= fit; n++) {
+    const next = lines[n]
+    // At the end of the file. Or before a line that belongs to what is above it.
+    if (next === undefined) return fit
+    if (!next.trim() || /^\s*([)\]}>]|\/>|<\/)/.test(next)) continue
+    const indent = next.replaceAll('\t', '    ').search(/\S/)
+    const afterBlank = !lines[n - 1]!.trim()
+    if (indent < least || (indent === least && (afterBlank || !apart))) {
+      end = n
+      least = indent
+      apart = afterBlank
+    }
+  }
+  return end
+}
+
 export const readTool: Tool<z.infer<typeof ReadInput>> = {
   name: 'Read',
   kind: 'read',
@@ -118,12 +152,15 @@ export const readTool: Tool<z.infer<typeof ReadInput>> = {
     ctx.fileState.record(path, info.mtimeMs)
     if (text.length === 0) return { content: `${shown} is empty.`, display: { kind: 'file', path: shown, lines: 0, startLine: 1 } }
     // Whole lines, as many as the window allows: a small window gets a short
-    // read it can continue, rather than a long one cut in the middle.
-    const wanted = all.slice(start, start + (input.limit ?? MAX_LINES))
-    const slice = wanted.slice(0, linesThatFit(wanted, Math.min(ctx.readChars, ctx.maxResultChars - WHERE_NEXT)))
+    // read it can continue, rather than a long one cut in the middle. The
+    // lines the model asked for are its own choice; any other end is ours.
+    const rest = all.slice(start)
+    const wanted = Math.min(rest.length, input.limit ?? Infinity)
+    const fit = linesThatFit(rest.slice(0, Math.min(wanted, MAX_LINES)), Math.min(ctx.readChars, ctx.maxResultChars - WHERE_NEXT))
+    const slice = rest.slice(0, fit < wanted ? endOfRead(rest, fit) : fit)
     let content = numbered(slice, start + 1)
     const end = start + slice.length
-    if (slice.length < wanted.length) {
+    if (slice.length < wanted) {
       content += `\n\n(${all.length} lines in total; showing ${start + 1}-${end}, as many as fit in one read here. Read on with offset ${end + 1}.)`
     } else if (end < all.length) {
       content += `\n\n(${all.length} lines in total; showing ${start + 1}-${end}. Use offset/limit to read more.)`

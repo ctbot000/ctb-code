@@ -28,7 +28,7 @@ const AT = 30
 const TRIES = 8
 const HEAD = '  function submitAnswer(value) {\n'
 /** The last line before submitAnswer in each game that it had read, where a read could have ended. */
-const ENDS = { 'js/beat-game.js': 437, 'js/quiz-game.js': 419, 'js/speed-game.js': 424 }
+export const ENDS = { 'js/beat-game.js': 437, 'js/quiz-game.js': 419, 'js/speed-game.js': 424 }
 
 /** The turn up to the request: what it was sent, whole, with the answer it got, and the files as it had read them. */
 export function turnAt(recording) {

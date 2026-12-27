@@ -111,6 +111,14 @@ cut says how much is missing, however many times it was cut on the way
 the end of a file says where the file ends, instead of returning nothing.
 [The book](../book/tool-calls.md) has the run that showed why.
 
+And it should end where the code does. A `Read` that cannot take the rest of
+a file stops between two functions, and leaves out up to a fifth of its lines
+for that ([endOfRead](../src/main/tools/files.ts#export%20function%20endOfRead)).
+It goes by blank lines and how far each line is indented, so it needs to know
+no language. A model that is shown the first half of a function may make up
+the other half: [the book](../book/context-for-a-long-task.md) has the game
+that broke that way.
+
 ## When a model writes a tool call as text
 
 Small open models sometimes *write* a call instead of making one:
