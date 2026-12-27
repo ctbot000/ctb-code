@@ -75,6 +75,7 @@ There are two exceptions:
   opened, and those that had an error or a script that failed when they were
   last opened, whatever the model's own summary says
   ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages)).
+  A page that does the wrong thing without an error is not among them.
 
 ## 5. Permit
 

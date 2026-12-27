@@ -231,6 +231,11 @@ page went wrong, CTB Code tells you itself, right under the model's answer:
 *"When the model last opened adddle.html, it had 1 error and its script failed,
 so it may not work"* ([faults](../src/main/agent/pages.ts#get%20faults)).
 
+It can go only by errors, though. When ornith opened its page for the last time
+in that third try, there were none: the page loaded, the script ran, and the
+answer still did nothing. CTB Code has no warning for that. Play the page
+yourself.
+
 ## A script is not a person
 
 Then Qwen got a small task: a page that turns Celsius into Fahrenheit and back
