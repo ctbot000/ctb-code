@@ -179,6 +179,15 @@ export class Lane implements LaneHost {
     return this.engine
   }
 
+  /** Say once that the folder this app was built from has moved on. */
+  private async lookForNewerCode(): Promise<void> {
+    const { build } = this.deps
+    if (!build || this.saidBehind || !(await build.isBehind())) return
+    this.saidBehind = true
+    const { commit, date } = build.info
+    this.notice('warn', `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`)
+  }
+
   /** With other lanes on the same local model, wait for this one's turn. `lost` says what does not happen if that is interrupted. */
   private async takeTurn(signal: AbortSignal, lost: string): Promise<void> {
     try {
@@ -207,12 +216,9 @@ export class Lane implements LaneHost {
     this.addItem({ kind: 'user', id: this.newId(), text, at: Date.now(), ...(build ? { build: build.info } : {}) })
     try {
       this.setStatus('starting')
-      if (build && !this.saidBehind && (await build.isBehind())) {
-        this.saidBehind = true
-        const { commit, date } = build.info
-        this.notice('warn', `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`)
-      }
-      await this.takeTurn(abort.signal, 'The message was not sent.')
+      // The place in line comes first: lanes sent to together then begin in
+      // that order, and not in the one in which git answers them.
+      await Promise.all([this.takeTurn(abort.signal, 'The message was not sent.'), this.lookForNewerCode()])
       const engine = await this.ensureEngine()
       const stats = await engine.send(text, abort.signal)
       if (stats) this.addItem({ kind: 'turn', id: this.newId(), stats })

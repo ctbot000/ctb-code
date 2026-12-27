@@ -76,6 +76,21 @@ describe('a lane', () => {
     expect(items[1]).toMatchObject({ level: 'warn', text: expect.stringMatching(/^This CTB Code was built from 6f8e8e3 of 2026-12-1[56], and its folder has newer code\. Restart it to use that\.$/) })
   })
 
+  it('takes its place in line before it looks for newer code', async () => {
+    // Git answers in any order. Lanes that were sent to together begin in the order they are shown.
+    const line: string[] = []
+    const send = (id: string, ms: number) =>
+      new Lane({ ...snapshot(), id }, null, {
+        emit() {},
+        changed() {},
+        createEngine: async () => engine,
+        takeTurn: ({ laneId }) => (line.push(laneId), null),
+        build: { info, isBehind: () => new Promise((resolve) => setTimeout(() => resolve(false), ms)) }
+      }).send('One.')
+    await Promise.all([send('first', 20), send('second', 0)])
+    expect(line).toEqual(['first', 'second'])
+  })
+
   it('says nothing of a build it does not know', async () => {
     const lane = new Lane(snapshot(), null, { emit() {}, changed() {}, createEngine: async () => engine })
     await lane.send('One.')
