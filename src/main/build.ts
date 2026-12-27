@@ -13,7 +13,7 @@ declare const __CTB_BUILD__: BuildInfo | null | undefined
 export const BUILD: BuildInfo | null = typeof __CTB_BUILD__ === 'undefined' ? null : __CTB_BUILD__
 
 /** The files that make the app. A change to anything else needs no restart. */
-const APP_FILES = ['src', 'package.json', 'electron.vite.config.ts']
+const APP_FILES = ['src', 'package.json', 'electron.vite.config.ts', 'vite.page-script.ts']
 
 /** Whether `folder`, the repository `build` was made from, has moved on to newer app code. */
 export async function isBehind(build: BuildInfo, folder: string): Promise<boolean> {

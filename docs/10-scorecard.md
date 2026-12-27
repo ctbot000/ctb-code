@@ -368,7 +368,9 @@ the function that takes it stops half way. With 20 lines added to a copy, it
 could be played. There are no tests either, which its summary says. That summary
 also says *"Core logic is tested and verified"*, and not that the game itself was
 never tried. What the turn shows is in the
-[chapter](../book/context-for-a-long-task.md).
+[chapter](../book/context-for-a-long-task.md). Since 28 December the loop has a
+tool that opens a page, and asks a model to use it on a page it has built
+([Tools](03-tools.md)).
 
 It showed one more fault of the loop, also fixed. On the last request the loop
 asks for a summary and no more tools. When the model had written it, the loop

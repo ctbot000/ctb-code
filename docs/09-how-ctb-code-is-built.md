@@ -103,7 +103,9 @@ folder has newer code by then, the lane says so and asks for a restart
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
-| [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, TodoWrite |
+| [main/agent/pages.ts](../src/main/agent/pages.ts) | the web pages a lane changed, and nobody has opened since |
+| [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, OpenPage, TodoWrite |
+| [main/open-page.ts](../src/main/open-page.ts) | the sealed window that OpenPage opens a page in; [page-start.js](../src/main/page-start.js), [page-user.js](../src/main/page-user.js) and [page-outline.js](../src/main/page-outline.js) run in that page |
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
 | [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence, and lanes that share its model |
 | [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, and the profile that comes of it |
@@ -143,6 +145,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | Diffs | diff (jsdiff) |
 | The closest text to a failed edit | approx-string-match |
 | Grep | ripgrep, via `@vscode/ripgrep` |
+| A user's hands in OpenPage | `@testing-library/user-event` |
 | Tests | vitest; Playwright driving the real Electron app |
 
 ## Tests

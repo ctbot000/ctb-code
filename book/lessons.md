@@ -5,6 +5,50 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-28 · Opening the page
+
+Not a scored run. Qwen4-35B-A3B and ornith had each built the addition game on
+CTB Code's own loop, and each had called it done. Neither game worked, and
+neither model had opened its page. So the loop got a tool that opens a page, and
+asks for it. Trying that on the two models taught more than writing it.
+
+- **Ask when the thing is made, not at the end.** Asked with five requests left,
+  Qwen opened its page in one turn of three. Asked in the result that says the
+  page is written, it did so in 22 of 22, and ornith in 8 of 8. Of the 23 games
+  that Qwen opened, 19 work now, and of the five that it did not open, none.
+  *Changed:* that result says that nobody has opened the page yet. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **Show the line, not only its number.** An error named line 186, and that
+  something was null. Qwen guessed what, and changed a thing that was not broken
+  in five tries of six. With the line itself under the error it did so in one of
+  14, and told that `el.card` was null, in none of eight. *Changed:* an error in
+  `OpenPage` comes with both. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **A fault that is seen is not mended yet.** ornith typed an answer, and saw that
+  the score stays at 0. It took its own test for the fault, and wrote that
+  *"streak and stats update"*. *Changed:* after the turn CTB Code itself says
+  when a page had an error, or a script that failed, when it was last opened.
+  *Explained in* [Checking an agent's work](checking-the-work.md).
+- **A script is not a person.** Qwen's script put 100 into a field in one go, and
+  got the right answer. A person types it with three keys, and gets a wrong one.
+  *Changed:* a script in `OpenPage` clicks and types key by key, with Testing
+  Library's `userEvent`, and one that sets a value is told that typing is still
+  untried. *Explained in* [Checking an agent's work](checking-the-work.md).
+- **Seeing is not noticing.** The page showed 20 °C for 32 °F. Qwen read it, wrote
+  it into its summary, and called the page done. *Changed:* the tool says to work
+  out what each value should be, and to compare. *Explained in*
+  [Checking an agent's work](checking-the-work.md).
+- **Silence is taken for good news.** ornith put its script into a function, and
+  the tool did not wait for it. The answer was `{}`. *"The game works
+  functionally"*, said ornith, of a game that does nothing with an answer.
+  *Changed:* the tool waits for the steps in functions and timers, and says so
+  when a script came back before it was done. *Explained in* the guide's
+  [Tools](../docs/03-tools.md).
+- **A tool's limit becomes the model's work.** A script had 15 seconds, and
+  Qwen's quiz had a clock of 60. It spent nine requests on making that clock run
+  faster. *Changed:* a script has 90 seconds. *Explained in* the guide's
+  [Tools](../docs/03-tools.md).
+
 ## 2026-12-27 · A model on another computer
 
 Not a scored run. CTB Code learned to use the models of another computer in the

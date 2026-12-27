@@ -16,6 +16,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@shared/*": [
         "./src/shared/*"
@@ -29,6 +30,7 @@
     "electron.vite.config.ts",
     "vite.viewer.config.ts",
     "vite.book.config.ts",
+    "vite.page-script.ts",
     "vitest.config.ts",
     "playwright.config.ts",
     "src/main/**/*",

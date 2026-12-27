@@ -170,8 +170,8 @@ The first request for the third run's task in two harnesses. Pick a window
 to see what fits, and which parts never reach the model.
 ```
 
-CTB Code's own loop sends seven tools and a page of instructions. Claude
-Code sends 13 tools, described at length. It puts its notes into your
+CTB Code's own loop sent seven tools and a page of instructions. Claude
+Code sent 13 tools, described at length. It puts its notes into your
 message, ahead of the task: the instructions in the project's folder and in
 every folder above it, and what it wrote down about the project before. That
 is how it knows a project when you begin. After your message comes a second

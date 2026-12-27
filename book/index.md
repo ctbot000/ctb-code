@@ -71,7 +71,8 @@ dashed.
 ### Part III · Judging the work
 
 10. [Checking an agent's work](checking-the-work.md): read the diff, run the
-    tests, and what it took to finish one agent's feature
+    tests, have the agent use what it built, and what it took to finish one
+    agent's feature
 
 - **Benchmarks and your own tasks**: what a published score says about your
   project

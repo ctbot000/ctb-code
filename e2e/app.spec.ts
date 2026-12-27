@@ -130,6 +130,82 @@ test('lanes on one local model take turns', async () => {
   }
 })
 
+test('a page is opened in a sealed window before the work on it is called done', async () => {
+  // A server on this computer that the page must not reach.
+  const outside = await startMockOpenAI()
+  const html = (script: string) =>
+    `<!doctype html><title>Sum</title><p id="q">20 + 3</p><input id="a"><button id="ok">OK</button><p id="say"></p><script type="module">
+      await fetch('${outside.url}/models').catch(() => {})
+      ${script}
+      const [a, ok, say] = ['#a', '#ok', '#say'].map((id) => document.querySelector(id))
+      let keys = 0
+      a.onfocus = () => (say.textContent = 'Type a number.')
+      a.oninput = () => keys++
+      a.onkeydown = (event) => { if (event.keyCode === 13) ok.click() }
+      ok.onclick = () => (say.textContent += a.value === '23' ? \` Right, after \${keys} keys!\` : ' Wrong.')
+    </script>`
+  const write = (script: string) => ({ call: { name: 'Write', args: { file_path: 'sum.html', content: html(script) } } })
+  const done = { text: 'The game is done.' }
+  // Scripts can give themselves any name: of a file outside the project, or of one that is no address.
+  const named = ['../../../../../../../../../../etc/hosts', '50%'].map((name) => `setTimeout('throw "${name}" //# sourceURL=http://localhost/${name}')`)
+  const answers = [
+    write([...named, "document.querySelector('#gone').focus()"].join('\n')),
+    done,
+    { call: { name: 'OpenPage', args: { file_path: 'sum.html' } } },
+    write("document.querySelector('#a').value = ''"),
+    // Two ways that small models write a script: all of it in a function, and in a timer.
+    { call: { name: 'OpenPage', args: { file_path: 'sum.html', script: "(async () => { await userEvent.type(document.querySelector('#a'), '23{Enter}'); return document.querySelector('#say').textContent })()" } } },
+    { call: { name: 'OpenPage', args: { file_path: 'sum.html', script: "setTimeout(() => { userEvent.type('#a', '24'); userEvent.click('#ok') }, 100); 'started'" } } },
+    { call: { name: 'OpenPage', args: { file_path: 'sum.html', script: "await userEvent.type('#a', '2'); await userEvent.type('#a', '3{Enter}'); document.querySelector('#say').textContent" } } },
+    { call: { name: 'OpenPage', args: { file_path: 'sum.html', script: "await userEvent.click('#next')" } } },
+    { text: 'I played the game, and it works.' }
+  ]
+  const model = await startMockOpenAI((_, n) => answers[n - 1] ?? done)
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const mock = settings.profiles.find((p) => p.id === 'mock')!
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, { ...mock, id: 'page', label: 'Page maker', baseUrl: url }] })
+        await window.ctb.createSession({ folder: folder!, title: 'A page', profileIds: ['page'], isolation: 'worktree', permissionMode: 'acceptEdits' })
+      },
+      [model.url, repo]
+    )
+    await page.getByText('A page', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Make a small game.')
+    await composer.press('Enter')
+    await expect(page.getByText('I played the game, and it works.')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('The model called its work done without having opened sum.html: asked it to open it first.')).toBeVisible()
+    await expect(page.getByText('3 errors', { exact: true })).toBeVisible()
+    await expect(page.getByText('no errors', { exact: true })).toHaveCount(3)
+    // The model may call it done. The user hears of its last try.
+    await expect(page.getByText('script failed', { exact: true })).toBeVisible()
+    await expect(page.getByText('When the model last opened sum.html, its script failed, perhaps only because its window cannot load what is outside the project.')).toBeVisible()
+    await page.screenshot({ path: 'test-results/02g-page.png' })
+
+    const results = (model.requests.at(-1)!['messages'] as { role: string; content: string }[]).filter((m) => m.role === 'tool').map((m) => m.content)
+    // An error comes with the line it happened on, but only out of a file that the page was given.
+    expect(results[1]).toMatch(
+      /^Opened sum\.html\. 3 errors:\n- Uncaught TypeError: Cannot read properties of null \(reading 'focus'\) \(sum\.html:5\)\n  5: document\.querySelector\('#gone'\)\.focus\(\)\n  Here document\.querySelector\('#gone'\) is null\.\n- Uncaught \S+hosts \(\S+hosts:1\)\n- Uncaught 50% \(50%:1\)\n\n/
+    )
+    expect(results[1]).toContain(`since this window reaches nothing outside the project, which may be behind an error above:\n- ${outside.url}/models`)
+    expect(results[1]).toContain('Title: Sum\n#q: 20 + 3\n[text field #a = ""] [button #ok "OK"]\n#say: (empty)')
+    // Typed like a user: the field has the focus, and hears each key.
+    expect(results[3]).toMatch(/^Opened sum\.html\. No errors\.[\s\S]*The script returned: Type a number\. Right, after 2 keys!\nWork out[^\n]*\n\nThe page now shows:[\s\S]*\[text field #a = "23"\]/)
+    // Its steps are waited for, one after the other.
+    expect(results[4]).toMatch(/The script returned: started\nIt returned before it was done:[^\n]*\n\nThe page now shows:[\s\S]*\[text field #a = "24"\][\s\S]*#say: Type a number\. Wrong\./)
+    // Typing adds to what a field holds, and a model may not think of that. Keys such as Enter add nothing.
+    const added = 'It typed into a field that held text already, and type adds to that text'
+    expect(results[5]).toContain(`The script returned: Type a number. Right, after 2 keys!\n${added}`)
+    expect(results[3]).not.toContain(added)
+    expect(outside.requests).toEqual([])
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+  } finally {
+    await Promise.all([model.close(), outside.close()])
+  }
+})
+
 test('the form for a new profile follows the engine and the model', async () => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: 'Add profile' }).click()

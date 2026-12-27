@@ -40,15 +40,41 @@ export const startNow = (idle: number): string => `${idle} requests in this turn
 export const goOn = (idle: number): string =>
   `${idle} requests in this turn without a Write or Edit. If the task needs more changes and you know enough, go on with them now, a part at a time. If it needs none, give your answer.`
 
-/** A few requests before the last: what to use them for, and how the transcript puts it. */
-export const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
+/** File names as a sentence lists them: "a.html, b.html and c.html". */
+export const listed = (names: string[]): string => names.join(', ').replace(/, ([^,]*)$/, ' and $1')
+
+/** In the result of a change to a page, or to a file that it loads: nobody has opened it since. */
+export const openSoon = (pages: string[]): string =>
+  `Nobody has opened ${listed(pages)} since this change. As soon as all the files of the page are written, open it with OpenPage and use it with script the way its user will. Do that before you go on to other files.`
+
+/** After an answer that calls the work done, with pages in it that nobody has opened since they changed. */
+export const openFirst = (pages: string[]): string =>
+  `You have not opened ${listed(pages)} since you last changed ${pages.length > 1 ? 'them' : 'it'}. Do that before you call the work done: open the page with OpenPage, ` +
+  'use it with script the way its user will, and fix what does not work. If it cannot run there, because it needs a server or a build step, say so in your answer.'
+
+/** A few requests before the last: what to use them for, and how the transcript puts it. `pages`: those nobody has opened since they changed. */
+export const fewLeft = (done: Done, pages: string[]): [text: string, notice: string] =>
+  done === 'begun' && pages.length
+    ? [
+        `Nobody has opened ${listed(pages)} since the last change, so nobody knows whether it works. Before anything else that is left, open it now with OpenPage, use it with script the way its user will, and fix what does not work. ` +
+          'Then end with a short summary: what you changed, what works, and what is left.',
+        `open ${listed(pages)}, fix what does not work and sum up`
+      ]
+    : FEW_LEFT[done]
+
+const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
   begun: ['Use them to check your work (run the tests, if there are any) and end with a short summary: what you changed, what works, and what is left.', 'check its work and sum up'],
   nothing: [`Nothing is written yet. ${BEGIN}`, 'begin, or to answer'],
   plan: ['Look up only what you still need, and end with your plan, or your answer.', 'finish its plan']
 }
 
-/** The last request: what to end with. */
-export const LAST_REQUEST: Record<Done, [text: string, notice: string]> = {
+/** The last request: what to end with. `pages`: those nobody has opened since they changed. */
+export const lastRequest = (done: Done, pages: string[]): [text: string, notice: string] => {
+  const [text, notice] = LAST_REQUEST[done]
+  return [pages.length ? `${text} Say, too, that nobody has opened ${listed(pages)} since the last change.` : text, notice]
+}
+
+const LAST_REQUEST: Record<Done, [text: string, notice: string]> = {
   begun: ['reply with a short summary of what you changed, what works, and what is left.', 'its summary'],
   nothing: [
     'nothing was written in this turn. If the task needs no changes, give your answer. If it does, say what the next turn needs: what you learned (files, names and patterns to follow), and the steps to take.',

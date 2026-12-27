@@ -40,7 +40,8 @@ export const WIDGET_NAMES = [
   'next-step',
   'whole-function',
   'streak-merge',
-  'hedge-finder'
+  'hedge-finder',
+  'type-or-set'
 ] as const
 
 export type WidgetName = (typeof WIDGET_NAMES)[number]

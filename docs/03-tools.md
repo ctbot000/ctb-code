@@ -26,8 +26,9 @@ the tool, not just what it does. Models follow these closely.
 
 ## CTB Code's tools
 
-CTB Code offers seven tools, named and shaped like Claude Code's so the lanes
-are comparable ([tools/index.ts](../src/main/tools/index.ts)):
+CTB Code offers eight tools. All but `OpenPage` are named and shaped like
+Claude Code's, so the lanes are comparable
+([tools/index.ts](../src/main/tools/index.ts)):
 
 | Tool | Kind | What it does |
 |---|---|---|
@@ -37,6 +38,7 @@ are comparable ([tools/index.ts](../src/main/tools/index.ts)):
 | Edit | edit | replace an exact string in a file |
 | Write | edit | create or overwrite a file |
 | Bash | exec | run a shell command ([bash.ts](../src/main/tools/bash.ts)) |
+| OpenPage | read | open a web page of the project in a hidden window, and use it ([page.ts](../src/main/tools/page.ts)) |
 | TodoWrite | meta | keep a visible task list |
 
 Each tool declares its *kind*, which the permission gate uses: reading is
@@ -125,6 +127,45 @@ no language. A model that is shown the first half of a function may make up
 the other half: [the book](../book/context-for-a-long-task.md) has the game
 that broke that way.
 
+## Opening a page
+
+A model that has built a web page can read its code and test its parts, and
+still not know whether the page works. `OpenPage` opens it in a window that
+nobody sees. Back come the errors, each with the line of code it happened on
+and, where it can be told, with what was null there
+([quoteLine](../src/main/tools/page.ts#export%20function%20quoteLine)). Then
+comes the page as text, with the ids of what can be used. A `script` can use the
+page, and the answer says what came of it.
+
+The script has `userEvent`, from
+[Testing Library](https://testing-library.com/docs/user-event/intro), which
+clicks and types as a person does, one key after the other, and refuses what
+no person could do, such as pressing a button that lies behind something
+([page-user.js](../src/main/page-user.js)). Models like to put a value into
+a field in one go. A page can take that well, and a person's typing badly, so
+the answer to such a script says that typing is still untried.
+[The book](../book/checking-the-work.md) has the pages that showed it.
+
+A script may take 90 seconds, enough to watch a clock of a minute run out. It
+is waited for even where its steps are in a function or a timer. The answer
+says in words what a small model takes for good news: a script that came back
+too early or did nothing, and one that only looked at the page. It also asks
+the model to work out what each value should be, and to compare
+([describePage](../src/main/tools/page.ts#export%20function%20describePage)).
+
+The page runs code that nobody has looked at, and you are not asked first. So
+its window is sealed ([open-page.ts](../src/main/open-page.ts)). It gets the
+files of the lane's folder, from the app itself and not over the network, and
+every other address is refused. It cannot change a file, keep anything, open
+a window or ask for a permission. And to Chromium the script is no user, so
+the page cannot get at your clipboard or your files.
+
+A page that needs a build step or a server of its own does not run there, and
+the answer says so. What the build writes does.
+
+The loop knows which pages have changed since they were last opened, and asks
+for them ([The agent loop](02-the-agent-loop.md)).
+
 ## When a model writes a tool call as text
 
 Small open models sometimes *write* a call instead of making one:
@@ -153,5 +194,7 @@ models.
   decision, and the exact result returned to the model.
 - In the Trace tab, filter to `tool` entries: each shows how many characters
   went back into the conversation.
+- Ask a lane for a small web page, and expand its `OpenPage` card: the script
+  it used the page with, and what it was told.
 
 Next: [Permissions](04-permissions.md).

@@ -92,7 +92,9 @@ The agent runs commands on your machine. In the default permission mode it
 asks before every edit and every command that is not plainly read-only;
 *Bypass permissions* runs everything without asking. Commands get an
 environment with API keys and tokens removed, and file tools cannot reach
-outside the lane's workspace. See [Permissions](docs/04-permissions.md).
+outside the lane's workspace. A web page that an agent opens to check its work
+runs in a hidden window that reaches nothing but that workspace. See
+[Permissions](docs/04-permissions.md) and [Tools](docs/03-tools.md).
 
 ## Tests
 

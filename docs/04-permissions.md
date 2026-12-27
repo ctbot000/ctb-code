@@ -5,7 +5,7 @@ agent, in code you can read: [permissions.ts](../src/main/agent/permissions.ts).
 CTB Code's gate asks the same questions as Claude Code, in this order:
 
 ```
- 1. Is the tool read-only (Read, Glob, Grep, Todo)? → allow: looking is harmless
+ 1. Is the tool read-only (Read, Glob, OpenPage…)? → allow: looking is harmless
  2. Is the lane in "Bypass permissions"?           → allow everything
  3. Is the lane in "Plan mode"?                    → deny anything that changes things
  4. Does an "always allow" rule match?             → allow
@@ -17,6 +17,10 @@ CTB Code's gate asks the same questions as Claude Code, in this order:
 The tool card shows which step decided (*Permission: read-only tool*,
 *rule Bash(npm test:\*)*, *you approved*), and the Trace tab records every
 decision.
+
+`OpenPage` counts as reading, though the page it opens runs code that the
+model wrote. The window it opens it in is sealed: that code can change nothing,
+and reaches nothing but the lane's folder ([Opening a page](03-tools.md)).
 
 ## Modes
 

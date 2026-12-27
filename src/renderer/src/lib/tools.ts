@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Bot,
   FilePlus,
   FileText,
@@ -24,6 +25,7 @@ const ICONS: Record<string, LucideIcon> = {
   BashOutput: SquareTerminal,
   Glob: Search,
   Grep: Search,
+  OpenPage: AppWindow,
   TodoWrite: ListTodo,
   Task: Bot,
   Agent: Bot,

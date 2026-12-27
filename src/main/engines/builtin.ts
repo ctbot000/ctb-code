@@ -4,9 +4,11 @@ import type { Message } from '../agent/conversation'
 import { PermissionGate } from '../agent/permissions'
 import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
+import { openPage } from '../open-page'
 import { createProvider, isZai } from '../providers/registry'
 import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
+import { openPageTool } from '../tools/page'
 import type { Engine, LaneHost } from './types'
 
 // The built-in engine: CTB Code's own agent loop, for any model API.
@@ -14,6 +16,9 @@ import type { Engine, LaneHost } from './types'
 // It wires the pieces together: a Provider for the lane's model (with a wire
 // tap, so the inspector sees every HTTP request), the tools, the permission
 // gate, and the system prompt. The loop itself lives in ../agent/loop.ts.
+
+/** The tools of every lane. A page needs the app's own browser to open in, which the unit tests do without. */
+const LANE_TOOLS = process.versions.electron ? [...TOOLS, openPageTool(openPage)] : TOOLS
 
 interface BuiltinState {
   history: Message[]
@@ -72,7 +77,7 @@ export class BuiltinEngine implements Engine {
     const loop = new AgentLoop(
       {
         provider,
-        tools: TOOLS,
+        tools: LANE_TOOLS,
         cwd: workdir.path,
         system: () =>
           buildSystemPrompt({
@@ -106,11 +111,11 @@ export class BuiltinEngine implements Engine {
     host.trace({
       kind: 'note',
       title: `Built-in agent loop ready: ${provider.endpoint()}`,
-      summary: `${TOOLS.length} tools · window ${profile.contextWindow} tokens · ${canTrimHistory ? 'may shorten old tool results and file writes' : 'history replayed unchanged (reasoning is signed or preserved)'}`,
+      summary: `${LANE_TOOLS.length} tools · window ${profile.contextWindow} tokens · ${canTrimHistory ? 'may shorten old tool results and file writes' : 'history replayed unchanged (reasoning is signed or preserved)'}`,
       data: {
         endpoint: provider.endpoint(),
         model: profile.model,
-        tools: TOOLS.map((tool) => ({ name: tool.name, kind: tool.kind })),
+        tools: LANE_TOOLS.map((tool) => ({ name: tool.name, kind: tool.kind })),
         hiddenFromCommands: removedForTools()
       }
     })

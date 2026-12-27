@@ -113,6 +113,10 @@ function registerIpc(): void {
 }
 
 app.setName('CTB Code')
+// Chromium needs no addresses from the internet: the app's page is local, and
+// model servers are called from Node. Without this, a page that a model opens
+// (open-page.ts) could still have names looked up, and put text into them.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1')
 // Tests (and anyone who wants a second, separate setup) can point the app at
 // another data folder.
 if (process.env['CTB_CODE_USER_DATA']) app.setPath('userData', process.env['CTB_CODE_USER_DATA'])
@@ -125,7 +129,7 @@ void app.whenReady().then(() => {
   registerIpc()
   createWindow()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (!window) createWindow()
   })
 })
 

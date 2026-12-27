@@ -17,8 +17,8 @@ them into the system message, inside `<tools>` tags, together with
 instructions on how to call them ([One long prompt](one-long-prompt.md)
 shows the text).
 
-They are paid for like everything else in the prompt. CTB Code's seven tools
-take about 1,500 tokens, so a 40-request turn sends some 60,000 tokens of
+They are paid for like everything else in the prompt. CTB Code's eight tools
+take about 1,800 tokens, so a 40-request turn sends some 70,000 tokens of
 tool schemas, most of them from the cache.
 
 ## Asking to use one

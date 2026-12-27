@@ -11,7 +11,7 @@ const STEPS = [
     title: 'Offered',
     who: 'CTB Code',
     color: SERIES.other,
-    say: 'Every request carries the schemas of the seven tools. This is Read’s, as the run sent it.',
+    say: 'Every request carries the schemas of all the tools. This is Read’s, as the run sent it.',
     text: `{
  "type": "function",
  "function": {

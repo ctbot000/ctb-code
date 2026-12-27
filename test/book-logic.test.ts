@@ -12,6 +12,7 @@ import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
 import { didNext, filesBetween, filesRead, GROUPS, inPrompt, planIn, readNext, stays, wroteAt, type Stay } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
+import { isRight, qwenConverter, rightFor, type Name } from '../src/renderer/src/book/logic/converter'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
@@ -72,6 +73,35 @@ describe('streaks', () => {
   })
   it('does not join runs with a day between them', () => {
     expect(joinRuns(dailyOf([1, 2]), dailyOf([4]))).toEqual({ day: 4, run: 1 })
+  })
+})
+
+describe("Qwen's converter", () => {
+  /** The page it runs in: two fields, each with what the other one shows after every key. */
+  const open = () => {
+    const field = () => Object.assign(new EventTarget(), { value: '' })
+    const fields: Record<Name, EventTarget & { value: string }> = { celsius: field(), fahrenheit: field() }
+    qwenConverter({ getElementById: (id) => fields[id as Name] })
+    return (name: Name, texts: string[]) =>
+      texts.map((text) => {
+        fields[name].value = text
+        fields[name].dispatchEvent(new Event('input'))
+        return fields[name === 'celsius' ? 'fahrenheit' : 'celsius'].value
+      })
+  }
+  it('works for a script that sets a value in one go, as its own did', () => {
+    const page = open()
+    expect(page('celsius', ['100'])).toEqual(['212'])
+    expect(page('fahrenheit', ['32'])).toEqual(['0'])
+  })
+  it('takes the first key of a person, and no other', () => {
+    const shown = open()('celsius', ['1', '10', '100'])
+    expect(shown).toEqual(['33.8', '33.8', '33.8'])
+    expect(['1', '10', '100'].map((text, i) => isRight(shown[i]!, rightFor('celsius', text)))).toEqual([true, false, false])
+  })
+  it('is measured against the right answers', () => {
+    expect([rightFor('celsius', '37.5'), rightFor('fahrenheit', '100'), rightFor('celsius', '')]).toEqual(['99.5', '37.78', ''])
+    expect([isRight('0', '0'), isRight('', ''), isRight('0', ''), isRight('', '0'), isRight('33.33', '33.34')]).toEqual([true, true, false, false, true])
   })
 })
 

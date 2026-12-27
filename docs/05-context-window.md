@@ -16,7 +16,7 @@ request:
 | Part | Size | Changes? |
 |---|---|---|
 | System prompt ([system-prompt.ts](../src/main/agent/system-prompt.ts)) | ~400 tokens, plus the project's CLAUDE.md or AGENTS.md | no |
-| Tool schemas (7 tools) | ~1,500 tokens | no |
+| Tool schemas (8 tools) | ~1,800 tokens | no |
 | Conversation | grows | with every call and result |
 
 Claude Code carries much more before you type a word. Measured in one run

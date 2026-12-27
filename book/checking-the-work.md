@@ -163,6 +163,129 @@ reads. Haiku had said so itself: it had not opened the page. So open it, and
 do what its user will do. Type what a child would type, and read every line
 that a child will read.
 
+## Have the agent open it, too
+
+Two more models built that game, each on CTB Code's own loop. ornith's page
+shows a sum and counts down, and does nothing with an answer. Qwen4-35B-A3B's
+stops at an error as it loads, since its script asks for an element that the
+page does not have ([Context for a long task](context-for-a-long-task.md) has
+both turns). Both had run the file with the sums, and it was right. Neither had
+opened the page. There was no tool for it.
+
+Now there is one. `OpenPage` opens a page in a window that nobody sees. It tells
+the model what went wrong, and what the page shows ([Tools](../docs/03-tools.md)).
+
+But a model does not use a tool just because it has one. So both turns were
+played again from their recordings, up to the page. From there the model went on
+by itself, for the last seven or eight requests:
+
+| | Qwen opened its page | ornith opened its page |
+|---|---|---|
+| Asked at the end, without the tool | 0 of 3 | 0 of 2 |
+| Asked at the end, with the tool | 1 of 3 | 0 of 1 |
+| Asked in the result of the `Write`, with the tool | 22 of 22 | 8 of 8 |
+
+These are few tries, but they all point one way. When the turn was nearly over,
+the models had other things on their list: a card for the home page, the
+test page, the styles. They did those. When the same result that says *"Created
+addspeed.html"* also says that nobody has opened it, opening it comes first, or
+soon after ([openSoon](../src/main/agent/reminders.ts#export%20const%20openSoon)).
+
+None of the five games that Qwen did not open works when it is played with real
+keys. Of the 23 that it opened, 19 do. One it opened with its last request but
+one, and had none left to mend it. One has a slip in the repair, and Qwen did not
+open it again. And in two it read the error and mended the wrong thing.
+
+The error was *"Cannot read properties of null (reading 'querySelector')"*, on
+line 186. Qwen guessed what stands there: *"The form lacks an
+`id="answer-form"`"*. The form has one. So Qwen got that moment again, with more
+under the error:
+
+| Under the error | Qwen mended something else |
+|---|---|
+| Nothing | 5 of 6 |
+| `186: el.card.querySelector('form').hidden = false;` | 1 of 14 |
+| The line, and *"Here el.card is null."* | 0 of 8 |
+
+`OpenPage` says both now
+([quoteLine](../src/main/tools/page.ts#export%20function%20quoteLine)), and all
+six games that Qwen has opened since then work.
+
+## Opening is not using
+
+ornith opened its page every time, too, and at first it did no more. It saw a sum
+and a running clock, and the only error was a missing stylesheet. *"The page
+works correctly"*, it wrote. So the result says now when a page was only looked
+at: *"This opened the page and did not use it."*
+
+Told that, ornith typed an answer, and saw what is wrong: *"after clicking submit
+with 25, nothing changed"*. It never mended it. In one try it put the blame on
+the missing stylesheet. In another it blamed its own test: *"My verification test
+has a timing issue."* That test had failed four times by then, with the score
+still at 0, and the summary says that *"streak and stats update"*. In a third it
+found the cause, with its very last request: *"I suspect I forgot to call
+`renderFeedback`"*. It had.
+
+A model can see a fault and talk itself out of it. So when the last opening of a
+page went wrong, CTB Code tells you itself, right under the model's answer:
+*"When the model last opened adddle.html, it had 1 error and its script failed,
+so it may not work"* ([faults](../src/main/agent/pages.ts#get%20faults)).
+
+## A script is not a person
+
+Then Qwen got a small task: a page that turns Celsius into Fahrenheit and back
+while you type. It wrote the page, opened it, ran a script that put 100 into one
+field and read 212 in the other, and called the page *"done and verified
+working"*. Nobody can type in it:
+
+```widget type-or-set
+The converter that Qwen wrote. Type 100 in Celsius, one key after the other.
+Then set it to 100 in one go, as Qwen's script did.
+```
+
+The page has a guard, which is to keep the two fields from setting each other
+off:
+
+```js
+celsiusInput.addEventListener("input", () => {
+  if (activeField === "celsius") return; // don't fight the typist
+  activeField = "celsius";
+```
+
+The first key shuts it, and only leaving the field opens it again. A person who
+types 100 presses three keys, so the page turns 1 °C into Fahrenheit, and leaves
+it there. The script made one change, and never met the guard. Of the first eight
+converters that Qwen wrote, three have a guard that shuts out the typist, and two
+of the three had passed a script of its own.
+
+So the script in `OpenPage` has hands now. `userEvent`, from [Testing
+Library](https://testing-library.com/docs/user-event/intro), types one key after
+the other, and does not press a button that lies behind something. A script that
+still sets a value is told that typing is untried.
+
+## Seeing is not noticing
+
+With hands, a script showed the next fault, and Qwen did not see it. In that
+converter only the field that you use first works. Qwen typed 20 into Celsius,
+and Fahrenheit showed 68. It typed 32 into Fahrenheit, and Celsius still showed
+20, where 0 belongs. Then it called the work done: *"I tested it in the page:
+typing 20 in Celsius shows 68 in Fahrenheit, and typing 32 in Fahrenheit shows 20
+in Celsius."*
+
+So it got the same moment again, 18 times, with and without one more sentence
+under the result:
+
+| Under the result | Qwen went after the fault |
+|---|---|
+| Nothing | 1 of 6 |
+| *"Is each value what it should be?"* | 4 of 6 |
+| *"Work out what each value should be, and compare."* | 5 of 6 |
+
+Either sentence helped, and six tries cannot tell which one is better. `OpenPage`
+says the second now, since a question can be answered with a yes. Under a result
+that was right it did no harm. In six tries Qwen changed nothing, and in two of
+them it tested some more.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
@@ -172,18 +295,24 @@ that a child will read.
    and a passing one may be too kind.
 3. **Search the reasoning** for *presumably*, *should*, *probably* and
    *I assume*. Check each one.
-4. **Try the feature where it is used**, under each way the program can be
-   set up: logged in and not, on a touch screen, in another language. Read
-   what it says, too.
-5. **Look for state that is merged** or copied, and check the rule for each
+4. **Read the numbers in its summary**, and work out what each should be. The
+   proof of a fault may stand there, next to the word *verified*.
+5. **Try the feature where it is used**, under each way the program can be
+   set up: logged in and not, on a touch screen, in another language. Use your
+   own hands, and read what it says, too.
+6. **Look for state that is merged** or copied, and check the rule for each
    field.
-6. **Check what ran**: which build of the harness, and whether the task can
+7. **Check what ran**: which build of the harness, and whether the task can
    be done as it was asked.
 
 ## Try it
 
 - Open a finished lane's **Changes** tab and read the diff before its last
   answer. Then read the answer. What does it leave out?
+- Ask a local lane for a small web page, and open its `OpenPage` cards. Did its
+  script use the page, or only look at it? What came back, and what did the
+  model make of that? If the last opening went wrong, a line under its answer
+  says so.
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
 - Rest the pointer on a message you sent, to see when it went out and

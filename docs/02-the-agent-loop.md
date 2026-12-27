@@ -59,11 +59,22 @@ often write *"I'll fix the file now."* and then stop — words, but no tool
 call, so the loop ends. CTB Code points it out in the transcript, but does not
 paper over it: watching it happen is the lesson.
 
-There is one exception. When the loop itself asked for words, such as what the
-model has learned before old results go
-([The context window](05-context-window.md)), an answer with nothing but those
-does not end the turn. The loop asks for the next step, or for the final answer
-([STEP_NOW](../src/main/agent/reminders.ts#export%20const%20STEP_NOW)).
+There are two exceptions:
+
+- When the loop itself asked for words, such as what the model has learned
+  before old results go ([The context window](05-context-window.md)), an
+  answer with nothing but those does not end the turn. The loop asks for the
+  next step, or for the final answer
+  ([STEP_NOW](../src/main/agent/reminders.ts#export%20const%20STEP_NOW)).
+- When the model has changed a web page, and nobody has opened it since, the
+  loop asks it to do that first, and to fix what does not work
+  ([askToOpen](../src/main/agent/loop.ts#private%20askToOpen)). It asks once
+  for each change, and takes no for an answer: a page may need a server.
+  The result of the change has asked for it, too, and so does the reminder
+  near the end of a turn. After the turn, CTB Code names the pages that nobody
+  opened, and those that had an error or a script that failed when they were
+  last opened, whatever the model's own summary says
+  ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages)).
 
 ## 5. Permit
 
@@ -95,7 +106,8 @@ over at step 1, with a slightly longer conversation.
   to reply with its summary instead of calling tools
   ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). If
   nothing is written by then, there is no work to check. Then it asks the
-  model to begin, or to answer.
+  model to begin, or to answer. If a changed page is still to be opened, that
+  comes before anything else.
 - **Reading without end.** The same method steps in when 20 requests went by
   without a Write or Edit, and again every 10 while nothing is written at
   all. *"Start now"* alone does not help a small model that wants one more

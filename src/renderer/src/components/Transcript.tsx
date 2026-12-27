@@ -142,6 +142,7 @@ function ToolCard({ item, sessionId, laneId, workdir }: { item: ToolItem; sessio
             <span className="text-ok">+{item.display.added}</span> <span className="text-bad">−{item.display.removed}</span>
           </span>
         )}
+        {item.display?.kind === 'page' && <PageResult {...item.display} />}
         {item.durationMs !== undefined && <span className="shrink-0 text-[11px] text-faint">{formatDuration(item.durationMs)}</span>}
         <Badge tone={STATUS_TONE[item.status]}>
           {live && <Spinner className="h-2.5 w-2.5" />}
@@ -190,10 +191,23 @@ function ToolCard({ item, sessionId, laneId, workdir }: { item: ToolItem; sessio
   )
 }
 
+function PageResult({ errors, scriptFailed }: { errors: number; scriptFailed: boolean }) {
+  const wrong = [errors && `${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'script failed'].filter(Boolean).join(', ')
+  return <span className={clsx('shrink-0 text-[11.5px]', wrong ? 'text-bad' : 'text-ok')}>{wrong || 'no errors'}</span>
+}
+
 function ToolInput({ name, input }: { name: string; input: unknown }) {
   const record = (input ?? {}) as Record<string, unknown>
   if (typeof record['command'] === 'string') {
     return <pre className="overflow-x-auto rounded-lg bg-code p-2 font-mono text-[12px] whitespace-pre-wrap">$ {record['command']}</pre>
+  }
+  if (name === 'OpenPage' && typeof record['script'] === 'string') {
+    return (
+      <div>
+        <div className="mb-1 text-[11.5px] text-muted">The model used the page with this script:</div>
+        <pre className="overflow-x-auto rounded-lg bg-code p-2 font-mono text-[12px] whitespace-pre-wrap">{record['script']}</pre>
+      </div>
+    )
   }
   if (name === 'ExitPlanMode' && typeof record['plan'] === 'string') {
     return (

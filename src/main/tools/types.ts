@@ -9,7 +9,7 @@ import type { ToolSpec } from '../providers/types'
 
 /**
  * How a tool touches the world, which decides how the permission gate treats it:
- * - read: only looks (Read, Glob, Grep) — runs without asking, in parallel
+ * - read: only looks (Read, Glob, Grep, OpenPage) — runs without asking, in parallel
  * - edit: changes files inside the workspace (Write, Edit)
  * - exec: runs arbitrary commands (Bash) — the riskiest
  * - meta: only changes the agent's own state (TodoWrite)

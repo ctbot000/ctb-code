@@ -129,6 +129,8 @@ export type ToolDisplay =
   | { kind: 'file'; path: string; lines: number; startLine: number }
   | { kind: 'command'; exitCode: number | null; durationMs: number }
   | { kind: 'todos'; todos: TodoItem[] }
+  /** A page that was opened: the files of the project it asked for, itself included, how many errors it had, whether the model's script failed, and whether it asked for anything outside the project, which it did not get. */
+  | { kind: 'page'; path: string; files: string[]; errors: number; scriptFailed: boolean; wantsMore: boolean }
 
 export interface TurnStats {
   /** Model requests made during the turn (the loop's iterations). */

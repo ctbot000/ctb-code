@@ -9,7 +9,7 @@ import { Note, SERIES, tint } from '../kit'
 // for a call written as JSON in an answer that had none, for a tool the
 // request offered.
 
-const TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'TodoWrite'])
+const TOOLS = new Set(['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'OpenPage', 'TodoWrite'])
 
 const EXAMPLES = [
   {
@@ -91,8 +91,8 @@ export default function CallParser() {
         </div>
       </div>
       <Note>
-        Edit the text to see what each parser makes of it. The offered tools are CTB Code&apos;s seven: Read, Grep, Glob, Bash, Edit, Write and
-        TodoWrite. JSON that names another tool is left alone, and JSON that does not parse is refused rather than guessed at.
+        Edit the text to see what each parser makes of it. The offered tools are CTB Code&apos;s eight: Read, Grep, Glob, Bash, Edit, Write,
+        OpenPage and TodoWrite. JSON that names another tool is left alone, and JSON that does not parse is refused rather than guessed at.
       </Note>
     </div>
   )
