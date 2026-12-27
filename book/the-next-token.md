@@ -91,6 +91,29 @@ repeatable. Your request is computed together with other people's, and the
 arithmetic of one batch is not exactly that of the next, so the scores
 themselves can differ slightly from one request to another.
 
+## A slip that comes back
+
+What stands in the prompt makes itself likelier to be written again, and more so
+each time it is repeated
+([Xu and others, 2022](https://arxiv.org/abs/2206.02369)). That goes for a
+model's own slips. In a turn
+[on another computer](a-model-on-your-computer.md), Qwen4-35B-A3B gave a test a
+Korean title: *with the same seed, the same order of problems*. For *seed* it
+wrote 시ード. The word is 시드: its second half had come out in Japanese letters.
+
+It saw the slip, and set out to mend it. Most of the next 14 requests, of the
+turn's 40, went into that. In six of them it wrote the title anew, and each time
+the slip was back. By then the wrong word stood in its prompt 17 times. In the
+end it gave the test another title, which makes no sense.
+
+It knows the word. When it searched the file for 시드, it spelled it right. Asked
+for the word outside the turn, it was right 12 times out of 12, and four of those
+were to mend that very line. But with the turn's prompt in front of it, sent
+again five times, it wrote the title twice, and both had the slip.
+
+So when an agent makes one slip over and over, another try helps little. A new
+session may, since none of the old tries are in its prompt.
+
 ## How an answer ends
 
 The vocabulary has special tokens that are not text. One of them means

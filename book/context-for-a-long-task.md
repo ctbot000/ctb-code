@@ -368,6 +368,29 @@ A fifth is a compromise. With a tenth, 16 of 100 still ended inside a function.
 Going by blank lines alone it was 30, since people leave them inside functions,
 too.
 
+## What the model writes stays
+
+A trim takes out what tools returned. What the model wrote stays, and in a small
+window that can be most of the prompt. Qwen4-35B-A3B got the addition game, too,
+[on another computer](a-model-on-your-computer.md) whose memory left the lane a
+window of 28,269 tokens. It wrote the game's logic and the tests for it, and then
+mended both.
+
+Six of its last eight requests began with a trim. Each took out a result or two,
+and left 19,100 to 22,400 tokens, where the loop aims for 8,500. There was
+nothing more to take:
+
+| In the conversation, at the last request | Characters |
+|---|---|
+| The model's calls, with every file and script in them | 43,000 |
+| What the tools returned | 5,100 |
+| What the model said | 2,500 |
+| What it was told | 900 |
+
+The turn's 40 requests ended with 23 of 26 tests passing, and without a page to
+play on. The two files stood on the disk all the while, so their text could have
+gone from the prompt as an old result does. CTB Code does not do that yet.
+
 ## Try it
 
 - In a local lane's Trace tab, open the request after a *Trimmed* entry and

@@ -11,7 +11,7 @@ import type { ProviderError, StreamSink } from '../src/main/providers/types'
 const [GENERAL, CODING] = ZAI_OPENAI_URLS as [string, string]
 const NO_CREDIT = { error: { code: '1113', message: 'Insufficient balance or no resource package. Please recharge.' } }
 
-const sink: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
+const sink: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
 const refuse = (body: unknown) => Response.json(body, { status: 429, headers: { 'x-should-retry': 'false' } })
 
 /** Z.ai as `answer` has it, by endpoint; returns the endpoints asked. */
@@ -32,9 +32,10 @@ function profile(baseUrl = ''): ModelProfile {
   return { id: 'glm', label: 'GLM', description: '', engine: 'builtin', provider: 'openai', model: 'glm-5.4', baseUrl, apiKeyEnv: 'ZAI_TEST_KEY', contextWindow: 1_000_000, maxOutputTokens: 100 }
 }
 const tap = { request() {}, response() {} }
+const settings = { servers: [] } as unknown as AppSettings
 
 async function errorOf(p: ModelProfile): Promise<ProviderError> {
-  const provider = await createProvider(p, {} as AppSettings, tap)
+  const provider = await createProvider(p, settings, tap)
   return provider.stream({ system: '', messages: [], tools: [], maxTokens: 1, signal: new AbortController().signal }, sink).then(
     () => Promise.reject(new Error('It answered.')),
     (e: ProviderError) => e
@@ -64,15 +65,15 @@ describe('code 1113', () => {
     let served = CODING
     const p = profile()
     const asked = zai((url) => (url === served ? Response.json({}) : refuse(NO_CREDIT)))
-    expect((await createProvider(p, {} as AppSettings, tap)).endpoint()).toBe(`POST ${CODING}/chat/completions`)
+    expect((await createProvider(p, settings, tap)).endpoint()).toBe(`POST ${CODING}/chat/completions`)
     // Found once, it is remembered…
     asked.length = 0
-    await createProvider(p, {} as AppSettings, tap)
+    await createProvider(p, settings, tap)
     expect(asked).toEqual([])
     // …until the plan ends, and the account has credit instead.
     served = GENERAL
     await errorOf(p)
-    expect((await createProvider(p, {} as AppSettings, tap)).endpoint()).toBe(`POST ${GENERAL}/chat/completions`)
+    expect((await createProvider(p, settings, tap)).endpoint()).toBe(`POST ${GENERAL}/chat/completions`)
   })
 
   it('from both endpoints, says the key can pay for nothing', async () => {

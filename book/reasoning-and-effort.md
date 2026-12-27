@@ -173,6 +173,7 @@ How much a model thinks can be set, but the settings differ:
 | Claude Sonnet 5.5 | `effort`, from `low` to `max`. The model decides for each request whether to think and for how long; effort moves that up or down. |
 | GLM-5.4 | A reasoning effort. Its thinking cannot be switched off. |
 | ornith-1.5:9b, in Ollama | `think`: on or off. |
+| Qwen4-35B-A3B, in oMLX | A level: `off`, `low`, `high` or `xhigh`. |
 
 For Claude, effort is a direction and not a budget: at a low setting the
 model still thinks about a hard problem, only less
@@ -181,10 +182,29 @@ For coding tasks that are spelled out, Anthropic suggests starting Sonnet 5.5
 at `medium`, which is what it ran at here. More is not always better. It
 costs more, takes longer, and leaves less room for the answer.
 
-In CTB Code, a profile for Claude or GLM has an *Effort* setting. A local
-model has none: when a model can think, CTB Code turns its thinking on
+In CTB Code, a profile for Claude, GLM or a model on a server of your own has
+an *Effort* setting. A model in Ollama has none: when it can think, CTB Code
+turns its thinking on
 ([ollama.ts](../src/main/providers/ollama.ts#think:%20request.think)), and
 off again only when it has used up a whole answer.
+
+Changing the level in the middle of a conversation can be dear. How does a model
+know its level? The template writes it into the prompt, and Qwen's writes it at
+the very start, before the instructions. Another level is another first line, so
+nothing after it can come from the cache
+([The window and the cache](the-window-and-the-cache.md)). We sent Qwen a
+conversation of 15,500 tokens on another Mac:
+
+| The same conversation | Time |
+|---|---|
+| For the first time | 44.8 s |
+| Again, with one more message | 2.7 s |
+| Again, at another level | 51.7 s |
+| Again, back at the first level | 1.6 s |
+
+So on a server of your own, a lane keeps the level of its profile from the first
+request to the last
+([reasoning_effort](../src/main/providers/openai.ts#reasoning_effort:%20this.effort)).
 
 ## Writing a task that needs less of it
 

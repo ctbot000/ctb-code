@@ -1,7 +1,7 @@
 import type { AppSettings, ModelProfile } from '@shared/types'
 import { ZAI_OPENAI_URLS } from '@shared/models'
 import { AnthropicProvider } from './anthropic'
-import { isLocalServer, patientFetch, PATIENT_TIMEOUT } from './local-server'
+import { isLocalServer, isOwnServer, patientFetch, PATIENT_TIMEOUT } from './local-server'
 import { OllamaProvider } from './ollama'
 import { NO_CREDIT, OpenAIProvider } from './openai'
 import type { Provider } from './types'
@@ -51,22 +51,40 @@ export async function findZaiEndpoint(apiKey: string): Promise<string> {
   throw new ProviderError('No Z.ai endpoint accepted the key.', problems.join('\n'))
 }
 
-export function apiKeyFor(profile: ModelProfile): string | undefined {
-  if (!profile.apiKeyEnv) return undefined
-  const value = process.env[profile.apiKeyEnv]
-  return value && value.trim() ? value.trim() : undefined
+/** The value of the environment variable that a profile or a server names for its key. */
+export function keyIn(variable: string | undefined): string | undefined {
+  return (variable && process.env[variable]?.trim()) || undefined
+}
+
+/** How a key gets to the app, which has the environment it was started with. */
+export const EXPORT_KEY = 'Export it in the shell you start CTB Code from, then restart the app.'
+
+/** The key for a profile, or undefined when it names no variable for one. One that is not set is an error: the server would only say that it wants a key. */
+export function apiKeyFor({ apiKeyEnv }: ModelProfile): string | undefined {
+  const key = keyIn(apiKeyEnv)
+  if (apiKeyEnv && !key) throw new ProviderError(`No API key: the environment variable ${apiKeyEnv} is not set.`, EXPORT_KEY)
+  return key
+}
+
+/** GLM on Z.ai, or on a server that passes its model on. The same model on a server of your own has none of Z.ai's extras. */
+export function isZai({ provider, baseUrl, model }: ModelProfile): boolean {
+  return provider === 'openai' && (!baseUrl || baseUrl.includes('z.ai') || (model.startsWith('glm-') && !isLocalServer(baseUrl)))
 }
 
 export async function createProvider(profile: ModelProfile, settings: AppSettings, tap: WireTap): Promise<Provider> {
-  // A local server may be silent for many minutes and still be at work. A
-  // hosted one streams all the time, so there five minutes of silence means
+  // A server of your own may be silent for many minutes and still be at work.
+  // A hosted one streams all the time, so there five minutes of silence means
   // that the connection is dead.
-  const local = profile.provider === 'ollama' || isLocalServer(profile.baseUrl)
-  const fetch = tracingFetch(tap, local ? patientFetch : undefined)
-  const timeout = local ? PATIENT_TIMEOUT : undefined
+  const own = profile.provider === 'ollama' || isOwnServer(profile.baseUrl, settings)
+  const fetch = tracingFetch(tap, own ? patientFetch : undefined)
+  const timeout = own ? PATIENT_TIMEOUT : undefined
   switch (profile.provider) {
-    case 'anthropic':
-      return new AnthropicProvider(profile.model, { baseURL: profile.baseUrl, apiKey: apiKeyFor(profile), fetch, timeout })
+    case 'anthropic': {
+      // Without a key, the SDK looks for your Anthropic login. That is not for another server.
+      const elsewhere = profile.baseUrl && !profile.baseUrl.includes('api.anthropic.com')
+      const apiKey = elsewhere ? (apiKeyFor(profile) ?? 'none') : keyIn(profile.apiKeyEnv)
+      return new AnthropicProvider(profile.model, { baseURL: profile.baseUrl, apiKey, fetch, timeout })
+    }
     case 'ollama':
       return new OllamaProvider(profile.model, {
         host: profile.baseUrl || settings.ollamaUrl,
@@ -74,9 +92,9 @@ export async function createProvider(profile: ModelProfile, settings: AppSetting
         fetch
       })
     case 'openai': {
-      const apiKey = apiKeyFor(profile)
-      const isZai = !profile.baseUrl || profile.baseUrl.includes('z.ai') || profile.model.startsWith('glm-')
-      if (isZai && !apiKey) {
+      const zai = isZai(profile)
+      const apiKey = zai ? keyIn(profile.apiKeyEnv) : apiKeyFor(profile)
+      if (zai && !apiKey) {
         throw new ProviderError(
           `No API key: the environment variable ${profile.apiKeyEnv || 'ZAI_API_KEY'} is not set.`,
           'Create a key at z.ai (a GLM Coding Plan key works), export it, and restart CTB Code from that shell.'
@@ -86,7 +104,8 @@ export async function createProvider(profile: ModelProfile, settings: AppSetting
       return new OpenAIProvider(profile.model, {
         baseURL,
         apiKey: apiKey ?? '',
-        flavor: isZai ? 'zai' : 'generic',
+        flavor: zai ? 'zai' : 'generic',
+        effort: profile.effort,
         fetch,
         timeout,
         // The plan ended or the credit ran out: ask both endpoints again next time.

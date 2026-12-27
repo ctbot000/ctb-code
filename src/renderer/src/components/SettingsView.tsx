@@ -1,8 +1,10 @@
 import clsx from 'clsx'
 import { CircleX, Pencil, Plus, RefreshCw, Settings, ShieldCheck, Trash } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { Connections } from '@shared/api'
 import { blankProfile, ollamaProfile, onServer, priceNote, withAddress, withModel, withPrice } from '@shared/profiles'
-import type { AppSettings, Effort, ModelProfile, ProviderStatus } from '@shared/types'
+import { isProfileOf, movedTo, serverProfile, tidyServer } from '@shared/servers'
+import type { AppSettings, Effort, ModelProfile, ModelServer } from '@shared/types'
 import { buildLabel, formatTokens } from '../lib/format'
 import { useStore } from '../state/store'
 import { EngineBadge } from './NewSession'
@@ -17,16 +19,13 @@ export function SettingsView() {
   const setSettings = useStore((s) => s.setSettings)
   const setError = useStore((s) => s.setError)
   const info = useStore((s) => s.info)
-  const [statuses, setStatuses] = useState<ProviderStatus[] | null>(null)
-  const [ollamaModels, setOllamaModels] = useState<string[]>([])
+  const [found, setFound] = useState<Connections | null>(null)
   const [editing, setEditing] = useState<ModelProfile | null>(null)
+  const [editingServer, setEditingServer] = useState<ModelServer | null>(null)
 
   const refresh = () => {
-    setStatuses(null)
-    void window.ctb.providerStatus().then((r) => {
-      setStatuses(r.statuses)
-      setOllamaModels(r.ollamaModels)
-    })
+    setFound(null)
+    void window.ctb.providerStatus().then(setFound)
   }
   useEffect(refresh, [])
 
@@ -46,7 +45,26 @@ export function SettingsView() {
     setEditing(null)
   }
 
-  const missingOllama = ollamaModels.filter((name) => !settings.profiles.some((p) => p.provider === 'ollama' && p.model === name))
+  // An app that was started before this page changed knows no servers yet.
+  const servers = settings.servers ?? []
+  const statusOf = (server: ModelServer) => found?.servers?.find((s) => s.id === server.id)
+
+  const saveServer = async (server: ModelServer) => {
+    const before = servers.find((s) => s.id === server.id)
+    setEditingServer(null)
+    await save({
+      ...settings,
+      servers: before ? servers.map((s) => (s === before ? server : s)) : [...servers, server],
+      profiles: before ? movedTo(settings.profiles, before, server) : settings.profiles
+    })
+    refresh()
+  }
+
+  const missingOllama = (found?.ollamaModels ?? []).filter((name) => !settings.profiles.some((p) => p.provider === 'ollama' && p.model === name))
+  const missingOnServers = servers.flatMap((server) => {
+    const { models = [], formats = [] } = statusOf(server) ?? {}
+    return models.flatMap((model) => formats.filter((format) => !settings.profiles.some((p) => isProfileOf(p, server, model, format))).map((format) => serverProfile(server, model, format)))
+  })
 
   return (
     <div className="flex h-full flex-col">
@@ -62,21 +80,33 @@ export function SettingsView() {
               <IconButton title="Check again" onClick={refresh}>
                 <RefreshCw size={13} />
               </IconButton>
+              <div className="ml-auto">
+                <Button size="sm" onClick={() => setEditingServer({ id: `server-${Date.now().toString(36)}`, name: '', url: '', apiKeyEnv: '' })}>
+                  <Plus size={13} /> Add server
+                </Button>
+              </div>
             </div>
-            {!statuses ? (
+            {!found ? (
               <div className="flex items-center gap-2 text-[13px] text-muted">
                 <Spinner /> Checking…
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                {statuses.map((s) => (
-                  <div key={s.id} className="rounded-xl border border-line bg-panel p-3">
-                    <div className="flex items-center gap-1.5 text-[13.5px] font-medium">
-                      {s.ok ? <ShieldCheck size={14} className="text-ok" /> : <CircleX size={14} className="text-bad" />}
-                      {s.label}
-                    </div>
-                    <div className="mt-1 text-[12px] leading-snug text-muted">{s.detail}</div>
-                  </div>
+                {found.statuses.map((s) => (
+                  <Connection key={s.id} {...s} />
+                ))}
+                {servers.map((server) => (
+                  <Connection key={server.id} label={server.name} ok={statusOf(server)?.ok ?? false} detail={statusOf(server)?.detail ?? 'Not asked yet.'}>
+                    <IconButton title={`Edit ${server.name}`} onClick={() => setEditingServer(server)}>
+                      <Pencil size={13} />
+                    </IconButton>
+                    <IconButton
+                      title={`Remove ${server.name}`}
+                      onClick={() => window.confirm(`Remove "${server.name}" from the list? Its profiles stay.`) && void save({ ...settings, servers: servers.filter((s) => s !== server) })}
+                    >
+                      <Trash size={13} />
+                    </IconButton>
+                  </Connection>
                 ))}
               </div>
             )}
@@ -109,11 +139,11 @@ export function SettingsView() {
                   onChange={(e) => void save({ ...settings, lanesTakeTurns: e.target.checked })}
                 />
                 <span>
-                  <span className="block text-[13.5px] font-medium">Lanes on the same local model take turns</span>
+                  <span className="block text-[13.5px] font-medium">Lanes on the same model of your own take turns</span>
                   <span className="block text-[12.5px] leading-snug text-muted">
-                    On (the default): one starts when the one before it is done, or waits for you. Ollama answers one request at a time, so side by side
-                    they would only wait for each other. Off: they share the model. That helps when your Ollama serves several requests at once
-                    (OLLAMA_NUM_PARALLEL).
+                    On (the default): one starts when the one before it is done, or waits for you. Side by side they would only slow each other down:
+                    Ollama answers one request at a time, and other servers divide their speed. Off: they share the model. That helps when your server
+                    gains from several requests at once, as vLLM does, or Ollama with OLLAMA_NUM_PARALLEL.
                   </span>
                 </span>
               </label>
@@ -168,6 +198,17 @@ export function SettingsView() {
                 ))}
               </div>
             )}
+            {missingOnServers.length > 0 && (
+              <div className="mb-3 rounded-xl border border-dashed border-line p-3 text-[12.5px]">
+                <span className="text-muted">On your servers but not in a profile: </span>
+                {missingOnServers.slice(0, OFFERS).map((profile) => (
+                  <button key={profile.id} onClick={() => setEditing(profile)} className="mr-1.5 mb-1 rounded-md bg-hover px-2 py-0.5 font-mono text-[12px] hover:bg-accent-soft">
+                    + {profile.label}
+                  </button>
+                ))}
+                {missingOnServers.length > OFFERS && <span className="text-muted">and {missingOnServers.length - OFFERS} more: use Add profile.</span>}
+              </div>
+            )}
             <div className="overflow-hidden rounded-xl border border-line">
               {settings.profiles.map((profile, i) => (
                 <div key={profile.id} className={clsx('flex items-center gap-3 bg-panel px-3.5 py-2.5', i > 0 && 'border-t border-line')}>
@@ -205,32 +246,84 @@ export function SettingsView() {
           )}
         </div>
       </div>
-      {editing && <ProfileEditor profile={editing} onCancel={() => setEditing(null)} onSave={saveProfile} />}
+      {editing && <ProfileEditor profile={editing} servers={servers} onCancel={() => setEditing(null)} onSave={saveProfile} />}
+      {editingServer && <ServerEditor server={editingServer} onCancel={() => setEditingServer(null)} onSave={(server) => void saveServer(server)} />}
     </div>
   )
 }
 
-function ProfileEditor({ profile, onCancel, onSave }: { profile: ModelProfile; onCancel: () => void; onSave: (p: ModelProfile) => void }) {
+/** How many models of your servers to offer as profiles. */
+const OFFERS = 20
+const FIELD = 'h-8 w-full rounded-lg border border-line bg-canvas px-2.5 text-[13px]'
+
+function Connection({ label, ok, detail, children }: { label: string; ok: boolean; detail: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-line bg-panel p-3">
+      <div className="flex items-center gap-1.5 text-[13.5px] font-medium">
+        {ok ? <ShieldCheck size={14} className="shrink-0 text-ok" /> : <CircleX size={14} className="shrink-0 text-bad" />}
+        <span className="truncate">{label}</span>
+        {children && <span className="-my-1 ml-auto flex">{children}</span>}
+      </div>
+      <div className="mt-1 text-[12px] leading-snug text-muted">{detail}</div>
+    </div>
+  )
+}
+
+function ServerEditor({ server, onCancel, onSave }: { server: ModelServer; onCancel: () => void; onSave: (server: ModelServer) => void }) {
+  const [draft, setDraft] = useState(server)
+  const tidy = tidyServer(draft)
+  const isName = /^([a-z_]\w*)?$/i.test(draft.apiKeyEnv.trim())
+  return (
+    <Modal title={server.url ? `Server: ${server.name}` : 'Add a server of your own'} onClose={onCancel}>
+      <div className="space-y-3 p-5 text-[12.5px]">
+        <p className="leading-snug text-muted">A computer of yours that runs models, with oMLX, LM Studio, vLLM, llama.cpp or Ollama on it. CTB Code asks it for its models.</p>
+        <label className="block">
+          <span className="mb-1 block text-muted">Name</span>
+          <input className={FIELD} value={draft.name} placeholder="e.g. Mac mini" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-muted">Address</span>
+          <input className={clsx(FIELD, 'font-mono')} value={draft.url} placeholder="e.g. http://192.168.0.10:8000" onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+          <span className="mt-1 block text-muted">{tidy && tidy.url !== draft.url.trim() ? `Taken as ${tidy.url}` : 'Any page of it will do, such as its dashboard.'}</span>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-muted">API key variable (name only; empty: it asks for no key)</span>
+          <input className={clsx(FIELD, 'font-mono')} value={draft.apiKeyEnv} placeholder="e.g. MY_SERVER_API_KEY" onChange={(e) => setDraft({ ...draft, apiKeyEnv: e.target.value })} />
+          <span className={clsx('mt-1 block', isName ? 'text-muted' : 'text-bad')}>
+            {isName ? 'The key itself stays in your shell: export it there under this name, and start CTB Code from it.' : 'This is no name of a variable. Do not type the key itself here.'}
+          </span>
+        </label>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button variant="primary" disabled={!tidy || !isName} onClick={() => tidy && onSave(tidy)}>
+          Save server
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+function ProfileEditor({ profile, servers, onCancel, onSave }: { profile: ModelProfile; servers: ModelServer[]; onCancel: () => void; onSave: (p: ModelProfile) => void }) {
   const [draft, setDraft] = useState<ModelProfile>(profile)
   const set = <K extends keyof ModelProfile>(key: K, value: ModelProfile[K]) => setDraft((d) => ({ ...d, [key]: value }))
-  const field = 'h-8 w-full rounded-lg border border-line bg-canvas px-2.5 text-[13px]'
   return (
     <Modal title={`Model profile: ${profile.label}`} onClose={onCancel}>
       <div className="grid grid-cols-2 gap-3 p-5 text-[12.5px]">
         <label className="col-span-2">
           <span className="mb-1 block text-muted">Label</span>
-          <input className={field} value={draft.label} onChange={(e) => set('label', e.target.value)} />
+          <input className={FIELD} value={draft.label} onChange={(e) => set('label', e.target.value)} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Engine</span>
-          <select className={field} value={draft.engine} onChange={(e) => setDraft(onServer(draft, profile, e.target.value as ModelProfile['engine'], draft.provider))}>
+          <select className={FIELD} value={draft.engine} onChange={(e) => setDraft(onServer(draft, profile, e.target.value as ModelProfile['engine'], draft.provider, servers))}>
             <option value="builtin">CTB loop (our own agent)</option>
             <option value="claude-agent-sdk">Claude Code harness (Agent SDK)</option>
           </select>
         </label>
         <label>
           <span className="mb-1 block text-muted">API format</span>
-          <select className={field} value={draft.provider} onChange={(e) => setDraft(onServer(draft, profile, draft.engine, e.target.value as ModelProfile['provider']))} disabled={draft.engine === 'claude-agent-sdk'}>
+          <select className={FIELD} value={draft.provider} onChange={(e) => setDraft(onServer(draft, profile, draft.engine, e.target.value as ModelProfile['provider'], servers))} disabled={draft.engine === 'claude-agent-sdk'}>
             <option value="anthropic">Anthropic Messages</option>
             <option value="openai">OpenAI Chat Completions</option>
             <option value="ollama">Ollama native</option>
@@ -238,19 +331,19 @@ function ProfileEditor({ profile, onCancel, onSave }: { profile: ModelProfile; o
         </label>
         <label>
           <span className="mb-1 block text-muted">Model id</span>
-          <input className={clsx(field, 'font-mono')} value={draft.model} onChange={(e) => setDraft(withModel(draft, e.target.value))} />
+          <input className={clsx(FIELD, 'font-mono')} value={draft.model} onChange={(e) => setDraft(withModel(draft, e.target.value))} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Base URL (empty: {draft.engine === 'claude-agent-sdk' ? 'your Claude Code login' : 'the default'})</span>
-          <input className={clsx(field, 'font-mono')} value={draft.baseUrl ?? ''} onChange={(e) => setDraft(withAddress(draft, e.target.value))} />
+          <input className={clsx(FIELD, 'font-mono')} value={draft.baseUrl ?? ''} onChange={(e) => setDraft(withAddress(draft, e.target.value))} />
         </label>
         <label>
           <span className="mb-1 block text-muted">API key variable (name only)</span>
-          <input className={clsx(field, 'font-mono')} value={draft.apiKeyEnv ?? ''} placeholder="e.g. ZAI_API_KEY" onChange={(e) => set('apiKeyEnv', e.target.value.trim())} />
+          <input className={clsx(FIELD, 'font-mono')} value={draft.apiKeyEnv ?? ''} placeholder="e.g. ZAI_API_KEY" onChange={(e) => set('apiKeyEnv', e.target.value.trim())} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Effort / reasoning</span>
-          <select className={field} value={draft.effort ?? ''} onChange={(e) => set('effort', (e.target.value || undefined) as Effort | undefined)}>
+          <select className={FIELD} value={draft.effort ?? ''} onChange={(e) => set('effort', (e.target.value || undefined) as Effort | undefined)}>
             <option value="">model default</option>
             {(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((e) => (
               <option key={e} value={e}>
@@ -261,24 +354,24 @@ function ProfileEditor({ profile, onCancel, onSave }: { profile: ModelProfile; o
         </label>
         <label>
           <span className="mb-1 block text-muted">Context window (tokens)</span>
-          <input className={field} type="number" value={draft.contextWindow} onChange={(e) => set('contextWindow', Number(e.target.value))} />
+          <input className={FIELD} type="number" value={draft.contextWindow} onChange={(e) => set('contextWindow', Number(e.target.value))} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Max output tokens</span>
-          <input className={field} type="number" value={draft.maxOutputTokens} onChange={(e) => set('maxOutputTokens', Number(e.target.value))} />
+          <input className={FIELD} type="number" value={draft.maxOutputTokens} onChange={(e) => set('maxOutputTokens', Number(e.target.value))} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Price in, $ per million tokens</span>
-          <input className={field} type="number" step="0.01" value={draft.pricing?.input ?? 0} onChange={(e) => setDraft(withPrice(draft, 'input', Number(e.target.value)))} />
+          <input className={FIELD} type="number" step="0.01" value={draft.pricing?.input ?? 0} onChange={(e) => setDraft(withPrice(draft, 'input', Number(e.target.value)))} />
         </label>
         <label>
           <span className="mb-1 block text-muted">Price out, $ per million tokens</span>
-          <input className={field} type="number" step="0.01" value={draft.pricing?.output ?? 0} onChange={(e) => setDraft(withPrice(draft, 'output', Number(e.target.value)))} />
+          <input className={FIELD} type="number" step="0.01" value={draft.pricing?.output ?? 0} onChange={(e) => setDraft(withPrice(draft, 'output', Number(e.target.value)))} />
         </label>
         <p className="col-span-2 -mt-1.5 text-[12px] leading-snug text-muted">{priceNote(draft.pricing)}</p>
         <label className="col-span-2">
           <span className="mb-1 block text-muted">Description</span>
-          <input className={field} value={draft.description} onChange={(e) => set('description', e.target.value)} />
+          <input className={FIELD} value={draft.description} onChange={(e) => set('description', e.target.value)} />
         </label>
       </div>
       <div className="flex justify-end gap-2 border-t border-line px-5 py-3">

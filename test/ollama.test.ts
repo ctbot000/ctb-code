@@ -28,7 +28,7 @@ function fakeOllama(chat: object[] | Response | ((request: number) => object[]),
   }) as typeof fetch
 }
 
-const sink: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
+const sink: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
 
 function ask(fetch: typeof globalThis.fetch, into: StreamSink = sink) {
   const provider = new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch })

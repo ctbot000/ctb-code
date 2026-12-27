@@ -120,6 +120,53 @@ minutes waiting for its turn. Nothing says so while it happens; its requests
 only look slow. So the times of two lanes on one laptop say little about
 either harness. To compare those, run one after the other.
 
+## A model on another computer
+
+The laptop has room for a model of some 7 GB. A second computer in the same
+network may have room for a larger one, and a lane can send its requests there.
+We connected CTB Code to a Mac that runs Qwen4-35B-A3B with
+[oMLX](https://github.com/jundot/omlx), a server for models on a Mac:
+
+| | ornith-1.5:9b on the laptop | Qwen4-35B-A3B on the other Mac |
+|---|---|---|
+| Parameters | 9.0 billion | 35 billion |
+| Memory the model takes | 6.2 GB, with its cache | 23.5 GB |
+| Reading speed | 253 tokens a second | 358 |
+| Writing speed | 12.6 tokens a second | 37.5 |
+
+It has almost four times the parameters, and writes three times as fast. It is a
+**mixture of experts**. Each of its layers has 256 small networks, the experts,
+and sends a token through 8 of them, and one more that all tokens share.
+[Its card](https://huggingface.co/Qwen/Qwen4-35B-A3B) counts 3 billion
+parameters at work for each token. So all of them have to fit in memory, but only
+a few are read from it to write the next token, and that sets the speed.
+
+The card also says that it takes prompts of up to a million tokens, and the
+server repeats that. The server's memory says something else. The model alone
+takes 23.5 GB, and the server gave up when it had 25.2 to 25.7 in use, depending
+on what else was running there. So a prompt gets 2 GB at most. One of 42,000
+tokens went through, and one of 61,000 failed after 9 seconds. In a real turn, a
+little later, 43,000 were already too many, and then 32,000. No list of models
+tells you this beforehand.
+
+So CTB Code asks for a window of 65,536 tokens at most on such a server. When the
+memory runs out all the same, the lane shortens its prompt, and goes on with a
+window as large as the prompt that failed
+([OutOfMemoryError](../src/main/providers/types.ts#export%20class%20OutOfMemoryError)).
+It says how large that is. Set it in the profile, and the next lane does not have
+to find out: a trim that comes in time can ask the model first what it has
+learned ([Context for a long task](context-for-a-long-task.md)), and one after
+an error cannot.
+
+But an error says what failed, not why. In that turn, the lane sent less than
+half of the prompt that had just failed, and it failed again, within a second:
+the server's memory was still full. The lane took it for the length, and cut its
+window to 14,600 tokens, too few to work with. Now it shortens a prompt once.
+If that fails, too, it waits: 15 seconds, then 30
+([send](../src/main/agent/loop.ts#private%20async%20send)). In the next turn, a
+prompt of 28,000 tokens failed. The lane shortened it, waited 5 seconds, and the
+33 requests from there on all went through.
+
 ## Local or hosted
 
 From that one run:

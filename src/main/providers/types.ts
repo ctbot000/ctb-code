@@ -36,6 +36,8 @@ export interface ModelRequest {
 export interface StreamSink {
   text(delta: string): void
   thinking(delta: string): void
+  /** Forget what came so far: the server gave up in the middle, and the request is sent again. */
+  restart(): void
   /** A tool call began; `index` identifies it among this answer's calls. */
   toolCallStart(index: number, id: string, name: string): void
   /** More of a call's JSON arguments arrived. */
@@ -56,6 +58,8 @@ export interface ModelResponse {
   usage: Usage
   /** The model that actually answered (a server-side fallback may switch it). */
   servedBy: string
+  /** Cut off in a tool call that the server then left out, so that nothing else tells of it. */
+  lostCall?: boolean
   /** Things the adapter noticed and fixed or could not fix. */
   notes: string[]
 }
@@ -95,23 +99,37 @@ export class ContextOverflowError extends ProviderError {
   constructor(
     /** The prompt and the window in tokens, when the server gave them. */
     readonly promptTokens?: number,
-    readonly window?: number
+    readonly window?: number,
+    message = promptTokens && window ? `The prompt is ${promptTokens} tokens long, and the model's window holds ${window}.` : "The prompt is longer than the model's window.",
+    hint = 'Start a new session, or give this model a larger context window in Settings.'
   ) {
-    super(
-      promptTokens && window ? `The prompt is ${promptTokens} tokens long, and the model's window holds ${window}.` : "The prompt is longer than the model's window.",
-      'Start a new session, or give this model a larger context window in Settings.'
-    )
+    super(message, hint)
     this.name = 'ContextOverflowError'
+  }
+}
+
+/** A server that rejects the key (HTTP 401), or wants one and got none. */
+export function rejectedKey(baseUrl: string, key: string | undefined): ProviderError {
+  return key
+    ? new ProviderError(`The server at ${baseUrl} rejected the API key (401).`, 'Check the key in the environment variable this model uses.')
+    : new ProviderError(`The server at ${baseUrl} asks for an API key (401).`, "Put it in an environment variable, and type that variable's name in this model's profile, in Settings.")
+}
+
+/** The prompt fits the window, but the server has no memory left for it: it is too long after all, or something else there has the memory. */
+export class OutOfMemoryError extends ContextOverflowError {
+  constructor(hint: string) {
+    super(undefined, undefined, 'The server has too little memory for this prompt.', hint)
+    this.name = 'OutOfMemoryError'
   }
 }
 
 /**
  * A server's error, when it says that the prompt is too long: in the words of
- * llama.cpp's server, which gives both sizes and which Ollama passes on, or
- * in Ollama's own, which give neither.
+ * llama.cpp's server, which Ollama passes on, or of oMLX, which both give the
+ * two sizes; or in Ollama's own, which give neither.
  */
 export function contextOverflow(message: string): ContextOverflowError | null {
-  const sizes = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)/.exec(message)
-  if (sizes) return new ContextOverflowError(Number(sizes[1]), Number(sizes[2]))
+  const sizes = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)|prompt is too long: (\d+) tokens > (\d+) maximum/i.exec(message)
+  if (sizes) return new ContextOverflowError(Number(sizes[1] ?? sizes[3]), Number(sizes[2] ?? sizes[4]))
   return /prompt is longer than the context length/.test(message) ? new ContextOverflowError() : null
 }

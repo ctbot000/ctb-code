@@ -22,7 +22,8 @@ import { ClaudeAgentEngine } from './engines/claude-agent-sdk'
 import type { Engine } from './engines/types'
 import { Lane } from './lane'
 import { ModelQueue } from './model-queue'
-import { loadedModel, sharedWindow, wantedWindow } from './providers/ollama-window'
+import { ownModel } from './providers/local-server'
+import { sharedWindow, wantedWindow } from './providers/ollama-window'
 import type { SettingsStore } from './settings'
 import { appendTraceLog, readTraceLog, savedTrace, traceLogPath, type TraceLine } from './trace-log'
 import { createWorkdir, removeWorkdir, workdirDiff, type Workdir } from './workspace'
@@ -237,11 +238,11 @@ export class SessionManager {
     })
   }
 
-  /** Wait until no other lane is at work on the local model this one uses. */
+  /** Wait until no other lane is at work on the model this one uses, when that is one of your own. */
   private takeTurn(lane: Lane, signal: AbortSignal): Promise<() => void> | null {
     const { profile } = lane.snapshot
-    const { ollamaUrl, lanesTakeTurns } = this.settings.get()
-    const model = lanesTakeTurns ? loadedModel(profile, ollamaUrl) : null
+    const settings = this.settings.get()
+    const model = settings.lanesTakeTurns ? ownModel(profile, settings) : null
     if (!model) return null
     let told = false
     return this.turns.enter(
@@ -253,7 +254,7 @@ export class SessionManager {
         told = true
         lane.notice(
           'info',
-          `This lane takes its turn after ${who}. Both run on ${profile.model}, and a local model answers one request at a time. ` +
+          `This lane takes its turn after ${who}. Both run on ${profile.model}, and side by side they would only slow each other down. ` +
             'It begins when that lane is done, or waits for you. To let them share the model instead, change that in Settings.'
         )
       },
@@ -267,7 +268,7 @@ export class SessionManager {
     const contextWindow = this.windowFor(session, lane)
     const entry = session.lanes.get(lane.laneId)
     if (entry) entry.window = contextWindow
-    if (contextWindow > wantedWindow(profile) && contextWindow !== lane.snapshot.meters.contextWindow) {
+    if (contextWindow > wantedWindow(profile, settings) && contextWindow !== lane.snapshot.meters.contextWindow) {
       lane.notice('info', `This lane gets a window of ${contextWindow.toLocaleString('en-US')} tokens, as much as another lane on ${profile.model} needs. With two sizes, Ollama would load the model anew every time the lanes take turns.`)
     }
     if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, contextWindow, settings, workdir.path, lane.engineState)
@@ -284,7 +285,7 @@ export class SessionManager {
     return sharedWindow(
       lane.snapshot.profile,
       others.map(({ lane: { snapshot }, window = 0 }) => ({ ...snapshot.profile, contextWindow: Math.max(snapshot.profile.contextWindow, window) })),
-      this.settings.get().ollamaUrl
+      this.settings.get()
     )
   }
 

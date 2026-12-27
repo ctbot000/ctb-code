@@ -1,5 +1,6 @@
 import { LIST_PRICES, LOCAL_PRICE } from './models'
-import type { EngineKind, ModelProfile, Pricing, ProviderKind } from './types'
+import { baseUrlOn, serverAt } from './servers'
+import type { EngineKind, ModelProfile, ModelServer, Pricing, ProviderKind } from './types'
 
 // What the form for a model profile (Settings) fills in by itself.
 //
@@ -53,13 +54,19 @@ export function ollamaProfile(model: string): ModelProfile {
   }
 }
 
-/** Another engine or API format: what belongs to the server starts over. Back at what was `saved`, it is as saved. */
-export function onServer(draft: ModelProfile, saved: ModelProfile, engine: EngineKind, format: ProviderKind): ModelProfile {
+/**
+ * Another engine or API format: what belongs to the server starts over. Back at
+ * what was `saved`, it is as saved. One of your own `servers` may speak several
+ * formats, so there only the base URL changes.
+ */
+export function onServer(draft: ModelProfile, saved: ModelProfile, engine: EngineKind, format: ProviderKind, servers: ModelServer[] = []): ModelProfile {
   const provider = engine === 'claude-agent-sdk' ? 'anthropic' : format
   if (engine === saved.engine && provider === saved.provider) {
     const { model, baseUrl, apiKeyEnv, contextWindow, maxOutputTokens, pricing } = saved
     return withModel({ ...draft, engine, provider, model, baseUrl, apiKeyEnv, contextWindow, maxOutputTokens, pricing }, draft.model)
   }
+  const server = serverAt(draft.baseUrl, servers)
+  if (server) return { ...draft, engine, provider, baseUrl: baseUrlOn(server, provider) }
   return { ...draft, engine, provider, ...startOn(provider, engine, draft.model, '') }
 }
 

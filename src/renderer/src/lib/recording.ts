@@ -36,13 +36,14 @@ export function recordingApi(recording: Recording, openLink: (url: string) => vo
     getSettings: async () => ({
       profiles: session.lanes.map((lane) => lane.profile),
       ollamaUrl: '',
+      servers: [],
       claudeCodeUserSettings: false,
       maxStepsPerTurn: recording.app?.maxStepsPerTurn ?? 40,
       lanesTakeTurns: false
     }),
     setSettings: readOnly,
     resetProfiles: readOnly,
-    providerStatus: async () => ({ statuses: [], ollamaModels: [] }),
+    providerStatus: async () => ({ statuses: [], ollamaModels: [], servers: [] }),
     pickFolder: async () => null,
     folderInfo: readOnly,
     listSessions: async () => [summary],

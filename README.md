@@ -13,11 +13,11 @@ Anthropic.
 
 - **Side-by-side lanes.** A session runs up to five lanes at once, each a
   model in a harness, each in its own git worktree (or copy) of your project.
-  One message goes to all of them; lanes on the same local model take turns.
+  One message goes to all of them; lanes on the same model of your own take turns.
   **Compare changes** shows every lane's diff.
 - **Two harnesses.** CTB Code's own agent loop, small enough to read in one
   sitting, with adapters for the Anthropic Messages API, any OpenAI-compatible
-  server (GLM on Z.ai, LM Studio, vLLM…) and Ollama. And the real Claude Code,
+  server (GLM on Z.ai, LM Studio, vLLM, oMLX…) and Ollama. And the real Claude Code,
   run through the Claude Agent SDK as Claude Desktop runs it.
 - **An inspector per lane.**
   - *Loop*: where the agent is in its loop, live.
@@ -65,14 +65,15 @@ variables in the shell you start CTB Code from; the app never asks for them.
 | GLM-5.4 · Z.ai, Claude Code harness · GLM-5.4 | `export ZAI_API_KEY=…` (pay-as-you-go or GLM Coding Plan key; CTB Code finds the right endpoint) |
 | Claude Code · Opus 5.6 / Sonnet 5.6 | `claude auth login` once. Claude Code's login is separate from Claude Desktop's. |
 | Claude Opus 5.5 · API, Claude Haiku 5.5 · API | Install Anthropic's CLI (`brew install anthropics/tap/ant`), then `ant auth login`, or set `ANTHROPIC_API_KEY`. Either way it uses a Claude Console account, billed apart from any claude.ai plan. |
+| Models on another computer of yours | In **Settings**, choose **Add server**, and give its address and the name of the variable that holds its key. CTB Code asks it which models it runs, and offers each for its own loop and for Claude Code's harness ([Your own models](docs/08-comparing-models.md)). |
 | Claude Code harness · local ornith-1.5 | Same as the local lane. It runs on a copy of the model with a larger window, which CTB Code makes: `ctb-code/ornith-1.5:9b-64k` in `ollama list`. The copy takes no extra space. |
 
 If you use `ant auth login`, keep Claude Code's own login current too: when
 Claude Code's login has expired, it can switch to the Console sign-in without
 asking, which bills your Console organization.
 
-**Settings** shows which providers are ready, and lets you edit or add model
-profiles (any OpenAI-compatible server or Ollama model).
+**Settings** shows which providers and servers of your own are ready, and lets
+you edit or add model profiles (any OpenAI-compatible server or Ollama model).
 
 ## Where things live
 

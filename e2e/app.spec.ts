@@ -147,6 +147,50 @@ test('the form for a new profile follows the engine and the model', async () => 
   await expect(page.getByText('claude-haiku-5-5 · your Claude Code login · 1.00M context')).toBeVisible()
 })
 
+test('a server of your own needs only its address, and runs a lane', async () => {
+  const mac = await startMockOpenAI()
+  const address = mac.url.replace('/v1', '')
+  try {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Add server' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('Mac in the next room')
+    await page.getByLabel(/^Address/).fill(`${address}/admin/dashboard`)
+    await expect(page.getByText(`Taken as ${address}`)).toBeVisible()
+    await page.getByLabel('API key variable').fill('sk-a-key-and-no-name')
+    await expect(page.getByRole('button', { name: 'Save server' })).toBeDisabled()
+    await page.getByLabel('API key variable').fill('CTB_E2E_NOT_SET')
+    await page.screenshot({ path: 'test-results/02d-server.png' })
+    await page.getByRole('button', { name: 'Save server' }).click()
+    await expect(page.getByText('The environment variable CTB_E2E_NOT_SET, which holds its key, is not set.')).toBeVisible()
+
+    await page.getByTitle('Edit Mac in the next room').click()
+    await page.getByLabel('API key variable').fill('')
+    await page.getByRole('button', { name: 'Save server' }).click()
+    await expect(page.getByText(`${address} · 1 model(s): mock-model`)).toBeVisible()
+    await page.screenshot({ path: 'test-results/02e-servers.png' })
+    await page.getByRole('button', { name: '+ Mac in the next room · mock-model' }).click()
+    await page.getByRole('button', { name: 'Save profile' }).click()
+    await expect(page.getByText(`mock-model · ${mac.url} · 33k context`)).toBeVisible()
+    await expect(page.getByText('On your servers but not in a profile')).toHaveCount(0)
+
+    await page.evaluate(async (folder) => {
+      const { profiles } = await window.ctb.getSettings()
+      await window.ctb.createSession({ folder, title: 'On the Mac', profileIds: [profiles.at(-1)!.id], isolation: 'worktree', permissionMode: 'default' })
+    }, repo)
+    await page.getByText('On the Mac').click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('What is in the README?')
+    await composer.press('Enter')
+    await expect(page.getByText('All done: the tool worked.')).toBeVisible()
+  } finally {
+    await mac.close()
+  }
+  // Off now, which the start page says of its models.
+  await page.getByRole('button', { name: 'New session' }).click()
+  await expect(page.getByText(`Not reachable at ${address}.`)).toBeVisible()
+  await page.screenshot({ path: 'test-results/02f-server-off.png' })
+})
+
 test('Learn shows every chapter and opens the real source behind a link', async () => {
   await page.getByText('Learn how it works').click()
   const nav = page.locator('nav').last()

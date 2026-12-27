@@ -69,8 +69,9 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    are, and a note there says how much is missing
    ([clip](../src/shared/clip.ts#export%20function%20clip)). A `Read`
    gets less, about a tenth of the window, in whole lines: in a 32K window
-   that is some 9,000 characters, so several files fit at once, and a read
-   that stops early says which `offset` to go on from
+   that is some 9,000 characters, so several files fit at once. A read that
+   stops early ends between two functions where it can, and says which
+   `offset` to go on from
    ([maxReadChars](../src/main/agent/loop.ts#get%20maxReadChars)). A model
    may ask for many results in one answer: together they get at most half
    the window
@@ -110,7 +111,12 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    ([fit](../src/main/agent/loop.ts#private%20fit)). If the server still
    finds the prompt too long, its error says by how much, and the loop
    shortens it by that and sends it again
-   ([send](../src/main/agent/loop.ts#private%20async%20send)).
+   ([send](../src/main/agent/loop.ts#private%20async%20send)). A server of
+   your own may also run out of memory while it reads a prompt that fits the
+   window. Then the lane shortens it once, goes on with a window as large as
+   the prompt that failed, and says how large that is, so that you can set it
+   in the profile. If the shorter one fails, too, something else there has the
+   memory, and the lane waits a little before it tries again.
 4. **Compact.** Between turns, when the last request used more than 80% of
    the window, the model is asked to summarize the conversation, and the
    summary replaces it ([compact](../src/main/agent/loop.ts#async%20compact)).
@@ -186,12 +192,19 @@ message. A larger window takes more memory: `ollama ps` shows how much.
 
 Ollama also answers one request at a time. Two lanes that use a model side by
 side wait for each other at every step, and neither one's time says how long
-it worked. So lanes on the same local model take turns, in all your sessions
-together: one starts when the one before it is done, or waits for you
+it worked. So lanes on the same model of your own take turns, in all your
+sessions together: one starts when the one before it is done, or waits for you
 ([ModelQueue](../src/main/model-queue.ts#export%20class%20ModelQueue)). The
-first is done sooner that way, and the last no later. Until then a lane shows
-*Waiting its turn*, and after whom. If your Ollama answers several requests at
-once (`OLLAMA_NUM_PARALLEL`), you can turn this off in Settings.
+first is done sooner that way, and the last no later. Lanes that get a message
+together begin in the order in which the session shows them. Until its turn, a
+lane shows *Waiting its turn*, and after whom.
+
+Some servers do answer several requests at once, and share the computer
+between them. That gains little: on a Mac with oMLX, two answers of 350 tokens
+side by side were both there after 16.4 seconds, and one after the other after
+18.6. But each took 1.5 to 1.8 times as long as alone. If the time of the
+whole matters more to you than the time of each lane, turn this off in
+Settings.
 
 ## Prompt caching: why re-sending is affordable
 

@@ -9,6 +9,7 @@ import type {
   PermissionMode,
   PermissionResponse,
   ProviderStatus,
+  ServerStatus,
   SessionSnapshot,
   SessionSummary
 } from './types'
@@ -28,12 +29,20 @@ export interface AppInfo {
   claudeCodeVersion: string
 }
 
+/** What can be reached right now. */
+export interface Connections {
+  statuses: ProviderStatus[]
+  ollamaModels: string[]
+  /** One for each server in Settings. */
+  servers: ServerStatus[]
+}
+
 export interface CtbApi {
   appInfo(): Promise<AppInfo>
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   resetProfiles(): Promise<AppSettings>
-  providerStatus(): Promise<{ statuses: ProviderStatus[]; ollamaModels: string[] }>
+  providerStatus(): Promise<Connections>
 
   pickFolder(): Promise<FolderInfo | null>
   folderInfo(path: string): Promise<FolderInfo>

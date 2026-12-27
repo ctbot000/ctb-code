@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 //   - otherwise: call Read on README.md
 // so tests exercise the whole agent loop without a real model. A test can
 // pass its own script instead, which picks each answer from the request.
+// Asked for its models, it lists one.
 
 export interface MockServer {
   url: string
@@ -30,9 +31,11 @@ export interface MockAnswer {
   /** What the server says the prompt came to (1,200 unless told), and the answer (40). */
   promptTokens?: number
   outputTokens?: number
+  /** How many of those it says went into thinking. */
+  reasoningTokens?: number
   /** Cut off at a length limit: `length`, or the server's own word for it. */
   cut?: boolean | string
-  /** Answer with this HTTP status and JSON body instead. */
+  /** Answer with this HTTP status and JSON body instead. With status 200, the body ends a stream that has begun. */
   error?: { status: number; body: unknown }
 }
 
@@ -56,13 +59,18 @@ function chunk(delta: Record<string, unknown>, finish: string | null = null): st
 export async function startMockOpenAI(script: MockScript = defaultScript, interval = 15): Promise<MockServer> {
   const requests: Array<Record<string, any>> = []
   const server: Server = createServer((req, res) => {
+    if (!req.url!.endsWith('/chat/completions')) {
+      const isList = req.method === 'GET' && req.url === '/v1/models'
+      res.writeHead(isList ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(isList ? { data: [{ id: 'mock-model' }] } : { error: { message: 'Not found' } }))
+      return
+    }
     let raw = ''
     req.on('data', (d) => (raw += d))
     req.on('end', () => {
       const body = JSON.parse(raw || '{}') as { messages?: Array<{ role: string; content?: unknown }> }
       requests.push(body)
       const answer = script(body, requests.length)
-      if (answer.error) {
+      if (answer.error && answer.error.status !== 200) {
         res.writeHead(answer.error.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.error.body))
         return
       }
@@ -72,7 +80,9 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
       for (const word of (answer.text ?? '').split(/(?<= )/)) if (word) out.push(chunk({ content: word }))
       const calls = answer.calls ?? (answer.call ? [answer.call] : [])
       const cut = answer.cut === true ? 'length' : answer.cut
-      if (calls.length) {
+      if (answer.error) {
+        out.push(`data: ${JSON.stringify(answer.error.body)}\n\n`)
+      } else if (calls.length) {
         for (const [index, call] of calls.entries()) {
           const args = JSON.stringify(call.args)
           const id = `call_${requests.length}${index ? `_${index}` : ''}`
@@ -84,7 +94,8 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
         out.push(chunk({}, cut || 'stop'))
       }
       const [prompt, output] = [answer.promptTokens ?? 1200, answer.outputTokens ?? 40]
-      out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: prompt, completion_tokens: output, total_tokens: prompt + output } })}\n\n`)
+      const details = answer.reasoningTokens === undefined ? {} : { completion_tokens_details: { reasoning_tokens: answer.reasoningTokens } }
+      out.push(`data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [], usage: { prompt_tokens: prompt, completion_tokens: output, total_tokens: prompt + output, ...details } })}\n\n`)
       out.push('data: [DONE]\n\n')
       let i = 0
       const timer = setInterval(() => {

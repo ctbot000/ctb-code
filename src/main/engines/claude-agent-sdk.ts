@@ -17,10 +17,10 @@ import {
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { harnessEnv } from '../env'
-import { isLocalServer } from '../providers/local-server'
+import { isOwnServer } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
-import { ProviderError } from '../providers/types'
+import { ProviderError, rejectedKey } from '../providers/types'
 import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
 import type { Engine, LaneHost } from './types'
 
@@ -118,6 +118,8 @@ interface Turn {
   requests: number
   toolCalls: number
   interrupted: boolean
+  /** The server rejected the key, and the lane ended the turn. */
+  keyRejected: boolean
 }
 
 /** Claude Code's own permission modes that CTB Code also has. */
@@ -164,13 +166,8 @@ export class ClaudeAgentEngine implements Engine {
     if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, cwd, {}, profile.model, saved as SdkState | undefined)
 
     const key = apiKeyFor(profile)
-    const local = isLocalServer(baseUrl)
-    if (!key && !local) {
-      throw new ProviderError(
-        `No API key: the environment variable ${profile.apiKeyEnv} is not set.`,
-        'Export it in the shell you start CTB Code from, then restart the app.'
-      )
-    }
+    const local = isOwnServer(baseUrl, settings)
+    if (!key && !local) throw new ProviderError(`${baseUrl} needs an API key, and this profile names no environment variable for one.`, 'Type its name in the profile, in Settings.')
     const atLeast = smallestWindow(maxOutputTokens)
     const copy = local ? await withWindow({ host: baseUrl, model: profile.model, contextWindow, atLeast }) : null
     const served: WindowedModel = copy ?? { model: profile.model, contextWindow: profile.contextWindow }
@@ -293,7 +290,7 @@ export class ClaudeAgentEngine implements Engine {
   async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
     if (!this.q) this.start()
     const done = new Promise<TurnStats | null>((resolve) => {
-      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false }
+      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, keyRejected: false }
     })
     const onAbort = () => {
       if (this.turn) this.turn.interrupted = true
@@ -434,6 +431,7 @@ export class ClaudeAgentEngine implements Engine {
         )
         return
       case 'api_retry':
+        if (m.error_status === 401 && this.profile.baseUrl) return this.onKeyRejected(this.profile.baseUrl)
         this.host.notice('warn', `API request failed (${m.error_status ?? 'no response'}); Claude Code retries (${m.attempt}/${m.max_retries}) in ${Math.round(m.retry_delay_ms / 1000)} s.`)
         return
       case 'model_refusal_fallback':
@@ -442,6 +440,15 @@ export class ClaudeAgentEngine implements Engine {
       default:
         return
     }
+  }
+
+  /** Claude Code would try ten times, longer apart each time. The key does not get better by that. */
+  private onKeyRejected(baseUrl: string): void {
+    if (!this.turn || this.turn.keyRejected) return
+    this.turn.keyRejected = true
+    const { message, hint } = rejectedKey(baseUrl, apiKeyFor(this.profile))
+    this.host.notice('error', `${message} ${hint}`)
+    void this.q?.interrupt().catch(() => {})
   }
 
   private onStreamEvent(event: StreamEvent): void {
@@ -565,11 +572,18 @@ export class ClaudeAgentEngine implements Engine {
 
   private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
     const turn = this.turn
-    if (m.subtype !== 'success' && !turn?.interrupted) {
+    const failed = m.subtype === 'success' && m.is_error
+    if (turn?.keyRejected) {
+      // It has been said.
+    } else if (m.subtype !== 'success' && !turn?.interrupted) {
       const errors = (m as { errors?: string[] }).errors
       this.host.notice('error', `Claude Code ended the turn with ${m.subtype}${errors?.length ? `: ${errors.join('; ')}` : ''}.`)
-    } else if (m.subtype === 'success' && m.is_error && m.result) {
-      this.host.notice('error', m.result)
+    } else if (failed && m.result) {
+      // oMLX's, when it runs out of memory. Claude Code cannot shorten the prompt, as CTB Code's own loop does.
+      const hint = /memory guard/.test(m.result)
+        ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
+        : ''
+      this.host.notice('error', m.result + hint)
     }
     if (turn?.interrupted) this.host.notice('warn', 'Interrupted.')
     this.host.trace({
@@ -589,7 +603,7 @@ export class ClaudeAgentEngine implements Engine {
           reasoningTokens: 0,
           costUsd: turn.costUsd,
           durationMs: Date.now() - turn.started,
-          stopReason: turn.interrupted ? 'interrupted' : (m.stop_reason ?? m.subtype)
+          stopReason: turn.keyRejected || failed ? 'error' : turn.interrupted ? 'interrupted' : (m.stop_reason ?? m.subtype)
         }
       : null
     this.finishTurn(stats)

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import type {
   Effort,
   LaneStatus,
@@ -35,7 +36,7 @@ import {
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { PromptSize } from '@shared/prompt-size'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
-import { ContextOverflowError, ProviderError } from '../providers/types'
+import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
 import { clip, FileState, toolSpec, ToolError, type Tool } from '../tools/types'
 import {
   estimateTokens,
@@ -128,12 +129,19 @@ const SUMMARY_PROMPT =
 // figures can show them too.
 export { IDLE_REQUESTS, REREAD_TIMES, TRIM_AT, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
 
+/** After a server ran out of memory: how long to wait before each new try, in milliseconds. */
+const MEMORY_WAITS = [5000, 15_000, 30_000]
+/** The smallest window, in tokens, that a server's lack of memory leaves a lane with. In less it could hardly work. */
+const SMALLEST_WINDOW = 16_384
+
 export class AgentLoop {
   history: Message[] = []
   readonly fileState = new FileState()
   private readonly specs: ToolSpec[]
   /** The size of the next prompt, from what the server counted in the last one. */
   private readonly size = new PromptSize()
+  /** The longest prompt the server has answered, in tokens. */
+  private longest = 0
   /** How full the window was when the last answer ended. */
   private lastPromptTokens = 0
   /** The model request under way (0 between turns), for trace entries made while composing it. */
@@ -277,18 +285,25 @@ export class AgentLoop {
         // An answer that reached its limit did nothing if it was cut off in a
         // tool call, or before it got past thinking. Then ask for less, and go on.
         const cut = response.stopReason === 'max_tokens'
-        cutOff = cut && (calls.length || !said) ? cutOff + 1 : 0
-        if (cut && !calls.length && !said) {
+        const lostCall = cut && response.lostCall === true
+        cutOff = cut && (calls.length || !said || lostCall) ? cutOff + 1 : 0
+        if (cut && !calls.length && (!said || lostCall)) {
           // Thinking alone stays out of the conversation: Claude takes no
           // message that ends in it, and Ollama is never sent any.
+          if (said) this.history.push(response.message)
           this.lastPromptTokens -= response.usage.outputTokens
           if (cutOff === CUT_OFF_TIMES) {
             stats.stopReason = 'max_tokens'
             this.notice('warn', keptBeingCutOff(cutOff))
             break
           }
-          this.askForOneStep(step, response.usage.outputTokens, think)
-          think = false
+          if (said) this.history.push({ role: 'user', blocks: [] })
+          if (lostCall) {
+            this.askForShorterCall(step, response.usage.outputTokens)
+          } else {
+            this.askForOneStep(step, response.usage.outputTokens, think)
+            think = false
+          }
           continue
         }
         this.history.push(response.message)
@@ -350,8 +365,10 @@ export class AgentLoop {
         const hint = error instanceof ProviderError && error.hint ? `\n${error.hint}` : ''
         this.notice('error', message + hint)
         this.host.trace({ kind: 'error', title: 'Turn failed', summary: message, data: { message, hint } })
-        if (error instanceof ContextOverflowError && this.history.at(-1) === asked) {
-          // Kept, a message too long for the window would fail every later one too.
+        // Kept, a message too long for the window would fail every later one too.
+        // But where memory is short, a short message can be answered later.
+        const long = error instanceof OutOfMemoryError ? sentChars([asked], () => false) > this.promptChars('', this.history) / 2 : error instanceof ContextOverflowError
+        if (long && this.history.at(-1) === asked) {
           this.history.pop()
           this.notice('warn', 'Your message was left out of the conversation, because there is no room for it.')
         }
@@ -390,21 +407,53 @@ export class AgentLoop {
    * corrects the next estimate. A prompt the window cannot hold is shortened
    * by that count and sent again. That costs little, because the server
    * refuses it before reading it. `trim` is passed on to fit().
+   *
+   * A server that runs out of memory may have read all of it. The longer a
+   * prompt, the more memory it takes, so a long one is shortened, once, and
+   * the window is now as large as the prompt that failed. But when a short one
+   * fails, something else there has the memory, and only time can help. Some
+   * time it needs in any case, to free what the failed request took.
    */
   private async send(request: ModelRequest, sink: StreamSink, trim = true): Promise<ModelResponse> {
+    const { contextWindow } = this.config
+    let shortened = false
     for (let attempt = 1; ; attempt++) {
       const chars = this.promptChars(request.system, request.messages)
       try {
         const response = await this.config.provider.stream(request, sink)
         this.size.counted(chars, promptTokensOf(response.usage))
+        this.longest = Math.max(this.longest, this.size.tokens(chars))
         return response
       } catch (error) {
-        if (!(error instanceof ContextOverflowError) || attempt > 3) throw error
+        if (!(error instanceof ContextOverflowError)) throw error
+        const tokens = this.size.tokens(chars)
+        if (error instanceof OutOfMemoryError) {
+          const wait = MEMORY_WAITS[attempt - 1]
+          if (!wait) {
+            // It was not the length, then.
+            this.setWindow(contextWindow)
+            throw error
+          }
+          if (!shortened && tokens > Math.max(SMALLEST_WINDOW, this.longest / 2)) {
+            shortened = true
+            this.setWindow(Math.min(tokens, contextWindow))
+            this.size.counted(chars, tokens)
+            this.notice('info', `${error.message} From here on this lane has a window of ${this.config.contextWindow.toLocaleString('en-US')} tokens. To begin with that next time, set it in this model's profile, in Settings.`)
+            this.fit(request.system, request.messages, trim)
+          } else {
+            this.notice('info', `${error.message} Something else there may be using it. Trying again in ${wait / 1000} s.`)
+          }
+          sink.restart()
+          await sleep(wait, undefined, { signal: request.signal })
+          continue
+        }
+        if (attempt > 3) throw error
         if (error.window && error.window < this.config.contextWindow) this.setWindow(error.window)
         // A server that gives no count has still said that it is over the window.
-        this.size.counted(chars, error.promptTokens ?? Math.max(this.size.tokens(chars), this.config.contextWindow))
+        this.size.counted(chars, error.promptTokens ?? Math.max(tokens, this.config.contextWindow))
         this.notice('info', `${error.message} Shortening it to fit.`)
         if (!this.fit(request.system, request.messages, trim)) throw error
+        sink.restart()
       }
     }
   }
@@ -418,7 +467,11 @@ export class AgentLoop {
     for (let attempt = 0; ; attempt++) {
       this.host.setPhase('request')
       this.host.setStatus('requesting', `request #${step}`)
-      const view = new StreamView(this.host, (itemId) => this.streamedToolItems.push(itemId))
+      const view = new StreamView(
+        this.host,
+        (itemId) => this.streamedToolItems.push(itemId),
+        () => (this.streamedToolItems = [])
+      )
       const started = performance.now()
       try {
         const response = await this.send(request, view)
@@ -440,7 +493,7 @@ export class AgentLoop {
         if (!retryable || attempt >= 2) throw error
         const wait = 2000 * (attempt + 1)
         this.notice('warn', `Request failed (${error instanceof Error ? error.message : String(error)}); retrying in ${wait / 1000} s.`)
-        await sleep(wait, signal)
+        await sleep(wait, undefined, { signal })
       }
     }
   }
@@ -589,6 +642,17 @@ export class AgentLoop {
         'Leave checking to a command or a test. If no tool is needed, just give your answer.',
       `The answer was cut off after ${spent} tokens, before the model got past thinking, so nothing was said or done. Asked it to take one small step now` +
         (wasThinking && this.config.provider.canSkipThinking ? ', and to go on without thinking first for the rest of this turn.' : '.')
+    )
+  }
+
+  /** After an answer that was cut off in a tool call, when not even the call came through: there is none to answer. */
+  private askForShorterCall(step: number, tokens: number): void {
+    const spent = tokens.toLocaleString('en-US')
+    this.remind(
+      step + 1,
+      `Your last answer was cut off after ${spent} tokens, in the middle of a tool call that was too long. The call was not run, and nothing was done. ` +
+        `Make a shorter call now. To write something long, write the file with only its first part, at most ${this.linesToAskFor()} lines, and add the rest with Edit in your next answers.`,
+      `The answer was cut off after ${spent} tokens, in a tool call that the server then left out, so nothing was done. Asked the model for a shorter call.`
     )
   }
 
@@ -854,7 +918,8 @@ class StreamView implements StreamSink {
 
   constructor(
     private readonly host: LoopHost,
-    private readonly onToolItem: (itemId: string) => void
+    private readonly onToolItem: (itemId: string) => void,
+    private readonly onRestart: () => void
   ) {}
 
   private mark(): void {
@@ -906,9 +971,17 @@ class StreamView implements StreamSink {
     for (const id of this.opened) this.host.patchItem(id, { streaming: false })
     for (const id of this.tools.values()) this.host.patchItem(id, { status: 'interrupted', inputPreview: undefined })
   }
+
+  restart(): void {
+    this.abandon()
+    this.current = null
+    this.opened.length = 0
+    this.tools.clear()
+    this.onRestart()
+  }
 }
 
-const SILENT_SINK: StreamSink = { text() {}, thinking() {}, toolCallStart() {}, toolCallDelta() {} }
+const SILENT_SINK: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
 
 /** The prompt's tokens as the server counted them, from its cache or not. */
 function promptTokensOf(usage: Usage): number {
@@ -1095,14 +1168,4 @@ function isAbort(error: unknown): boolean {
 /** A stream that ended mid-answer or with unparseable tool JSON is worth one more try. */
 function isMalformedStream(error: unknown): boolean {
   return error instanceof Error && /JSON|terminated|socket|ECONNRESET|premature|stream/i.test(error.message)
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer)
-      reject(new DOMException('Aborted', 'AbortError'))
-    }, { once: true })
-  })
 }

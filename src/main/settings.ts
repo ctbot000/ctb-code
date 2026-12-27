@@ -2,10 +2,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
+import type { Connections } from '@shared/api'
 import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
+import { tidyServer } from '@shared/servers'
 import { isWindowedCopy } from './providers/ollama-window'
+import { askServer } from './providers/own-servers'
+import { keyIn } from './providers/registry'
 
 // App settings, saved as JSON in the app's data folder. API keys are never
 // stored here: profiles name the environment variable that holds the key.
@@ -14,6 +18,7 @@ export function defaultSettings(): AppSettings {
   return {
     profiles: structuredClone(DEFAULT_PROFILES),
     ollamaUrl: DEFAULT_OLLAMA_URL,
+    servers: [],
     claudeCodeUserSettings: false,
     maxStepsPerTurn: 40,
     lanesTakeTurns: true
@@ -48,7 +53,7 @@ export class SettingsStore {
   }
 
   set(next: AppSettings): AppSettings {
-    this.current = { ...next, profiles: next.profiles.map(sanitizeProfile) }
+    this.current = { ...next, profiles: next.profiles.map(sanitizeProfile), servers: next.servers.flatMap((server) => tidyServer(server) ?? []) }
     mkdirSync(dirname(this.file), { recursive: true })
     writeFileSync(this.file, JSON.stringify(this.current, null, 2))
     return this.current
@@ -72,7 +77,8 @@ function sanitizeProfile(profile: ModelProfile): ModelProfile {
 }
 
 /** What can be reached right now: shown in Settings and the new-session dialog. */
-export async function providerStatus(settings: AppSettings): Promise<{ statuses: ProviderStatus[]; ollamaModels: string[] }> {
+export async function providerStatus(settings: AppSettings): Promise<Connections> {
+  const servers = Promise.all(settings.servers.map(askServer))
   const statuses: ProviderStatus[] = []
   let ollamaModels: string[] = []
   try {
@@ -89,12 +95,12 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
     statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })
   }
 
-  const has = (name: string) => Boolean(process.env[name]?.trim())
+  const zaiKey = Boolean(keyIn('ZAI_API_KEY'))
   statuses.push({
     id: 'zai',
     label: 'Z.ai (GLM)',
-    ok: has('ZAI_API_KEY'),
-    detail: has('ZAI_API_KEY') ? 'ZAI_API_KEY is set.' : 'Set ZAI_API_KEY (a GLM Coding Plan key works) in the shell you start CTB Code from.'
+    ok: zaiKey,
+    detail: zaiKey ? 'ZAI_API_KEY is set.' : 'Set ZAI_API_KEY (a GLM Coding Plan key works) in the shell you start CTB Code from.'
   })
   statuses.push({ id: 'anthropic', label: 'Claude API (built-in loop)', ...(await anthropicStatus()) })
   statuses.push({
@@ -103,7 +109,7 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
     ok: true,
     detail: `Bundled Claude Code ${claudeCodeVersion()}. Uses your Claude Code login (run \`claude\` once and /login if it asks).`
   })
-  return { statuses, ollamaModels }
+  return { statuses, ollamaModels, servers: await servers }
 }
 
 /**
@@ -113,8 +119,7 @@ export async function providerStatus(settings: AppSettings): Promise<{ statuses:
  * the file holding the token is only checked for, never opened.
  */
 export async function anthropicStatus(): Promise<{ ok: boolean; detail: string }> {
-  const has = (name: string) => Boolean(process.env[name]?.trim())
-  if (has('ANTHROPIC_API_KEY') || has('ANTHROPIC_AUTH_TOKEN')) return { ok: true, detail: 'An Anthropic API key is set.' }
+  if (keyIn('ANTHROPIC_API_KEY') || keyIn('ANTHROPIC_AUTH_TOKEN')) return { ok: true, detail: 'An Anthropic API key is set.' }
   try {
     const loaded = await loadConfigWithSource()
     if (loaded?.config.authentication.type === 'oidc_federation') {

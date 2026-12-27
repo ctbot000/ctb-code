@@ -1,8 +1,10 @@
 import clsx from 'clsx'
-import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, TriangleExclamationPoint } from 'lucide-react'
+import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, Server, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import type { Connections } from '@shared/api'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
-import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode, type ProviderStatus } from '@shared/types'
+import { serverAt } from '@shared/servers'
+import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode } from '@shared/types'
 import { useStore } from '../state/store'
 import { Badge, Button, Spinner } from './ui'
 
@@ -27,11 +29,11 @@ export function NewSession() {
   const [selected, setSelected] = useState<string[]>(DEFAULT_SESSION_PROFILES)
   const [isolation, setIsolation] = useState<Isolation>('worktree')
   const [mode, setMode] = useState<PermissionMode>('default')
-  const [statuses, setStatuses] = useState<ProviderStatus[]>([])
+  const [found, setFound] = useState<Connections | null>(null)
   const [creating, setCreating] = useState(false)
 
   useEffect(() => {
-    void window.ctb.providerStatus().then((r) => setStatuses(r.statuses))
+    void window.ctb.providerStatus().then(setFound)
   }, [])
 
   useEffect(() => {
@@ -64,7 +66,14 @@ export function NewSession() {
   }
 
   const warningFor = (profile: ModelProfile): string | null => {
-    const status = (id: string) => statuses.find((s) => s.id === id)
+    const server = serverAt(profile.baseUrl, settings?.servers ?? [])
+    if (server) {
+      const s = found?.servers?.find(({ id }) => id === server.id)
+      if (!s || !s.ok) return s?.detail ?? null
+      const name = (model: string) => model.replace(/:latest$/, '')
+      return s.models.some(({ id }) => name(id) === name(profile.model)) ? null : `${server.name} does not list this model now.`
+    }
+    const status = (id: string) => found?.statuses.find((s) => s.id === id)
     if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) {
       const s = status('ollama')
       if (s && !s.ok) return s.detail
@@ -145,6 +154,11 @@ export function NewSession() {
                       {profile.badge === 'local' && (
                         <Badge>
                           <Laptop size={11} /> local
+                        </Badge>
+                      )}
+                      {profile.badge === 'server' && (
+                        <Badge>
+                          <Server size={11} /> your server
                         </Badge>
                       )}
                       {profile.badge === 'cloud' && (

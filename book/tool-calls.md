@@ -242,6 +242,15 @@ there. So in whole turns the gain is smaller. After the first call that was
 cut off, the file was started one or two requests later in three turns with
 the new advice, and three or four later in two turns with the old.
 
+Some servers do not even say that there was a call. oMLX 0.8.9, which runs
+models on a Mac, sends a call only once it is whole, as Ollama does, and one
+that is cut off it leaves out. What arrives is an empty answer with the reason
+`length`, which looks like one that was all thinking. But the server still counts
+the tokens: 900 were written, and none of them came. So when an answer that was
+cut off has far more tokens than text, CTB Code takes it for a lost call, and
+asks for a shorter one
+([lostCall](../src/main/providers/openai.ts#const%20lostCall)).
+
 Each request saved is a long one, because an answer that is cut off is as
 slow as an answer can be. On its own lane ornith may write 16,384 tokens,
 and at the [12.6 a second](a-model-on-your-computer.md) of the first run

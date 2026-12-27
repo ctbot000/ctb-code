@@ -1,0 +1,77 @@
+import { LOCAL_PRICE } from './models'
+import type { ModelProfile, ModelServer, ProviderKind, ServerModel } from './types'
+
+// Servers of your own (Settings): a computer in your network that runs models,
+// with oMLX, LM Studio, vLLM, llama.cpp or Ollama on it. You give its address
+// and the name of the variable that holds its key. What it runs it says itself
+// (src/main/providers/own-servers.ts), and here that becomes a profile.
+
+/** Where a server's own address ends, and one of its pages or another API begins. */
+const PAGES = /\/(api|admin|chat|docs|ui|health|openapi\.json)(\/.*)?$/
+
+/**
+ * A server's address, from whatever you copied: its dashboard's, or the one
+ * that ends in /v1. '' when it is no address.
+ */
+export function serverAddress(typed: string): string {
+  const text = typed.trim()
+  const url = text.includes('://') ? text : `http://${text}`
+  if (!text || !URL.canParse(url)) return ''
+  const { protocol, host, pathname } = new URL(url)
+  if (!/^https?:$/.test(protocol)) return ''
+  const root = /\/v1(\/|$)/.test(pathname) ? pathname.replace(/\/v1(\/.*)?$/, '') : pathname.replace(PAGES, '')
+  return `${protocol}//${host}${root.replace(/\/+$/, '')}`
+}
+
+/** A server as it is saved, or null when its address is none. */
+export function tidyServer({ id, name, url: typed, apiKeyEnv }: ModelServer): ModelServer | null {
+  const url = serverAddress(typed)
+  return url ? { id, name: name.trim() || new URL(url).hostname, url, apiKeyEnv: apiKeyEnv.trim() } : null
+}
+
+/** The base URL for an API format: OpenAI's has the /v1 in it, and clients of the others add it themselves. */
+export function baseUrlOn(server: Pick<ModelServer, 'url'>, format: ProviderKind): string {
+  return format === 'openai' ? `${server.url}/v1` : server.url
+}
+
+/** Which of your servers a base URL belongs to. */
+export function serverAt(baseUrl: string | undefined, servers: ModelServer[]): ModelServer | undefined {
+  const url = baseUrl?.trim().replace(/\/+$/, '')
+  return servers.find((server) => url === server.url || url === baseUrlOn(server, 'openai'))
+}
+
+/** The most a lane asks for by itself: a longer prompt takes more memory, and a model of your own minutes to read. */
+const WINDOW = 65_536
+/** The window on a server that does not say what it takes. */
+const UNKNOWN_WINDOW = 32_768
+
+/** A profile for a model on one of your servers. The format says what runs it: Anthropic's Claude Code's harness, the others CTB Code's own loop. */
+export function serverProfile(server: ModelServer, model: ServerModel, format: ProviderKind): ModelProfile {
+  const claudeCode = format === 'anthropic'
+  // Claude Code can do nothing in 32K (src/main/engines/claude-code-lane.ts).
+  const contextWindow = Math.min(WINDOW, model.contextWindow ?? (claudeCode ? WINDOW : UNKNOWN_WINDOW))
+  return {
+    id: `${server.id}-${format}-${model.id}`.replace(/[^a-z0-9]+/gi, '-'),
+    label: claudeCode ? `Claude Code harness · ${model.id}` : `${server.name} · ${model.id}`,
+    description: `${model.id} on ${server.name}, in ${claudeCode ? 'Claude Code’s harness' : 'CTB Code’s loop'}.`,
+    engine: claudeCode ? 'claude-agent-sdk' : 'builtin',
+    provider: format,
+    model: model.id,
+    baseUrl: baseUrlOn(server, format),
+    apiKeyEnv: server.apiKeyEnv,
+    contextWindow,
+    maxOutputTokens: Math.min(Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
+    pricing: LOCAL_PRICE,
+    badge: 'server'
+  }
+}
+
+/** Whether a profile runs this model on this server, in this format. */
+export function isProfileOf(profile: ModelProfile, server: ModelServer, model: ServerModel, format: ProviderKind): boolean {
+  return profile.model === model.id && profile.provider === format && serverAt(profile.baseUrl, [server]) !== undefined
+}
+
+/** The profiles after a server moved to another address, or got another key: its own go along. */
+export function movedTo(profiles: ModelProfile[], from: ModelServer, to: ModelServer): ModelProfile[] {
+  return profiles.map((p) => (serverAt(p.baseUrl, [from]) ? { ...p, baseUrl: baseUrlOn(to, p.provider), apiKeyEnv: to.apiKeyEnv } : p))
+}

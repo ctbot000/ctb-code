@@ -1,7 +1,7 @@
 import { Ollama } from 'ollama'
 import type { ModelProfile } from '@shared/types'
 import { smallestWindow } from '../engines/claude-code-lane'
-import { isLocalServer } from './local-server'
+import { isOwnServer, ownModel, type Servers } from './local-server'
 import { modelInfo, toProviderError } from './ollama'
 import { ProviderError } from './types'
 
@@ -79,32 +79,22 @@ export async function withWindow(options: { host: string; model: string; context
   }
 }
 
+/** Whether a lane says how large the window of its model is: one with Ollama's own API asks for it, one with Claude Code gets a copy. */
+const setsWindow = (profile: ModelProfile): boolean => profile.provider === 'ollama' || profile.engine === 'claude-agent-sdk'
+
 /** The window a lane asks for: its profile's, and with Claude Code on a server of your own no less than it can work in. */
-export function wantedWindow(profile: ModelProfile): number {
-  const claudeCode = profile.engine === 'claude-agent-sdk' && isLocalServer(profile.baseUrl)
+export function wantedWindow(profile: ModelProfile, settings: Servers): number {
+  const claudeCode = profile.engine === 'claude-agent-sdk' && isOwnServer(profile.baseUrl, settings)
   return claudeCode ? Math.max(profile.contextWindow, smallestWindow(profile.maxOutputTokens)) : profile.contextWindow
 }
 
 /** The largest window that a lane or any of its session's other lanes on the same model asks for. */
-export function sharedWindow(profile: ModelProfile, session: ModelProfile[], ollamaUrl: string): number {
-  return Math.max(...[profile, ...session.filter((other) => sameModel(profile, other, ollamaUrl))].map(wantedWindow))
+export function sharedWindow(profile: ModelProfile, session: ModelProfile[], settings: Servers): number {
+  return Math.max(...[profile, ...session.filter((other) => sameModel(profile, other, settings))].map((p) => wantedWindow(p, settings)))
 }
 
-/** Whether two lanes run on one loaded model: the same one, on the same server of your own. */
-export function sameModel(a: ModelProfile, b: ModelProfile, ollamaUrl: string): boolean {
-  const key = loadedModel(a, ollamaUrl)
-  return key !== null && key === loadedModel(b, ollamaUrl)
-}
-
-/** The server and the model a lane runs on, when that is an Ollama of your own; null when it is not. */
-export function loadedModel(profile: ModelProfile, ollamaUrl: string): string | null {
-  // Only these lanes can choose a window: one asks for it, the other gets a copy.
-  const claudeCode = profile.engine === 'claude-agent-sdk' && isLocalServer(profile.baseUrl)
-  if (profile.provider !== 'ollama' && !claudeCode) return null
-  const url = profile.baseUrl || ollamaUrl
-  const address = url.includes('://') ? url : `http://${url}`
-  if (!URL.canParse(address)) return null
-  const { hostname, port, protocol } = new URL(address)
-  const host = /^(127\..*|\[::1\])$/.test(hostname) ? 'localhost' : hostname
-  return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${profile.model.includes(':') ? profile.model : `${profile.model}:latest`}`
+/** Whether two lanes run on one loaded model, which can have one window only: the same one, on the same server of your own. */
+export function sameModel(a: ModelProfile, b: ModelProfile, settings: Servers): boolean {
+  const model = ownModel(a, settings)
+  return setsWindow(a) && setsWindow(b) && model !== null && model === ownModel(b, settings)
 }

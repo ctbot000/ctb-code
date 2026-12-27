@@ -3,10 +3,10 @@ import type { Effort, Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { contextOverflow, ProviderError } from './types'
+import { contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
-// GLM on Z.ai, LM Studio, vLLM, llama.cpp's server, OpenRouter…
+// GLM on Z.ai, LM Studio, vLLM, oMLX, llama.cpp's server, OpenRouter…
 //
 // Wire format in one paragraph: `messages` is a flat list of {role, content}.
 // The system prompt is just the first message (role "system"). Tools are
@@ -23,6 +23,8 @@ export interface OpenAIOptions {
   baseURL: string
   apiKey: string
   flavor: OpenAIFlavor
+  /** The profile's. All requests to a server that is not Z.ai's get this one, whatever each asks for (see buildBody). */
+  effort?: Effort
   fetch?: typeof fetch
   /** How long to wait for an answer to begin, in milliseconds (the SDK's own: 10 minutes). */
   timeout?: number
@@ -43,12 +45,14 @@ export class OpenAIProvider implements Provider {
   readonly kind = 'openai' as const
   private readonly client: OpenAI
   private includeUsage = true
+  private effort: Effort | undefined
 
   constructor(
     readonly model: string,
     private readonly options: OpenAIOptions
   ) {
     this.client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey || 'none', fetch: options.fetch, timeout: options.timeout, maxRetries: 2 })
+    this.effort = options.effort
   }
 
   endpoint(): string {
@@ -86,7 +90,10 @@ export class OpenAIProvider implements Provider {
             tool_stream: true,
             reasoning_effort: ZAI_EFFORT[request.effort ?? 'low']
           }
-        : {})
+        : // With the templates of some models the level stands at the start of
+          // the prompt. Another one for a single request would cost all that
+          // the server remembers of the conversation, so it stays the same.
+          this.effort && { reasoning_effort: this.effort })
     }
   }
 
@@ -94,13 +101,20 @@ export class OpenAIProvider implements Provider {
     try {
       return await this.streamOnce(request, sink)
     } catch (error) {
-      // `stream_options` is standard but not universal: retry once without it.
-      if (this.includeUsage && error instanceof OpenAI.BadRequestError && /stream_options/i.test(error.message)) {
+      // Both are standard but not universal: retry without the one it refuses.
+      const refuses = (field: RegExp) => error instanceof OpenAI.BadRequestError && field.test(error.message)
+      if (this.includeUsage && refuses(/stream_options/i)) {
         this.includeUsage = false
-        return this.streamOnce(request, sink)
+        return this.stream(request, sink)
       }
-      if (zaiCode(error) === NO_CREDIT) this.options.onNoCredit?.()
-      throw toProviderError(error, this.options.baseURL)
+      if (this.effort && refuses(/reasoning_effort/i)) {
+        const note = `This server refuses the effort "${this.effort}", so the model thinks as much as it does by itself.`
+        this.effort = undefined
+        const response = await this.stream(request, sink)
+        return { ...response, notes: [note, ...response.notes] }
+      }
+      if (codeOf(error) === NO_CREDIT) this.options.onNoCredit?.()
+      throw toProviderError(error, this.options)
     }
   }
 
@@ -127,6 +141,8 @@ export class OpenAIProvider implements Provider {
         reasoning?: string
       }
       const reasoning = delta.reasoning_content ?? delta.reasoning
+      // oMLX puts an error into the answer as well, right before it sends it as one.
+      if (/^\n\n\[Error: Request aborted /.test(reasoning || delta.content || '')) continue
       if (typeof reasoning === 'string' && reasoning) splitter.pushThinking(reasoning)
       if (typeof delta.content === 'string' && delta.content) splitter.pushContent(delta.content)
       for (const call of delta.tool_calls ?? []) {
@@ -202,7 +218,13 @@ export class OpenAIProvider implements Provider {
           }
         }
     const message: AssistantMessage = { role: 'assistant', blocks, ...(native ? { native } : {}) }
-    return { message, stopReason, rawStopReason: finishReason ?? 'null', usage, servedBy, notes }
+    // A call that is cut off before it is complete, oMLX 0.8.9 leaves out
+    // without a word. Only the count gives it away: more tokens than the text
+    // that did come has characters, when hardly any character takes a whole one.
+    const written = usage.outputTokens - usage.reasoningTokens
+    const received = answer.length + (usage.reasoningTokens ? 0 : splitter.thinkingText.length)
+    const lostCall = finishReason === 'length' && !toolCalls.length && request.tools.length > 0 && written > received + 100
+    return { message, stopReason, rawStopReason: finishReason ?? 'null', usage, servedBy, notes, ...(lostCall ? { lostCall } : {}) }
   }
 }
 
@@ -281,8 +303,8 @@ export function toOpenAIMessages(system: string, messages: Message[], keepReason
 /** "Insufficient balance or no resource package": an account that cannot pay, not one that is busy. */
 export const NO_CREDIT = '1113'
 
-/** The code Z.ai puts in an error's body, or ''. */
-function zaiCode(error: unknown): string {
+/** The code in an error's body, or ''. */
+function codeOf(error: unknown): string {
   return error instanceof OpenAI.APIError ? String((error.error as { code?: unknown } | undefined)?.code ?? '') : ''
 }
 
@@ -299,16 +321,14 @@ function noZaiCredit(baseURL: string): ProviderError {
       )
 }
 
-function toProviderError(error: unknown, baseURL: string): Error {
+function toProviderError(error: unknown, { baseURL, apiKey }: OpenAIOptions): Error {
   if (error instanceof OpenAI.APIUserAbortError) return error
   if (error instanceof OpenAI.APIConnectionError) {
     return new ProviderError(`Could not reach ${baseURL}.`, 'Check the URL and your network connection.', true)
   }
-  if (error instanceof OpenAI.AuthenticationError) {
-    return new ProviderError(`The server at ${baseURL} rejected the API key (401).`, 'Check the key in the environment variable this model uses.')
-  }
+  if (error instanceof OpenAI.AuthenticationError) return rejectedKey(baseURL, apiKey)
   if (error instanceof OpenAI.RateLimitError) {
-    const code = zaiCode(error)
+    const code = codeOf(error)
     if (code === NO_CREDIT) return noZaiCredit(baseURL)
     // The rest of Z.ai's plan errors (docs.z.ai, "Errors"): a limit reached
     // for hours or days, or a plan that has expired. Its own words say which.
@@ -316,9 +336,13 @@ function toProviderError(error: unknown, baseURL: string): Error {
     return new ProviderError(`Rate limited (429): ${error.message}`, 'Wait a moment and send again.', true)
   }
   if (error instanceof OpenAI.APIError) {
-    const overflow = contextOverflow(error.message)
+    // The SDK puts the status before the server's words.
+    const words = error.message.replace(/^\d{3} /, '')
+    // oMLX: refused before it was read, or given up in the middle.
+    if (/^prefill_memory_/.test(codeOf(error))) return new OutOfMemoryError(words)
+    const overflow = contextOverflow(error.message) ?? (codeOf(error) === 'context_length_exceeded' ? new ContextOverflowError() : null)
     if (overflow) return overflow
-    return new ProviderError(`API error ${error.status ?? ''}: ${error.message}`, undefined, (error.status ?? 0) >= 500)
+    return new ProviderError(`API error ${error.status ?? ''}: ${words}`, undefined, (error.status ?? 0) >= 500)
   }
   return error instanceof Error ? error : new Error(String(error))
 }

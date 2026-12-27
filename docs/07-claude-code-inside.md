@@ -115,10 +115,10 @@ That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
 
-A model on your own computer needs three things more:
+A model on a server of your own needs three things more:
 
-- **Its window.** Claude Code cannot ask Ollama for one, so the lane runs on
-  a copy of the model that has it written in
+- **Its window.** Claude Code cannot ask Ollama for one, so there the lane
+  runs on a copy of the model that has it written in
   ([The context window](05-context-window.md)).
 - **Patience.** Claude Code gives up on an answer after five minutes without
   a byte, and on a subagent after ten. A local model can be silent for longer

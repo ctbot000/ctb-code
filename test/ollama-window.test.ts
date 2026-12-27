@@ -67,10 +67,10 @@ describe('a model for Claude Code', () => {
 })
 
 describe('the window of lanes on one model', () => {
-  const URL = 'http://127.0.0.1:11434'
+  const settings = { ollamaUrl: 'http://127.0.0.1:11434', servers: [] }
   const loop = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
   const claudeCode = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-local')!
-  const window = (profile: ModelProfile, ...session: ModelProfile[]) => sharedWindow(profile, session, URL)
+  const window = (profile: ModelProfile, ...session: ModelProfile[]) => sharedWindow(profile, session, settings)
 
   it('is the largest that any of them asks for', () => {
     expect(window(loop)).toBe(32768)
@@ -100,10 +100,10 @@ describe('the window of lanes on one model', () => {
       { ...loop, baseUrl: 'localhost:11434' },
       { ...claudeCode, baseUrl: 'http://localhost:11434/' }
     ]
-    for (const other of same) expect(sameModel(loop, other, URL), other.baseUrl).toBe(true)
-    expect(sameModel({ ...loop, model: 'ornith-1.5' }, { ...loop, model: 'ornith-1.5:latest' }, URL)).toBe(true)
+    for (const other of same) expect(sameModel(loop, other, settings), other.baseUrl).toBe(true)
+    expect(sameModel({ ...loop, model: 'ornith-1.5' }, { ...loop, model: 'ornith-1.5:latest' }, settings)).toBe(true)
     // Two lanes on one hosted model share nothing.
     const glm = DEFAULT_PROFILES.find((p) => p.id === 'glm-5.4')!
-    expect(sameModel(glm, glm, URL)).toBe(false)
+    expect(sameModel(glm, glm, settings)).toBe(false)
   })
 })

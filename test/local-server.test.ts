@@ -60,7 +60,7 @@ describe('a silence of ten minutes', () => {
   async function answer(profile: ModelProfile): Promise<string> {
     const provider = await createProvider(profile, {} as AppSettings, { request() {}, response() {} })
     let said = ''
-    const sink = { text: (t: string) => void (said += t), thinking() {}, toolCallStart() {}, toolCallDelta() {} }
+    const sink = { text: (t: string) => void (said += t), thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
     const messages = [{ role: 'user' as const, blocks: [{ type: 'text' as const, text: 'Are you there?' }] }]
     const done = provider.stream({ system: '', messages, tools: [], maxTokens: 10, signal: new AbortController().signal }, sink).then(
       () => `answered request ${requests}: ${said}`,

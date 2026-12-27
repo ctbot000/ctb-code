@@ -1,14 +1,17 @@
 import { BlockList, isIP } from 'node:net'
+import { serverAt } from '@shared/servers'
+import type { AppSettings, ModelProfile } from '@shared/types'
 import { Agent, fetch as undiciFetch } from 'undici'
 
-// Servers on your own computer or network: Ollama, LM Studio, llama.cpp…
+// Servers of your own: Ollama, LM Studio, llama.cpp… on this computer or
+// another one in its network, or one that you list in Settings.
 //
-// They differ from a hosted API in two ways that matter here. They ask for no
-// key. And they can go silent for a very long time and still be at work: while
-// they read a long prompt, and, with Ollama, while the model writes a tool
-// call, which is sent only once it is complete. At the 16 tokens a second a
-// 9B model writes on a 16 GB Mac, a file of 5,000 tokens is five minutes
-// without a byte.
+// They differ from a hosted API in two ways that matter here. They have one
+// graphics chip for everyone, so lanes on the same model take turns. And they
+// can go silent for a very long time and still be at work: while they read a
+// long prompt, and, with Ollama, while the model writes a tool call, which is
+// sent only once it is complete. At the 16 tokens a second a 9B model writes
+// on a 16 GB Mac, a file of 5,000 tokens is five minutes without a byte.
 
 const privateAddresses = new BlockList()
 privateAddresses.addAddress('0.0.0.0')
@@ -30,6 +33,25 @@ export function isLocalServer(url: string | undefined): boolean {
   if (version) return privateAddresses.check(host, version === 6 ? 'ipv6' : 'ipv4')
   // A name without a dot, or with an ending that is never public.
   return !host.includes('.') || /\.(localhost|local|lan|internal|home\.arpa|ts\.net)$/.test(host)
+}
+
+/** What the two questions below need of the settings. */
+export type Servers = Pick<AppSettings, 'ollamaUrl' | 'servers'>
+
+/** Whether a base URL is that of a server of your own. */
+export function isOwnServer(url: string | undefined, { servers }: Servers): boolean {
+  return isLocalServer(url) || serverAt(url, servers) !== undefined
+}
+
+/** The server and the model a lane runs on, when the server is your own; null when it is not. */
+export function ownModel(profile: ModelProfile, settings: Servers): string | null {
+  const url = profile.baseUrl || (profile.provider === 'ollama' ? settings.ollamaUrl : '')
+  if (profile.provider !== 'ollama' && !isOwnServer(url, settings)) return null
+  const address = url.includes('://') ? url : `http://${url}`
+  if (!URL.canParse(address)) return null
+  const { hostname, port, protocol } = new URL(address)
+  const host = /^(127\..*|\[::1\])$/.test(hostname) ? 'localhost' : hostname
+  return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${profile.model.includes(':') ? profile.model : `${profile.model}:latest`}`
 }
 
 const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 })

@@ -15,9 +15,9 @@ import type { Settings } from '@anthropic-ai/claude-agent-sdk'
 export interface OtherModel {
   baseUrl: string
   model: string
-  /** The server's key. A server of your own needs none. */
+  /** The server's key. Many a server of your own needs none. */
   key?: string
-  /** The server is on this computer or its network, so it may be silent for a long time (providers/local-server.ts). */
+  /** The server is your own, so it may be silent for a long time (providers/local-server.ts). */
   local: boolean
   contextWindow: number
   maxOutputTokens: number

@@ -5,6 +5,54 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-27 · A model on another computer
+
+Not a scored run. CTB Code learned to use the models of another computer in the
+network, and was tried on one: a Mac that runs Qwen4-35B-A3B with oMLX. And its
+`Read` got the fix that the entry below had asked for.
+
+- **End a read between two functions.** In 1,704 files, 60 reads of 100 stopped
+  inside a function that would have fit whole. *Changed:* a `Read` that has to
+  stop early ends before the least indented line near its limit, and 7 of 100
+  are left. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **More parameters, and faster.** Qwen has four times as many as ornith, and
+  wrote three times as fast, because it uses only a few of them for each token.
+  All of them still have to fit in memory. *Explained in*
+  [A model on your own computer](a-model-on-your-computer.md).
+- **The window on the card is not the one you have.** The model takes a million
+  tokens. The server ran out of memory at 43,000 in the middle of a turn, and
+  had said nothing of it before. *Changed:* the lane goes on with the window
+  that the server showed it has. *Explained in*
+  [A model on your own computer](a-model-on-your-computer.md).
+- **An error says what failed, not why.** Right after one prompt had taken all
+  the server's memory, another half as long failed, too. The lane took it for
+  the length, and cut its window until it could hardly work. *Changed:* it
+  shortens a prompt once, and then gives the server time. *Explained in*
+  [A model on your own computer](a-model-on-your-computer.md).
+- **What the model writes fills the window, too.** The addition game came half
+  way: its logic and tests, and no page. At the end, more than four fifths of
+  the conversation was what the model had written in its own calls, and a trim
+  takes out only results. *Explained in*
+  [Context for a long task](context-for-a-long-task.md).
+- **A slip in the prompt comes back.** Qwen misspelled one word in a test's
+  title, saw it, and wrote it wrong six times more. Asked for the word outside
+  that turn, it was right 12 times out of 12. *Explained in*
+  [The next token](the-next-token.md).
+- **One word at the start costs the whole cache.** Qwen's effort level stands
+  before everything else in its prompt. With another level, a conversation that
+  had taken 2.7 seconds to go on took 51.7. *Changed:* a lane keeps one level
+  from its first request to its last. *Explained in*
+  [Reasoning and effort](reasoning-and-effort.md).
+- **What is missing may not be mentioned.** The server leaves out a tool call
+  that was cut off, and only its count of tokens shows that there was one.
+  *Changed:* the loop compares that count with what arrived, and asks for a
+  shorter call. *Explained in* [Tool calls are text too](tool-calls.md).
+- **Two at once is not twice as fast.** Side by side, two answers were done 12%
+  sooner than one after the other, and each took at least one and a half times
+  as long as alone. So lanes on one model still take turns. *Explained in* the
+  guide's [Context window](../docs/05-context-window.md).
+
 ## 2026-12-27 · Seven fixes after the addition game
 
 Not a scored run. The run below had shown seven problems in CTB Code. All are

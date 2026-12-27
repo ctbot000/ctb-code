@@ -109,8 +109,11 @@ over at step 1, with a slightly longer conversation.
 - **Output limit.** If the answer is cut off mid-call, the truncated call is
   not run (it might parse as valid but incomplete JSON). The model is told
   what to send first and how many lines at a time
-  ([`shorterCall`](../src/main/agent/loop.ts#function%20shorterCall)). An
-  answer can also reach the limit while the model is still thinking. Then
+  ([`shorterCall`](../src/main/agent/loop.ts#function%20shorterCall)). Some
+  servers leave such a call out without a word, which only their token count
+  gives away. Then the loop asks for a shorter one all the same
+  ([`askForShorterCall`](../src/main/agent/loop.ts#private%20askForShorterCall)).
+  An answer can also reach the limit while the model is still thinking. Then
   there is nothing to keep, and the loop asks for one small step, now
   ([`askForOneStep`](../src/main/agent/loop.ts#private%20askForOneStep)).
   After three such answers in a row, of either kind, the loop stops: each is

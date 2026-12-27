@@ -82,8 +82,8 @@ and harness scored.
 - Start from a clean, committed state, so every lane sees the same code.
 - Remember what each model was asked to spend: effort levels, and how much
   each model thinks, change both quality and cost.
-- Lanes on the same local model work one after the other, so that each one's
-  time is its own ([One lane at a time](05-context-window.md)).
+- Lanes on the same model of your own work one after the other, so that each
+  one's time is its own ([One lane at a time](05-context-window.md)).
 - Prices are list prices from the date in each profile; the costs shown are
   estimates. Each request is priced on its own, since some models charge more
   for a long prompt: Haiku 5.5 takes five times as much for one of more than
@@ -91,7 +91,27 @@ and harness scored.
 
 ## Your own models
 
-Settings lists the model profiles, and **Add profile** makes a new one:
+Is there another computer in your network that runs models, with oMLX, LM
+Studio, vLLM, llama.cpp or Ollama on it? In Settings, **Add server** takes its
+address and the name of the environment variable that holds its key. Any page
+of the server will do for the address, such as its dashboard. CTB Code then
+asks the server the rest ([askServer](../src/main/providers/own-servers.ts#export%20async%20function%20askServer)):
+
+- which models it runs, and how long a prompt and an answer each takes;
+- which formats it speaks. OpenAI's or Ollama's is for CTB Code's loop, and
+  Anthropic's for Claude Code's harness.
+
+Under *On your servers but not in a profile*, one click makes a profile of a
+model, in the harness of your choice
+([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)).
+It asks for a window of 65,536 tokens at most, whatever the model could take:
+a longer prompt needs more memory, and a computer of your own reads it slowly.
+Change that in the profile if yours has the memory, or if it has less. oMLX can
+measure it: its *Context Benchmark* tries how long a prompt can get, and from
+then on the server gives that as the model's window. The start page says when a
+server is off, or no longer has the model.
+
+Settings also lists the model profiles, and **Add profile** makes one by hand:
 
 - **For CTB Code's loop**, any OpenAI-compatible server (LM Studio, vLLM,
   llama.cpp's server, OpenRouter) or any Ollama model: the base URL, the

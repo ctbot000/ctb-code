@@ -4,7 +4,7 @@ import type { Message } from '../agent/conversation'
 import { PermissionGate } from '../agent/permissions'
 import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
-import { createProvider } from '../providers/registry'
+import { createProvider, isZai } from '../providers/registry'
 import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
 import type { Engine, LaneHost } from './types'
@@ -49,7 +49,7 @@ export class BuiltinEngine implements Engine {
 
     // Providers that sign (Claude) or preserve (GLM) their reasoning need the
     // conversation replayed exactly, so old tool results must not be edited.
-    const canTrimHistory = profile.provider === 'ollama' || (profile.provider === 'openai' && !/z\.ai|^$/.test(profile.baseUrl ?? '') && !profile.model.startsWith('glm-'))
+    const canTrimHistory = profile.provider !== 'anthropic' && !isZai(profile)
 
     const loopHost: LoopHost = {
       newId: () => host.newId(),

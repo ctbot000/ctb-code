@@ -105,12 +105,13 @@ folder has newer code by then, the lane says so and asks for a restart
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
 | [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, TodoWrite |
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
-| [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence |
+| [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence, and lanes that share its model |
+| [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, and the profile that comes of it |
 | [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
-| [main/model-queue.ts](../src/main/model-queue.ts) | whose turn it is, among lanes on one local model |
+| [main/model-queue.ts](../src/main/model-queue.ts) | whose turn it is, among lanes on one model of your own |
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
 | [main/build.ts](../src/main/build.ts) | which commit the app was built from, and whether its folder has moved on |
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |

@@ -105,6 +105,13 @@ line comes an error, without token counts
 The adapter knows this one and reports what it means, a call to `Write` that
 was cut off ([cutOffCall](../src/main/providers/ollama.ts#function%20cutOffCall)).
 
+oMLX, a server for models on a Mac, leaves such a call out (version 0.8.9).
+The answer ends with `finish_reason: "length"`, and nothing says that the
+model was calling a tool. Only the count shows it: 900 tokens written, and
+hardly any text there. So the adapter compares the two, and the loop asks the
+model for a shorter call
+([lostCall](../src/main/providers/openai.ts#const%20lostCall)).
+
 ## Thinking
 
 Models that reason before answering return that reasoning too, each in its own
@@ -128,11 +135,19 @@ goes to the same provider.
 - **GLM on Z.ai**: `thinking: {type: "enabled", clear_thinking: false}`,
   `tool_stream: true` (stream tool arguments), `reasoning_effort`.
 - **Any OpenAI-compatible server**: `stream_options.include_usage`, so the
-  last chunk carries token counts (retried without it if a server refuses).
+  last chunk carries token counts, and `reasoning_effort` when the profile
+  sets an effort. A server that refuses one of them gets the request again
+  without it. The effort is the same in every request of a lane: some models
+  are told of it at the very start of the prompt, so another one would make
+  the server read the whole conversation again.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
   ([The context window](05-context-window.md)).
+
+Many servers for models of your own speak two formats, OpenAI's and
+Anthropic's. So the same model can run in both harnesses: CTB Code's loop
+talks to `/v1/chat/completions`, and Claude Code to `/v1/messages`.
 
 Z.ai has two OpenAI-compatible endpoints, pay-as-you-go and the GLM Coding
 Plan, and a key works on only one. CTB Code tries each with a one-token

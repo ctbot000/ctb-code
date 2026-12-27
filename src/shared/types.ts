@@ -60,7 +60,7 @@ export interface ModelProfile {
   contextWindow: number
   maxOutputTokens: number
   pricing?: Pricing
-  /** Free-form badge: "local", "cloud", "harness". */
+  /** Free-form badge: "local", "server" (one of your own), "cloud", "harness". */
   badge?: string
 }
 
@@ -85,7 +85,7 @@ export type Isolation =
 export type LaneStatus =
   | 'idle'
   | 'starting'
-  /** Another lane is at work on the same local model (src/main/model-queue.ts). */
+  /** Another lane is at work on the same model of your own (src/main/model-queue.ts). */
   | 'waiting'
   | 'requesting'
   | 'streaming'
@@ -345,14 +345,45 @@ export interface ProviderStatus {
   detail: string
 }
 
+/** A server of your own, such as another computer in your network that runs models (src/shared/servers.ts). */
+export interface ModelServer {
+  id: string
+  /** What you call it, e.g. "Mac mini". */
+  name: string
+  /** Its address, without the /v1 that some API clients want. */
+  url: string
+  /** Name of the environment variable holding its key (never the key). Empty when it asks for none. */
+  apiKeyEnv: string
+}
+
+/** A model on such a server, with what the server says of it. */
+export interface ServerModel {
+  id: string
+  /** The most it takes, prompt and answer together, in tokens. */
+  contextWindow?: number
+  maxOutputTokens?: number
+}
+
+/** What one of your servers answers right now. */
+export interface ServerStatus {
+  /** ModelServer.id. */
+  id: string
+  ok: boolean
+  detail: string
+  models: ServerModel[]
+  /** The API formats it speaks: the one for CTB Code's loop, and 'anthropic' if Claude Code can use it. */
+  formats: ProviderKind[]
+}
+
 export interface AppSettings {
   profiles: ModelProfile[]
   ollamaUrl: string
+  servers: ModelServer[]
   /** Load ~/.claude settings (CLAUDE.md, hooks…) into Claude Code lanes. */
   claudeCodeUserSettings: boolean
   /** Most model requests the built-in loop makes for one message before it stops and asks. */
   maxStepsPerTurn: number
-  /** Lanes on the same local model work one after the other (src/main/model-queue.ts). */
+  /** Lanes on the same model of your own work one after the other (src/main/model-queue.ts). */
   lanesTakeTurns: boolean
 }
 

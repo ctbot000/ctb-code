@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHARS_PER_TOKEN, maxPromptTokens, RESULTS_SHARE, TRIM_AT } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import type { TranscriptItem } from '@shared/types'
@@ -22,6 +22,11 @@ import { startMockOpenAI, type MockAnswer, type MockScript } from './helpers/moc
 const TASK = 'Add three stickers for the daily reward.'
 const WINDOW = 32768
 const FILES = Array.from({ length: 8 }, (_, i) => `file${i}.js`)
+
+/** What the loop wanted to wait, in milliseconds. Here it never does. */
+const waits = vi.hoisted((): number[] => [])
+vi.mock('node:timers/promises', () => ({ setTimeout: async (ms: number) => void waits.push(ms) }))
+beforeEach(() => void (waits.length = 0))
 
 let dir: string
 beforeAll(() => {
@@ -64,7 +69,7 @@ function strings(value: unknown): number {
 
 const readAll: MockAnswer = { text: 'I will read them all.', calls: FILES.map((file_path) => ({ name: 'Read', args: { file_path } })) }
 
-async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop: AgentLoop) => Promise<void>, maxSteps = 12) {
+async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop: AgentLoop) => Promise<void>, maxSteps = 12, contextWindow = WINDOW) {
   const mock = await startMockOpenAI(script, 0)
   const recorded = recordingHost()
   const loop = new AgentLoop(
@@ -76,7 +81,7 @@ async function run(script: MockScript, prompts: string[] = [TASK], after?: (loop
       gate: new PermissionGate('default'),
       maxSteps,
       maxTokens: 16384,
-      contextWindow: WINDOW,
+      contextWindow,
       env: process.env,
       canTrimHistory: true
     },
@@ -172,6 +177,88 @@ describe('a prompt the server refuses', () => {
   })
 })
 
+describe('a server that runs out of memory', () => {
+  const guard = 'oMLX memory guard: … Close other apps to free RAM.'
+  const noMemory = (status = 400, text = ''): MockAnswer => ({ text, error: { status, body: { error: { message: guard, code: status === 400 ? 'prefill_memory_exceeded' : 'prefill_memory_aborted' } } } })
+  const SHORT = 'The server has too little memory for this prompt.'
+  const smaller = /^The server has too little memory for this prompt\. From here on this lane has a window of ([\d,]+) tokens\. To begin with that next time, set it in this model's profile, in Settings\.$/
+  const again = (seconds: number) => `${SHORT} Something else there may be using it. Trying again in ${seconds} s.`
+
+  it.each([
+    ['refused at once', 400, ''],
+    ['given up in the middle of the answer', 200, 'The rewards live in ']
+  ])('has a long prompt that it %s shortened, and the lane goes on with a smaller window', async (_, status, text) => {
+    const { prompts, script } = server(2.7, (body, n) => (n === 1 ? readAll : strings(body.messages) > 40_000 ? noMemory(status, text) : { text: 'Done.' }))
+    const { items, stats, notices } = await run(script)
+    expect(stats[0]!).toMatchObject({ steps: 2, stopReason: 'stop' })
+    const [, failed, next] = prompts.map((p) => p.tokens)
+    expect(prompts).toHaveLength(3)
+    expect(next).toBeLessThan(failed! * 0.9)
+    expect(prompts[2]!.messages).toContain(TASK)
+    const window = Number(smaller.exec(notices[0]!)![1]!.replace(',', ''))
+    expect(window / failed!).toBeCloseTo(1, 0)
+    expect(waits).toEqual([5000])
+    // What had arrived before stays, but not as if more were to come.
+    const said = items.flatMap((i) => (i.kind === 'assistant' ? [[i.text, i.streaming]] : []))
+    expect(said).toEqual([['I will read them all.', false], ...(text ? [[text, false]] : []), ['Done.', false]])
+  })
+
+  it('has a prompt shortened only once, and then gets time', async () => {
+    // As on 2026-12-27: it gave up a prompt of 32K, and a moment later it had no memory for 15K either.
+    const { prompts, script } = server(2.7, (_, n) => (n === 1 ? readAll : n < 5 ? noMemory() : { text: 'Done.' }))
+    const { stats, notices } = await run(script)
+    expect(stats[0]!).toMatchObject({ steps: 2, stopReason: 'stop' })
+    const [, failed, ...later] = prompts
+    expect(later).toHaveLength(3)
+    expect(later[0]!.tokens).toBeLessThan(failed!.tokens * 0.9)
+    for (const prompt of later) expect(prompt.messages).toBe(later[0]!.messages)
+    expect(waits).toEqual([5000, 15_000, 30_000])
+    expect(notices.filter((n) => n.startsWith(SHORT))).toEqual([expect.stringMatching(smaller), again(15), again(30)])
+  })
+
+  it('gets time at once for a prompt that is short, next to one that it has answered', async () => {
+    const window = 131_072
+    const few: MockAnswer = { calls: readAll.calls!.slice(0, 2) }
+    const { prompts, script } = server(2.7, (body, n) => {
+      if (JSON.stringify(body.messages!.at(-1)).includes('Summarize this conversation')) return { text: 'A summary.' }
+      return [readAll, { text: 'All read.' }, null, few, noMemory()][n - 1] ?? { text: 'Done.' }
+    }, { window })
+    const { stats, notices } = await run(script, [TASK], async (loop) => {
+      await loop.compact(new AbortController().signal, 'manual')
+      expect((await loop.runTurn('Read two of them again.', new AbortController().signal)).stopReason).toBe('stop')
+    }, 12, window)
+    expect(stats[0]!.stopReason).toBe('stop')
+    const [longest, failed, sentAgain] = [prompts[1]!, ...prompts.slice(-2)]
+    expect(failed!.tokens).toBeGreaterThan(16_384)
+    expect(failed!.tokens).toBeLessThan(longest.tokens / 2)
+    expect(sentAgain!.messages).toBe(failed!.messages)
+    expect(waits).toEqual([5000])
+    expect(notices.filter((n) => n.startsWith(SHORT))).toEqual([again(5)])
+  })
+
+  it('ends the turn when it never has any, and what you asked for waits until it does', async () => {
+    let free = false
+    const { prompts, script } = server(2.7, () => (free ? { text: 'Done.' } : noMemory()))
+    const { stats, notices } = await run(script, [TASK], async (loop) => {
+      free = true
+      expect((await loop.runTurn('Try again.', new AbortController().signal)).stopReason).toBe('stop')
+    })
+    expect(stats[0]!.stopReason).toBe('error')
+    expect(waits).toEqual([5000, 15_000, 30_000])
+    expect(notices).toEqual([again(5), again(15), again(30), `${SHORT}\n${guard}`])
+    expect(prompts).toHaveLength(5)
+    expect(prompts[4]!.messages).toContain(TASK)
+  })
+
+  it('has a message left out that no pause made room for', async () => {
+    const { prompts, script } = server(2.7, (body) => (strings(body.messages) > 60_000 ? noMemory() : { text: 'Hello.' }))
+    const { stats, notices } = await run(script, ['x'.repeat(70_000), 'Are you there?'])
+    expect(stats.map((s) => s.stopReason)).toEqual(['error', 'stop'])
+    expect(prompts).toHaveLength(5)
+    expect(notices.at(-1)).toBe('Your message was left out of the conversation, because there is no room for it.')
+  })
+})
+
 describe('a trim', () => {
   const STUB = '[Earlier output of Read'
   const ASKED = 'The context is nearly full: the results of your earlier tool calls will be removed after this answer.'
@@ -263,7 +350,7 @@ describe('a trim', () => {
 describe('an answer that is cut off', () => {
   it('says whether the window ended, or only the answer’s own limit', async () => {
     const cutAt = async (promptTokens: number, outputTokens: number) =>
-      (await run(() => ({ text: 'Thinking on and on', cut: true, promptTokens, outputTokens }))).notices.filter((n) => n.includes('cut off'))
+      (await run(() => ({ text: 'on'.repeat(9000), cut: true, promptTokens, outputTokens }))).notices.filter((n) => n.includes('cut off'))
     // Request 39 of a try at the second run's task: the model thought until the window was full.
     expect(await cutAt(19306, 13462)).toEqual(['The answer was cut off where the context window ends.'])
     expect(await cutAt(2423, 16384)).toEqual(['The answer was cut off at the output token limit.'])
@@ -275,7 +362,7 @@ describe('an answer that is cut off', () => {
     const { loop, stats, items, notices } = await run((body, n) => {
       sent.push(body)
       if (n === 1) return { calls: [{ name: 'Read', args: { file_path: FILES[0] } }] }
-      return n === 2 ? { thinking: 'What about "accommodate"? '.repeat(40), cut: true, outputTokens: 16384 } : { text: 'Done.' }
+      return n === 2 ? { thinking: 'What about "accommodate"? '.repeat(40), cut: true, outputTokens: 16384, reasoningTokens: 16384 } : { text: 'Done.' }
     })
     expect(stats[0]).toMatchObject({ steps: 3, stopReason: 'stop' })
     const [, before, after] = sent.map((body) => body.messages!)
@@ -291,9 +378,20 @@ describe('an answer that is cut off', () => {
     expect(loop.history.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
   })
 
+  it('asks for a shorter call when the server has left the call out, and goes on', async () => {
+    for (const text of ['', 'I will write the whole game now.']) {
+      const { loop, stats, notices } = await run((_, n) => (n === 1 ? { text, cut: true, outputTokens: 16384 } : { text: 'Done.' }))
+      expect(stats[0]).toMatchObject({ steps: 2, stopReason: 'stop' })
+      expect(notices).toEqual(['The answer was cut off after 16,384 tokens, in a tool call that the server then left out, so nothing was done. Asked the model for a shorter call.'])
+      const asked = loop.history.findLast((m) => m.role === 'user')!
+      expect(JSON.stringify(asked)).toMatch(/cut off after 16,384 tokens, in the middle of a tool call that was too long\. .* at most 200 lines/)
+      expect(loop.history.map((m) => m.role)).toEqual(text ? ['user', 'assistant', 'user', 'assistant'] : ['user', 'assistant'])
+    }
+  })
+
   it('stops after three in a row that did nothing, and can go on from there', async () => {
     const half = { calls: [{ name: 'Write', args: { file_path: 'half.js', content: 'x' } }], cut: true }
-    const thought = { thinking: 'On and on.', cut: true, outputTokens: 16384 }
+    const thought = { thinking: 'On and on.', cut: true, outputTokens: 16384, reasoningTokens: 16384 }
     const { loop, stats, notices } = await run((_, n) => [thought, half, thought][n - 1] ?? { text: 'Going on.' }, [TASK, 'continue'])
     expect(stats.map((s) => [s.steps, s.stopReason])).toEqual([[3, 'max_tokens'], [1, 'stop']])
     expect(notices.at(-1)).toMatch(/^3 answers in a row were too long and were cut off before they did anything, so the loop stopped\./)
