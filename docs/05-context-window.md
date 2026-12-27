@@ -76,7 +76,7 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    may ask for many results in one answer: together they get at most half
    the window
    ([resultRoom](../src/main/agent/loop.ts#private%20resultRoom)).
-2. **Shorten old results.** When the conversation passes 70% of the window,
+2. **Shorten what is old.** When the conversation passes 70% of the window,
    the oldest bulky tool results become one-line stubs until it is under 30%.
    Each stub says what it replaced ("Earlier output of Read src/app.ts,
    lines 1-240, removed to save context… Read those lines again only if you
@@ -84,7 +84,16 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    results stay: the model has not seen them yet
    ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults)).
 
-   What the model learned from the others would go with them. So the loop
+   Once a model has written a few files, its own calls can fill the window
+   with next to no results left to shorten. So where the results are not
+   enough, the text of old `Write` and `Edit` calls becomes a stub, too, oldest
+   first: the file on the disk has it, and the stub says to read it there. The
+   newest one stays whole, however old it is, and a script in a `Bash` call
+   always does, since what it did cannot be looked up
+   ([trimFileWrites](../src/main/agent/loop.ts#export%20function%20trimFileWrites)).
+   The transcript still shows you everything in full.
+
+   What the model learned from old results would go with them. So the loop
    asks for it first: when a trim is due, it sends one more request with
    everything still in it, and asks the model to say what it has learned, and
    to go on from there in the same answer. The trim comes with the request
@@ -105,9 +114,9 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 3. **Never send more than fits.** A prompt leaves room for the answer: 15%
    of the window, or the longest answer the lane allows, if that is less.
    When a trim is not enough, the loop gives up what matters least until the
-   prompt fits: the previous exchange's results become stubs too, the newest
-   are cut shorter, and then the oldest calls go altogether, with a note in
-   their place. What you asked for always stays
+   prompt fits: the previous exchange's results and the newest file it wrote
+   become stubs too, the newest results are cut shorter, and then the oldest
+   calls go altogether, with a note in their place. What you asked for always stays
    ([fit](../src/main/agent/loop.ts#private%20fit)). If the server still
    finds the prompt too long, its error says by how much, and the loop
    shortens it by that and sends it again

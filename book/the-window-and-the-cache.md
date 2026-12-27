@@ -202,7 +202,7 @@ the fourth run changed as well.
   results of one answer share at most half the window
   ([resultRoom](../src/main/agent/loop.ts#private%20resultRoom)), and a
   prompt that would still not fit is shortened from the least important
-  part up: old results, then the newest ones, then the oldest calls
+  part up: old results and files, then the newest results, then the oldest calls
   ([fit](../src/main/agent/loop.ts#private%20fit)). The task stays.
 - **Count what was reused.** CTB Code's local lanes now report Ollama's
   `prompt_eval_cached_count` as *from cache*, so a trim shows up in the

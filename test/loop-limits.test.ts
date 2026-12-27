@@ -1,15 +1,15 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionMode } from '@shared/types'
 import { CHARS_PER_TOKEN, IDLE_AGAIN, IDLE_REQUESTS, linesPerCall, TRIM_AT, TRIM_SPARES, TRIM_TO, WRAP_UP_LEFT } from '@shared/loop-limits'
-import { AgentLoop, trimToolResults, type LoopHost } from '../src/main/agent/loop'
+import { AgentLoop, trimFileWrites, trimToolResults, type LoopHost } from '../src/main/agent/loop'
 import { sentChars, type Message } from '../src/main/agent/conversation'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
-import { endOfRead, linesThatFit, readTool } from '../src/main/tools/files'
+import { editTool, endOfRead, leftOut, linesThatFit, readTool, writeTool } from '../src/main/tools/files'
 import { FileState } from '../src/main/tools/types'
 import { remindersFor } from '../src/renderer/src/book/logic/reminders'
 import { recordingHost } from './helpers/loop-host'
@@ -299,6 +299,126 @@ describe('trimToolResults', () => {
     expect(results.slice(0, trimmed).every((r) => r.startsWith('[Earlier output of Read'))).toBe(true)
     expect(results[trimmed]).toBe(numbered(1, 60))
     expect(trimmed).toBeLessThan(10)
+  })
+})
+
+describe('trimFileWrites', () => {
+  const LEFT_OUT = (lines: number) => `[CTB Code: ${lines} lines were left out here, to save context. Read the file to see what it holds now.]`
+  const code = (name: string, lines: number) => Array.from({ length: lines }, (_, i) => `const ${name}${i} = "${'x'.repeat(20)}"`).join('\n')
+  const exchange = (id: string, name: string, input: Record<string, unknown>, content = 'Done.', isError = false): Message[] => [
+    {
+      role: 'assistant',
+      blocks: [{ type: 'tool_call', id, name, input }],
+      native: { provider: 'openai', model: 'm', message: { role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(input) } }] } }
+    },
+    { role: 'user', blocks: [{ type: 'tool_result', callId: id, name, content, ...(isError ? { isError } : {}) }] }
+  ]
+  const script = `python3 - <<'EOF'\n${code('patch', 40)}\nEOF`
+  /** A page and its logic written, mended with an Edit and a script, and then its tests; and last, a look around. */
+  const make = (): Message[] => [
+    { role: 'user', blocks: [{ type: 'text', text: 'Add a game.' }] },
+    ...exchange('w1', 'Write', { file_path: 'game.html', content: code('page', 100) }),
+    ...exchange('w2', 'Write', { file_path: 'game.js', content: code('logic', 150) }),
+    ...exchange('e1', 'Edit', { file_path: 'game.js', old_string: 'const a = 1', new_string: code('fixed', 30) }),
+    ...exchange('e2', 'Edit', { file_path: 'game.js', old_string: 'let b', new_string: 'const b' }),
+    ...exchange('s1', 'Bash', { command: script }),
+    ...exchange('w3', 'Write', { file_path: 'game.test.js', content: code('test', 120) }),
+    ...exchange('b1', 'Bash', { command: 'node game.test.js' }),
+    ...exchange('b2', 'Bash', { command: 'ls' })
+  ]
+  const trim = (history: Message[], to: number, more: { spare?: number; keepNewest?: boolean } = {}) =>
+    trimFileWrites(history, { total: sentChars(history, () => false) / CHARS_PER_TOKEN, charsPerToken: CHARS_PER_TOKEN, to, spare: TRIM_SPARES, keepNewest: true, tools: TOOLS, ...more })
+  const inputs = (history: Message[]) => Object.fromEntries(history.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_call' ? [[b.id, b.input]] : []))))
+
+  it('puts stubs in place of the text of old file writes, and leaves scripts and the newest write whole', () => {
+    const history = make()
+    const before = inputs(make())
+    const { trimmed, total } = trim(history, 0)
+    expect(trimmed).toBe(3)
+    expect(inputs(history)).toEqual({
+      ...before,
+      w1: { file_path: 'game.html', content: LEFT_OUT(100) },
+      w2: { file_path: 'game.js', content: LEFT_OUT(150) },
+      // What is short stays, too.
+      e1: { file_path: 'game.js', old_string: 'const a = 1', new_string: LEFT_OUT(30) }
+    })
+    expect(before['s1']).toEqual({ command: script })
+    expect(script.length).toBeGreaterThan(1000)
+    expect(Math.abs(total - sentChars(history, () => false) / CHARS_PER_TOKEN)).toBeLessThan(1)
+    // A second trim finds nothing more.
+    expect(trim(history, 0).trimmed).toBe(0)
+  })
+
+  it('goes from the oldest on, only as far as it has to', () => {
+    const history = make()
+    const total = sentChars(history, () => false) / CHARS_PER_TOKEN
+    expect(trim(history, total)).toEqual({ trimmed: 0, total: Math.round(total) })
+    expect(trim(history, total - 100).trimmed).toBe(1)
+    expect(inputs(history)['w1']).toEqual({ file_path: 'game.html', content: LEFT_OUT(100) })
+    expect(inputs(history)['w2']).toEqual(inputs(make())['w2'])
+  })
+
+  it('takes the newest one, too, when nothing else is left to give up', () => {
+    const history = make()
+    expect(trim(history, 0, { spare: 1, keepNewest: false }).trimmed).toBe(4)
+    expect(inputs(history)['w3']).toEqual({ file_path: 'game.test.js', content: LEFT_OUT(120) })
+    // The one before it can go as soon as the latest answer writes something itself.
+    const later = [...make(), ...exchange('w4', 'Write', { file_path: 'game.css', content: code('style', 50) })]
+    expect(trim(later, 0).trimmed).toBe(4)
+    expect(inputs(later)['w4']).toEqual({ file_path: 'game.css', content: code('style', 50) })
+  })
+
+  it('is what a server is sent, though the answer came in its own format', () => {
+    const history = make()
+    trim(history, 0)
+    const provider = new OpenAIProvider('mock-model', { baseURL: mock.url, apiKey: '', flavor: 'generic' })
+    const { messages } = provider.buildBody({ system: '', messages: history, tools: [], maxTokens: 1 }) as { messages: Array<{ tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
+    const sent = Object.fromEntries(messages.flatMap((m) => m.tool_calls ?? []).map((c) => [c.id, JSON.parse(c.function.arguments)]))
+    expect(sent).toEqual(inputs(history))
+    expect(JSON.stringify(messages)).not.toContain('logic149')
+  })
+
+  it('leaves an edit that failed known as one, once the text of its error is gone', () => {
+    const edit = { file_path: 'game.js', old_string: 'x', new_string: 'y' }
+    const history = [...exchange('e1', 'Edit', edit, 'No such text. '.repeat(40), true), ...exchange('e2', 'Edit', edit, 'Edited game.js. '.repeat(40)), ...exchange('b1', 'Bash', { command: 'ls' })]
+    trimToolResults(history, { total: 9999, charsPerToken: 1, from: 0, to: 0, spare: TRIM_SPARES, tools: TOOLS })
+    expect(history.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.content] : []))).slice(0, 2)).toEqual([
+      '[Earlier output of Edit game.js, which failed, removed to save context (560 characters). Read the file to see what it holds now.]',
+      '[Earlier output of Edit game.js removed to save context (640 characters). Read the file to see what it holds now.]'
+    ])
+  })
+})
+
+describe('a stub sent back as a file’s text', () => {
+  const ctx = () => ({ cwd: dir, signal: new AbortController().signal, fileState: new FileState(), maxResultChars: 60_000, readChars: 60_000, env: process.env, setTodos: () => {} })
+  const stub = leftOut('a\nb\nc')
+
+  it('is not written, and the model hears why', async () => {
+    await expect(writeTool.run({ file_path: 'copied.js', content: stub }, ctx())).rejects.toThrow(
+      `Nothing was written: your text for copied.js has a note of CTB Code's in it, "${stub}". That note only stands in your older calls, where their text was removed to save context. Send the real text, whole.`
+    )
+    expect(existsSync(join(dir, 'copied.js'))).toBe(false)
+    // Nor where only a part of it was left out that way.
+    await expect(writeTool.run({ file_path: 'copied.js', content: `const a = 1\n  ${stub}\n` }, ctx())).rejects.toThrow('Nothing was written')
+
+    writeFileSync(join(dir, 'real.js'), 'const a = 1\n')
+    const read = ctx()
+    await readTool.run({ file_path: 'real.js' }, read)
+    for (const edit of [{ old_string: 'const a = 1', new_string: stub }, { old_string: stub, new_string: 'const a = 2' }]) {
+      await expect(editTool.run({ file_path: 'real.js', ...edit }, read)).rejects.toThrow('Nothing was written: your text for real.js')
+    }
+    expect(readFileSync(join(dir, 'real.js'), 'utf8')).toBe('const a = 1\n')
+  })
+
+  it('is, in a file that has such a line already, or in a text about one', async () => {
+    writeFileSync(join(dir, 'notes.md'), `# Stubs\n${stub}\n`)
+    const read = ctx()
+    await readTool.run({ file_path: 'notes.md' }, read)
+    await editTool.run({ file_path: 'notes.md', old_string: `# Stubs\n${stub}`, new_string: `# What a stub says\n${stub}` }, read)
+    await writeTool.run({ file_path: 'notes.md', content: `# Stubs\nOne is \`${stub}\`, another\n${stub}\n` }, read)
+    expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe(`# Stubs\nOne is \`${stub}\`, another\n${stub}\n`)
+    await writeTool.run({ file_path: 'about.md', content: `One is \`${stub}\`.\n` }, ctx())
+    expect(existsSync(join(dir, 'about.md'))).toBe(true)
   })
 })
 

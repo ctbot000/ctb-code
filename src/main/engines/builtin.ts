@@ -48,7 +48,7 @@ export class BuiltinEngine implements Engine {
     const env = toolEnv()
 
     // Providers that sign (Claude) or preserve (GLM) their reasoning need the
-    // conversation replayed exactly, so old tool results must not be edited.
+    // conversation replayed exactly, so nothing old in it may be shortened.
     const canTrimHistory = profile.provider !== 'anthropic' && !isZai(profile)
 
     const loopHost: LoopHost = {
@@ -106,7 +106,7 @@ export class BuiltinEngine implements Engine {
     host.trace({
       kind: 'note',
       title: `Built-in agent loop ready: ${provider.endpoint()}`,
-      summary: `${TOOLS.length} tools · window ${profile.contextWindow} tokens · ${canTrimHistory ? 'may trim old tool results' : 'history replayed unchanged (reasoning is signed or preserved)'}`,
+      summary: `${TOOLS.length} tools · window ${profile.contextWindow} tokens · ${canTrimHistory ? 'may shorten old tool results and file writes' : 'history replayed unchanged (reasoning is signed or preserved)'}`,
       data: {
         endpoint: provider.endpoint(),
         model: profile.model,

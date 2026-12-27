@@ -51,6 +51,8 @@ export interface Tool<I = Record<string, unknown>> {
   summarize(input: I): string
   /** What a permission rule matches against: the command for Bash, the path for edits. */
   permissionTarget?(input: I): string
+  /** The inputs that hold a file's text. An old call can do without them: the file has it (trimFileWrites in loop.ts). */
+  fileText?: ReadonlyArray<keyof I & string>
   run(input: I, ctx: ToolContext): Promise<ToolResult>
 }
 
@@ -76,6 +78,11 @@ export class FileState {
   entries(): [path: string, mtimeMs: number][] {
     return [...this.seen]
   }
+}
+
+/** The tool a model means by a name, which it may have written in another case. */
+export function findTool(tools: ReadonlyArray<Tool<any>>, name: string): Tool<any> | undefined {
+  return tools.find((tool) => tool.name === name) ?? tools.find((tool) => tool.name.toLowerCase() === name.toLowerCase())
 }
 
 /** The JSON Schema the model is shown for a tool's input. */

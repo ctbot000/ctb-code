@@ -37,13 +37,15 @@ import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { PromptSize } from '@shared/prompt-size'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
 import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
-import { clip, FileState, toolSpec, ToolError, type Tool } from '../tools/types'
+import { leftOut } from '../tools/files'
+import { clip, FileState, findTool, toolSpec, ToolError, type Tool } from '../tools/types'
 import {
   estimateTokens,
   sentChars,
   textOf,
   toolCallsOf,
   userText,
+  type AssistantMessage,
   type Block,
   type Message,
   type ToolCallBlock,
@@ -108,10 +110,10 @@ export interface LoopConfig {
   pricing?: Pricing
   env: NodeJS.ProcessEnv
   /**
-   * Whether old tool results may be shortened when the window fills up.
-   * Providers that sign or preserve reasoning (Claude, GLM) need what they
-   * were sent unchanged, so for them we only compact between turns, and cut
-   * results that have not gone out yet.
+   * Whether old tool results and file writes may be shortened when the window
+   * fills up. Providers that sign or preserve reasoning (Claude, GLM) need
+   * what they were sent unchanged, so for them we only compact between turns,
+   * and cut results that have not gone out yet.
    */
   canTrimHistory: boolean
 }
@@ -544,7 +546,7 @@ export class AgentLoop {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
     if (call.parseError) return fail(`Invalid tool call: ${call.parseError}. Send the call again with valid JSON arguments.`)
-    const tool = this.config.tools.find((t) => t.name === call.name) ?? this.config.tools.find((t) => t.name.toLowerCase() === call.name.toLowerCase())
+    const tool = findTool(this.config.tools, call.name)
     if (!tool) return fail(`There is no tool named "${call.name}". Available tools: ${this.config.tools.map((t) => t.name).join(', ')}.`)
 
     // The model's arguments are untrusted: check them against the schema.
@@ -772,12 +774,14 @@ export class AgentLoop {
   /**
    * Keep a prompt inside the window, with room left for the answer, and say
    * whether that changed anything. First the usual trim, unless `trim` is
-   * false: past TRIM_AT of the window, the oldest results become stubs. All
-   * may go but the newest, which the model has not seen yet. If the prompt is
-   * still too long, give up what matters least until it fits: without the
-   * usual trim, as many old results as it takes; then the newest are cut
-   * shorter; the oldest calls go, stubs and all; and the newest results are
-   * cut to almost nothing. What you asked for always stays.
+   * false: past TRIM_AT of the window, the oldest results become stubs, and
+   * where that is not enough, the text of the oldest file writes. All may go
+   * but the newest results, which the model has not seen yet, and the newest
+   * write. If the prompt is still too long, give up what matters least until
+   * it fits: without the usual trim, as many old results and writes as it
+   * takes, that newest one too; then the newest results are cut shorter; the
+   * oldest calls go, stubs and all; and the newest results are cut to almost
+   * nothing. What you asked for always stays.
    */
   private fit(system: string, messages: Message[], trim = true): boolean {
     const { contextWindow: window, maxTokens, canTrimHistory, tools } = this.config
@@ -786,13 +790,15 @@ export class AgentLoop {
     let total = this.size.tokens(this.promptChars(system, messages))
     let changed = false
 
-    const stub = (from: number, to: number, spare: number): void => {
-      const done = trimToolResults(messages, { total, charsPerToken, from, to, spare, tools })
-      if (!done.trimmed) return
-      total = done.total
+    const stub = (from: number, to: number, spare: number, keepNewest: boolean): void => {
+      const results = trimToolResults(messages, { total, charsPerToken, from, to, spare, tools })
+      const writes = trimFileWrites(messages, { total: results.total, charsPerToken, to, spare, keepNewest, tools })
+      const trimmed = [results.trimmed && some(results.trimmed, 'old tool result'), writes.trimmed && some(writes.trimmed, 'old file write')].filter(Boolean).join(' and ')
+      if (!trimmed) return
+      total = writes.total
       changed = true
-      this.notice('info', `Context nearly full: replaced ${done.trimmed} old tool result(s) with short stubs that say what each held.`)
-      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Trimmed ${done.trimmed} old tool results`, summary: `~${total} tokens now, window ${window}` })
+      this.notice('info', `Context nearly full: replaced ${trimmed} with short stubs that say what each held.`)
+      this.host.trace({ kind: 'context', step: this.step || undefined, title: `Trimmed ${trimmed}`, summary: `~${total} tokens now, window ${window}` })
     }
     const cutNewest = (atLeast: number): void => {
       const done = cutNewestResults(messages, (total - limit) * charsPerToken, atLeast, (callId, content) => {
@@ -816,10 +822,10 @@ export class AgentLoop {
     }
 
     if (canTrimHistory && trim && total >= window * TRIM_AT) {
-      stub(window * TRIM_AT, window * TRIM_TO, TRIM_SPARES)
+      stub(window * TRIM_AT, window * TRIM_TO, TRIM_SPARES, true)
       this.notes = { asked: 0, written: false }
     }
-    if (canTrimHistory && total > limit) stub(limit, limit, 1)
+    if (canTrimHistory && total > limit) stub(limit, limit, 1, false)
     if (total > limit) cutNewest(MIN_RESULT_CHARS)
     if (canTrimHistory && total > limit) drop()
     if (total > limit) cutNewest(100)
@@ -835,12 +841,13 @@ export class AgentLoop {
    * what the trim will free counts as room.
    */
   private resultRoom(): number {
-    const { contextWindow: window, maxTokens, canTrimHistory } = this.config
+    const { contextWindow: window, maxTokens, canTrimHistory, tools } = this.config
     const chars = this.promptChars(this.lastSystemPrompt, this.history)
     const room = (freed: number) => resultsRoom(window, maxTokens, this.size.tokens(chars - freed)) * this.size.charsPerToken
     const whole = room(0)
     if (!canTrimHistory || (this.trimWaitsForNotes && whole >= this.maxReadChars)) return whole
-    return room(freeable(this.history.slice(0, -1)))
+    const writes = oldWrites(this.history, { spare: 1, keepNewest: true, tools }).reduce((sum, write) => sum + write.frees, 0)
+    return room(freeable(this.history.slice(0, -1)) + writes)
   }
 
   /** Replace the conversation with a summary written by the model itself. */
@@ -990,9 +997,10 @@ function promptTokensOf(usage: Usage): number {
 
 /** About how long a stub is. */
 const STUB_CHARS = 150
-/** Results shorter than this are not worth a stub, and a stub is never made one again. */
-const isTrimmable = (block: Block): block is ToolResultBlock => block.type === 'tool_result' && block.content.length >= 400
-/** The characters a trim of all these messages would free. */
+/** Text shorter than this is not worth a stub, and a stub is never made one again. */
+const WORTH_A_STUB = 400
+const isTrimmable = (block: Block): block is ToolResultBlock => block.type === 'tool_result' && block.content.length >= WORTH_A_STUB
+/** The characters that stubs for all the results in these messages would free. */
 const freeable = (messages: Message[]): number =>
   messages.reduce((sum, message) => message.blocks.reduce((s, block) => s + (isTrimmable(block) ? block.content.length - STUB_CHARS : 0), sum), 0)
 
@@ -1035,6 +1043,59 @@ export function trimToolResults(messages: Message[], options: TrimOptions): { tr
     })
   }
   return { trimmed, total: Math.round(total) }
+}
+
+export interface TrimWritesOptions extends Omit<TrimOptions, 'from'> {
+  /** Whether the newest answer that wrote a file keeps its text, however old it is. */
+  keepNewest: boolean
+}
+
+/**
+ * Shorten old file writes the same way, for when stubs for the results are
+ * not enough: a model that has written a few files fills the window with its
+ * own calls, and a trim that left them alone would come at every request.
+ * Only a file's text goes, which is on the disk. A script stays whole: what
+ * it did cannot be looked up.
+ */
+export function trimFileWrites(messages: Message[], options: TrimWritesOptions): { trimmed: number; total: number } {
+  let { total } = options
+  let trimmed = 0
+  for (const { message, call, stub, frees } of oldWrites(messages, options)) {
+    if (total <= options.to) break
+    message.blocks = message.blocks.map((block) => (block === call ? stub : block))
+    // The provider's own copy still has the text. Without it, the message is built from the blocks.
+    delete message.native
+    total -= frees / options.charsPerToken
+    trimmed++
+  }
+  return { trimmed, total: Math.round(total) }
+}
+
+interface OldWrite {
+  message: AssistantMessage
+  call: ToolCallBlock
+  /** The same call with a stub for each long text in it, and how many characters shorter it is. */
+  stub: ToolCallBlock
+  frees: number
+}
+
+/** The file writes a trim may shorten, oldest first. */
+function oldWrites(messages: Message[], { spare, keepNewest, tools }: Pick<TrimWritesOptions, 'spare' | 'keepNewest' | 'tools'>): OldWrite[] {
+  const writes = messages.flatMap((message, at) =>
+    message.role === 'user'
+      ? []
+      : toolCallsOf(message).flatMap((call) => {
+          const texts = (findTool(tools, call.name)?.fileText ?? []).flatMap((field) => {
+            const text = call.input[field]
+            return typeof text === 'string' && text.length >= WORTH_A_STUB ? [[field, leftOut(text)]] : []
+          })
+          if (!texts.length) return []
+          const input = { ...call.input, ...Object.fromEntries(texts) }
+          return [{ at, message, call, stub: { ...call, input }, frees: JSON.stringify(call.input).length - JSON.stringify(input).length }]
+        })
+  )
+  const newest = writes.at(-1)?.at
+  return writes.filter(({ at }) => at < messages.length - spare && !(keepNewest && at === newest))
 }
 
 /**
@@ -1107,7 +1168,7 @@ export function dropOldestCalls(messages: Message[], options: Pick<TrimOptions, 
 /** "[Earlier output of Read src/app.ts, lines 1-240, removed …]": what the stub replaced. */
 function stubFor(block: ToolResultBlock, call: ToolCallBlock | undefined, tools: Tool<any>[]): string {
   const size = `${block.content.length.toLocaleString('en-US')} characters`
-  const tool = call && tools.find((t) => t.name === call.name)
+  const tool = call && findTool(tools, call.name)
   let what = block.name
   if (tool && call) {
     try {
@@ -1117,12 +1178,15 @@ function stubFor(block: ToolResultBlock, call: ToolCallBlock | undefined, tools:
       /* input the tool could not label: name only */
     }
   }
+  if (block.isError) what += ', which failed,'
   const lines = block.name === 'Read' ? [...block.content.matchAll(/^ *(\d+)\t/gm)].map((m) => Number(m[1])) : []
   if (lines.length) {
     return `[Earlier output of ${what}, lines ${lines[0]}-${lines.at(-1)}, removed to save context (${size}). Read those lines again only if you still need them.]`
   }
-  return `[Earlier output of ${what} removed to save context (${size}). Run it again only if you still need it.]`
+  return `[Earlier output of ${what} removed to save context (${size}). ${tool?.fileText ? 'Read the file to see what it holds now.' : 'Run it again only if you still need it.'}]`
 }
+
+const some = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`
 
 /**
  * How to go on after a call that was cut off. "Write a long file in parts" is
@@ -1150,7 +1214,7 @@ function keptBeingCutOff(times: number): string {
 }
 
 function isReadOnly(tools: Tool<any>[], call: ToolCallBlock): boolean {
-  const tool = tools.find((t) => t.name === call.name)
+  const tool = findTool(tools, call.name)
   return Boolean(tool && (tool.kind === 'read' || tool.kind === 'meta') && !call.parseError)
 }
 

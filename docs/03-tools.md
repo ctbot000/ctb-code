@@ -90,6 +90,12 @@ model is told what the file has instead: the closest text, where it is, and
 what is wrong with its own
 ([editMiss](../src/shared/closest-text.ts#export%20function%20editMiss)).
 
+In a long task, the loop may take the text of old writes out of the
+conversation and leave a note in its place
+([Context window](05-context-window.md)). A model that copies such a note as
+the text to write gets an error, and the file stays as it was
+([requireRealText](../src/main/tools/files.ts#function%20requireRealText)).
+
 ## Paths are confined
 
 Every path is resolved against the lane's working directory, following

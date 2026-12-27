@@ -19,6 +19,10 @@ import { clip, ToolError, type Tool, type ToolContext } from './types'
 // replaced. The model is shown the closest text instead, to try again with.
 // The one slip it lets pass is a wrong space or line break around the text,
 // where the text itself is there, and there only once.
+//
+// Nor do Write and Edit take a stub for text. In a long conversation the loop
+// shortens old calls (trimFileWrites in loop.ts), and a model that sees its
+// own earlier call end in such a stub may write the next one that way.
 
 const MAX_LINES = 2000
 const MAX_LINE_LENGTH = 2000
@@ -52,6 +56,23 @@ async function requireFreshRead(ctx: ToolContext, path: string, shown: string): 
   const state = ctx.fileState.check(path, mtime)
   if (state === 'never-read') throw new ToolError(`${shown} already exists. Read it first, then edit it.`)
   if (state === 'changed') throw new ToolError(`${shown} changed on disk since you read it. Read it again before editing.`)
+}
+
+/** What stands in an old call for the file's text that it had. */
+export function leftOut(text: string): string {
+  const lines = text.split('\n').length
+  return `[CTB Code: ${lines.toLocaleString('en-US')} ${lines === 1 ? 'line was' : 'lines were'} left out here, to save context. Read the file to see what it holds now.]`
+}
+const LEFT_OUT = /^[ \t]*\[CTB Code: [\d,]+ lines? (?:was|were) left out here.*/m
+
+/** Refuses such a stub in a text to write, unless the file has that line already. */
+function requireRealText(shown: string, before: string, text: string): void {
+  const stub = LEFT_OUT.exec(text)?.[0].trim()
+  if (!stub || before.includes(stub)) return
+  throw new ToolError(
+    `Nothing was written: your text for ${shown} has a note of CTB Code's in it, "${stub}". That note only stands in your older calls, where their text was removed to save context. ` +
+      'Send the real text, whole. If you do not know it any more, Read the file first.'
+  )
 }
 
 /** Lines numbered like `cat -n`, so the model can cite and target lines. */
@@ -186,6 +207,7 @@ export const writeTool: Tool<z.infer<typeof WriteInput>> = {
   schema: WriteInput,
   summarize: (input) => input.file_path,
   permissionTarget: (input) => input.file_path,
+  fileText: ['content'],
   async run(input, ctx) {
     const path = resolveInside(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
@@ -196,6 +218,7 @@ export const writeTool: Tool<z.infer<typeof WriteInput>> = {
     } catch {
       /* a new file */
     }
+    requireRealText(shown, before, input.content)
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, input.content, 'utf8')
     ctx.fileState.record(path, (await stat(path)).mtimeMs)
@@ -223,6 +246,7 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
   schema: EditInput,
   summarize: (input) => input.file_path,
   permissionTarget: (input) => input.file_path,
+  fileText: ['old_string', 'new_string'],
   async run(input, ctx) {
     const path = resolveInside(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
@@ -231,6 +255,7 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
     if (input.old_string === input.new_string) throw new ToolError('old_string and new_string are the same; nothing to change.')
     if (input.old_string === '') throw new ToolError('old_string is empty. Use Write to create or replace a whole file.')
     const before = await readFile(path, 'utf8')
+    requireRealText(shown, before, `${input.old_string}\n${input.new_string}`)
     const count = before.split(input.old_string).length - 1
     const fixed = count === 0 ? withoutStraySpaces(before, input.old_string, input.new_string) : null
     if (count === 0 && !fixed) throw new ToolError(editMiss(shown, before, input.old_string))

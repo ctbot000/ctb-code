@@ -55,7 +55,7 @@ function extractLane(lane) {
       current.said.calls += input.length + item.name.length
       current.tools.push({ name: item.name, label: toolLabel(item.name, item.input, lane.workdir), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
     } else if (item.kind === 'notice') {
-      // "Context nearly full: replaced 6 old tool result(s) with short stubs…",
+      // "Context nearly full: replaced 6 old tool results with short stubs…",
       // shown after the request begins and before it is sent.
       const match = /replaced (\d+) old tool result/.exec(String(item.text ?? ''))
       if (match) {
@@ -75,7 +75,7 @@ function extractLane(lane) {
   let pendingTrim = 0
   for (const entry of bySeq) {
     if (entry.kind === 'context') {
-      const match = /Trimmed (\d+)/.exec(entry.title)
+      const match = /Trimmed (\d+) old tool result/.exec(entry.title)
       if (match) pendingTrim += Number(match[1])
     } else if (entry.kind === 'request') {
       const request = requests.find((r) => r.n === Number(entry.step))

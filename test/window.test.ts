@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -344,6 +344,65 @@ describe('a trim', () => {
     expect(prompts.at(-1)!.tokens).toBeGreaterThan(WINDOW * TRIM_AT)
     expect(prompts.at(-1)!.messages).not.toMatch(/The context is nearly full|removed to save context/)
     expect(notices.at(-1)).toContain('Stopped after')
+  })
+})
+
+describe('a model that writes one file after another', () => {
+  const text = (name: string) => Array.from({ length: 200 }, (_, i) => `const ${name}_${i} = 'written by the model'`).join('\n')
+  const SCRIPT = `cat > /dev/null <<'EOF'\n${text('script')}\nEOF`
+  const writeFile = (name: string) => ({ name: 'Write', args: { file_path: `${name}.js`, content: text(name) } })
+  const sizeOf = (args: object) => JSON.stringify(args).length / 3.2 / WINDOW
+  /** The files whose text a prompt still has, and how many scripts. */
+  const inPrompt = (messages: string, names: string[]) => [names.filter((name) => messages.includes(`${name}_199 =`)), messages.split('script_199 =').length - 1]
+
+  it('has its older files left out of the prompt, not its scripts, and not its newest file', async () => {
+    const names = Array.from({ length: 14 }, (_, i) => `made${i}`)
+    // One script, and then only files. Each has the model look at something short afterwards.
+    const { prompts, script } = server(2.7, (_, n) =>
+      n === 1 ? { calls: [{ name: 'Bash', args: { command: SCRIPT } }] } : n > 28 ? { text: 'Done.' } : { text: 'Next.', calls: [n % 2 ? { name: 'Bash', args: { command: 'echo ok' } } : writeFile(names[n / 2 - 1]!)] }
+    )
+    const { stats, items, notices } = await run(script, [TASK], undefined, 40)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts).toHaveLength(29)
+    expect(Math.max(...prompts.map((p) => p.tokens))).toBeLessThan(WINDOW * (TRIM_AT + sizeOf(writeFile('made10').args)))
+
+    // The results alone would have freed next to nothing.
+    const trims = notices.filter((n) => n.startsWith('Context nearly full: replaced'))
+    expect(trims.length).toBeGreaterThan(1)
+    expect(trims[0]).toMatch(/^Context nearly full: replaced (1 old tool result and )?\d+ old file writes with short stubs that say what each held\.$/)
+    const after = prompts.flatMap((p, i) => (i && p.tokens < prompts[i - 1]!.tokens ? [i] : []))
+    expect(after).toHaveLength(trims.length)
+    for (const i of after) expect(prompts[i]!.tokens).toBeLessThan(WINDOW * 0.4)
+
+    for (const [i, { messages }] of prompts.entries()) {
+      const written = names.slice(0, Math.floor(i / 2))
+      const [whole, scripts] = inPrompt(messages, written) as [string[], number]
+      // What is left out is always the oldest, and the newest stays even when the last answer wrote nothing.
+      expect(whole, `request ${i + 1}`).toEqual(written.slice(written.length - whole.length))
+      if (written.length) expect(whole.at(-1)).toBe(written.at(-1))
+      expect(scripts, `request ${i + 1}`).toBe(i ? 1 : 0)
+    }
+    // On the disk and in the transcript, all of it is there.
+    for (const name of names) expect(readFileSync(join(dir, `${name}.js`), 'utf8')).toBe(text(name))
+    expect(toolItems(items).filter((item) => item.name === 'Write').map((item) => (item.input as { content: string }).content)).toEqual(names.map(text))
+  })
+
+  it('keeps all it wrote as long as stubs for old results are enough', async () => {
+    const { prompts, script } = server(2.7, (_, n) => (n === 1 ? { calls: [writeFile('kept')] } : n < 16 ? { calls: [{ name: 'Read', args: { file_path: FILES[n % 8], offset: 10 * n } }] } : { text: 'Done.' }))
+    const { notices } = await run(script, [TASK], undefined, 20)
+    expect(notices.filter((n) => /replaced \d+ old tool results with short stubs/.test(n)).length).toBeGreaterThan(1)
+    for (const { messages } of prompts.slice(1)) expect(messages).toContain('kept_199 =')
+  })
+
+  it('gets a full read next to a new file, since its old ones will make room for it', async () => {
+    const files = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => writeFile(`room${from + i}`))
+    const { prompts, script } = server(2.7, (_, n) => (n === 1 ? { calls: files(0, 5) } : n === 2 ? { calls: [...files(5, 7), { name: 'Read', args: { file_path: FILES[0] } }] } : { text: 'Done.' }))
+    const { items, stats } = await run(script)
+    expect(stats[0]!.stopReason).toBe('stop')
+    expect(prompts.map((p) => p.refused)).toEqual([false, false, false])
+    expect(prompts[1]!.tokens).toBeLessThan(WINDOW * TRIM_AT)
+    expect(toolItems(items).at(-1)!.result!.length).toBeGreaterThan(9000)
+    expect(inPrompt(prompts[2]!.messages, ['room0', 'room4', 'room5', 'room6'])[0]).toEqual(['room5', 'room6'])
   })
 })
 

@@ -336,6 +336,8 @@ local model the third:
   inside a function hands over half a pattern, and a small model makes up the
   rest. CTB Code's `Read` did that until this run. The next part tells how it
   stopped.
+- **Take out what can be looked up**, the files that the model wrote included.
+  In a small window they can be most of the prompt, as the last part shows.
 - **Try a cure on the moments that need it**, and on more than one. Send the
   recorded request again with the cure in it, and look at the next step.
 
@@ -368,10 +370,11 @@ A fifth is a compromise. With a tenth, 16 of 100 still ended inside a function.
 Going by blank lines alone it was 30, since people leave them inside functions,
 too.
 
-## What the model writes stays
+## What the model writes fills the window, too
 
-A trim takes out what tools returned. What the model wrote stays, and in a small
-window that can be most of the prompt. Qwen4-35B-A3B got the addition game, too,
+CTB Code's trims used to take out what tools had returned, and nothing else.
+What the model wrote stayed, and in a small window that can be most of the
+prompt. Qwen4-35B-A3B got the addition game, too,
 [on another computer](a-model-on-your-computer.md) whose memory left the lane a
 window of 28,269 tokens. It wrote the game's logic and the tests for it, and then
 mended both.
@@ -388,13 +391,56 @@ nothing more to take:
 | What it was told | 900 |
 
 The turn's 40 requests ended with 23 of 26 tests passing, and without a page to
-play on. The two files stood on the disk all the while, so their text could have
-gone from the prompt as an old result does. CTB Code does not do that yet.
+play on.
+
+But the two files stood on the disk all the while. So a trim that has taken the
+old results, and is still short of its aim, now goes on to the text of old files
+([trimFileWrites](../src/main/agent/loop.ts#export%20function%20trimFileWrites)).
+The call stays, with a line like this in the place of the file:
+
+```text
+[CTB Code: 407 lines were left out here, to save context. Read the file to see
+what it holds now.]
+```
+
+Two things it leaves alone. The newest file stays whole, since the model is most
+likely at work on that one. And every script does: a file can be read again, but
+what a script did cannot be looked up.
+
+Here are two recorded turns, replayed with the answers as they were:
+
+| | Only results go | Old files go, too |
+|---|---|---|
+| Qwen, window of 28,269: trims in the turn | 8 | 2 |
+| its prompt after the second trim | 14,700 tokens | 9,100 tokens |
+| ornith's second turn, window of 65,536: trims | 4 | 4 |
+| its prompt after the last trim | 22,400 tokens | 12,500 tokens |
+
+A model could take such a line for the file, or copy it into the next one. So we
+sent Qwen and ornith a recorded request with these lines in it, as it was, and
+then with two tasks that they make hard: write that file once more, and write a
+second one that uses it. In 17 tries, no model copied the line, and none wrote on
+from memory. Fifteen began by looking the file up, and two by looking at another
+one. Should a model copy the line all the same, `Write` and `Edit` refuse it.
+
+Then Qwen got the whole task once more, with the new rule and a window of 28,000
+tokens. Its 40 requests had 3 trims in place of 8. The second came right after it
+had written the page's script. It took out ten results and three old files, and
+the prompt went from 22,700 tokens to 9,200. In its next answer Qwen named what
+the script uses of the game's logic, *"I need to verify these exist in the logic
+module"*, and looked them up.
+
+This time the game got its page, a link to it, and 18 tests that all pass. But
+the page does not start. Its script asks for an element named `card`, and the page
+has none. That was not the trim's doing: the script was the newest file, so all of
+it was in the prompt when Qwen wrote the page. With that one name added, the game
+plays. It is one turn against one, so some of the difference may be chance.
 
 ## Try it
 
 - In a local lane's Trace tab, open the request after a *Trimmed* entry and
-  look for *Earlier output of* in its messages. What would you still know?
+  look for *Earlier output of* in its messages, and in a long task for *left out
+  here*. What would you still know?
 - A little above it, search for *nearly full*: there the loop asks the model
   what it has learned. Compare its answer with what the trim took.
 - In a Claude Code lane that has compacted its conversation, search the Trace

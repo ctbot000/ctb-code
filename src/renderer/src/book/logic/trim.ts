@@ -3,7 +3,9 @@
 // the window it turns the oldest bulky tool results into stubs until the
 // estimate is under TRIM_TO, never touching the newest exchanges
 // (trimToolResults in src/main/agent/loop.ts). The model's answers and calls
-// stay as they were recorded: only the rules change. Over a recorded run,
+// stay as they were recorded: only the rules change. The loop can also leave
+// out the text of old file writes (trimFileWrites), but none of the runs
+// replayed here has written enough for that to matter. Over a recorded run,
 // with the rules it ran under, this gives the same trims at the same
 // requests as the run itself.
 

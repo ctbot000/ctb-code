@@ -33,7 +33,10 @@ network, and was tried on one: a Mac that runs Qwen4-35B-A3B with oMLX. And its
 - **What the model writes fills the window, too.** The addition game came half
   way: its logic and tests, and no page. At the end, more than four fifths of
   the conversation was what the model had written in its own calls, and a trim
-  takes out only results. *Explained in*
+  took out only results. *Changed:* where that is not enough, it takes out the
+  text of old files, too, since the disk still has it. Given the task again, Qwen
+  got to the page, with 3 trims in place of 8. One missing name in it kept the
+  game from starting. *Explained in*
   [Context for a long task](context-for-a-long-task.md).
 - **A slip in the prompt comes back.** Qwen misspelled one word in a test's
   title, saw it, and wrote it wrong six times more. Asked for the word outside

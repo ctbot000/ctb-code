@@ -87,7 +87,9 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
           const args = JSON.stringify(call.args)
           const id = `call_${requests.length}${index ? `_${index}` : ''}`
           out.push(chunk({ tool_calls: [{ index, id, type: 'function', function: { name: call.name, arguments: '' } }] }))
-          for (let i = 0; i < args.length; i += 8) out.push(chunk({ tool_calls: [{ index, function: { arguments: args.slice(i, i + 8) } }] }))
+          // In small pieces, but a whole file in no more than fifty.
+          const size = Math.max(8, Math.ceil(args.length / 50))
+          for (let i = 0; i < args.length; i += size) out.push(chunk({ tool_calls: [{ index, function: { arguments: args.slice(i, i + size) } }] }))
         }
         out.push(chunk({}, cut || 'tool_calls'))
       } else {
