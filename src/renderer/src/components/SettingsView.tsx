@@ -3,8 +3,8 @@ import { CircleX, Pencil, Plus, RefreshCw, Settings, ShieldCheck, Trash } from '
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Connections } from '@shared/api'
 import { blankProfile, ollamaProfile, onServer, priceNote, withAddress, withModel, withPrice } from '@shared/profiles'
-import { isProfileOf, movedTo, serverProfile, tidyServer } from '@shared/servers'
-import type { AppSettings, Effort, ModelProfile, ModelServer } from '@shared/types'
+import { CLAUDE_CODE_WINDOW, isModel, missingProfiles, movedTo, serverAt, tidyServer, tooSmallForClaudeCode } from '@shared/servers'
+import { EFFORTS, type AppSettings, type Effort, type ModelProfile, type ModelServer, type ServerModel } from '@shared/types'
 import { buildLabel, formatTokens } from '../lib/format'
 import { useStore } from '../state/store'
 import { EngineBadge } from './NewSession'
@@ -61,10 +61,16 @@ export function SettingsView() {
   }
 
   const missingOllama = (found?.ollamaModels ?? []).filter((name) => !settings.profiles.some((p) => p.provider === 'ollama' && p.model === name))
-  const missingOnServers = servers.flatMap((server) => {
-    const { models = [], formats = [] } = statusOf(server) ?? {}
-    return models.flatMap((model) => formats.filter((format) => !settings.profiles.some((p) => isProfileOf(p, server, model, format))).map((format) => serverProfile(server, model, format)))
+  const asked = servers.flatMap((server) => {
+    const status = statusOf(server)
+    return status ? [{ server, ...status }] : []
   })
+  const missingOnServers = asked.flatMap((status) => missingProfiles(status.server, status, settings.profiles))
+  const tooSmall = asked.flatMap(({ models, formats }) => (formats.includes('anthropic') ? models.filter(tooSmallForClaudeCode) : []))
+  const runsOn = (profile: ModelProfile): ServerModel | undefined => {
+    const server = serverAt(profile.baseUrl, servers)
+    return server && statusOf(server)?.models.find((model) => isModel(profile, model))
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -209,6 +215,12 @@ export function SettingsView() {
                 {missingOnServers.length > OFFERS && <span className="text-muted">and {missingOnServers.length - OFFERS} more: use Add profile.</span>}
               </div>
             )}
+            {tooSmall.length > 0 && (
+              <p className="mb-3 text-[12.5px] leading-snug text-muted">
+                Claude Code’s harness needs a window of {CLAUDE_CODE_WINDOW.toLocaleString('en-US')} tokens. Your server gives{' '}
+                {tooSmall.map((model) => `${model.id} ${model.contextWindow!.toLocaleString('en-US')}`).join(', ')}: start it with a larger one to run that model there, too.
+              </p>
+            )}
             <div className="overflow-hidden rounded-xl border border-line">
               {settings.profiles.map((profile, i) => (
                 <div key={profile.id} className={clsx('flex items-center gap-3 bg-panel px-3.5 py-2.5', i > 0 && 'border-t border-line')}>
@@ -246,7 +258,7 @@ export function SettingsView() {
           )}
         </div>
       </div>
-      {editing && <ProfileEditor profile={editing} servers={servers} onCancel={() => setEditing(null)} onSave={saveProfile} />}
+      {editing && <ProfileEditor profile={editing} servers={servers} runsOn={runsOn} onCancel={() => setEditing(null)} onSave={saveProfile} />}
       {editingServer && <ServerEditor server={editingServer} onCancel={() => setEditingServer(null)} onSave={(server) => void saveServer(server)} />}
     </div>
   )
@@ -304,8 +316,18 @@ function ServerEditor({ server, onCancel, onSave }: { server: ModelServer; onCan
   )
 }
 
-function ProfileEditor({ profile, servers, onCancel, onSave }: { profile: ModelProfile; servers: ModelServer[]; onCancel: () => void; onSave: (p: ModelProfile) => void }) {
+interface ProfileEditorProps {
+  profile: ModelProfile
+  servers: ModelServer[]
+  /** What a server of yours says of a profile's model. */
+  runsOn(profile: ModelProfile): ServerModel | undefined
+  onCancel(): void
+  onSave(profile: ModelProfile): void
+}
+
+function ProfileEditor({ profile, servers, runsOn, onCancel, onSave }: ProfileEditorProps) {
   const [draft, setDraft] = useState<ModelProfile>(profile)
+  const takes = runsOn(draft)?.efforts ?? EFFORTS
   const set = <K extends keyof ModelProfile>(key: K, value: ModelProfile[K]) => setDraft((d) => ({ ...d, [key]: value }))
   return (
     <Modal title={`Model profile: ${profile.label}`} onClose={onCancel}>
@@ -345,7 +367,7 @@ function ProfileEditor({ profile, servers, onCancel, onSave }: { profile: ModelP
           <span className="mb-1 block text-muted">Effort / reasoning</span>
           <select className={FIELD} value={draft.effort ?? ''} onChange={(e) => set('effort', (e.target.value || undefined) as Effort | undefined)}>
             <option value="">model default</option>
-            {(['low', 'medium', 'high', 'xhigh', 'max'] as const).map((e) => (
+            {EFFORTS.filter((e) => takes.includes(e) || e === draft.effort).map((e) => (
               <option key={e} value={e}>
                 {e}
               </option>

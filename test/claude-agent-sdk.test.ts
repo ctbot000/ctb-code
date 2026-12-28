@@ -1,8 +1,11 @@
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, SessionSnapshot } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
 import type { LaneHost } from '../src/main/engines/types'
 
@@ -33,13 +36,14 @@ async function turn(generator: typeof says) {
   stopTask.mockClear()
   vi.stubEnv('ZAI_API_KEY', 'k')
   const notices: string[] = []
-  const host = new Proxy({ notice: (_level: string, text: string) => notices.push(text) } as unknown as LaneHost, {
+  const trace: { kind: string; title: string; summary?: string }[] = []
+  const host = new Proxy({ notice: (_level: string, text: string) => notices.push(text), trace: (entry: (typeof trace)[number]) => trace.push(entry) } as unknown as LaneHost, {
     get: (known, name) => (name in known ? known[name as keyof LaneHost] : () => undefined)
   })
   const profile = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!
   const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3 } as unknown as AppSettings, tmpdir(), undefined)
   const stats = await engine.send('Hello', new AbortController().signal)
-  return { notices, stopReason: stats?.stopReason, url: profile.baseUrl }
+  return { notices, trace, stopReason: stats?.stopReason, url: profile.baseUrl }
 }
 
 it('ends the turn when another server rejects the key, instead of trying it ten times', async () => {
@@ -68,6 +72,39 @@ it('says how to go on when a server of your own ran out of memory', async () => 
   })
   expect(notices).toEqual([expect.stringContaining(`${guard}\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window`)])
   expect(stopReason).toBe('error')
+})
+
+it('takes no answer for one in which the server gave up, though Claude Code does', async () => {
+  // What Claude Code said of the last lane of the fifth scored run: success, with the server's error at the end of the answer.
+  const { session } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-28-addition-speed-game.json'), 'utf8')) as { session: SessionSnapshot }
+  const said = session.lanes.at(-1)!.trace.find((entry) => entry.title.startsWith('Result:'))!.data as { subtype: string; is_error: boolean; result: string }
+  expect(said).toMatchObject({ subtype: 'success', is_error: false })
+  const { notices, stopReason } = await turn(async function* () {
+    yield result(said)
+  })
+  expect(notices).toEqual([expect.stringMatching(/^The server gave up in the middle of this answer: Request aborted during generation: process memory limit exceeded .*context length\.\nSend “continue”/)])
+  expect(stopReason).toBe('error')
+  // An answer that only speaks of such an error is one.
+  const about = await turn(async function* () {
+    yield result({ result: 'It ended with "[Error: Request aborted]", so I ran it again. All tests pass.' })
+  })
+  expect(about).toMatchObject({ notices: [], stopReason: 'end_turn' })
+})
+
+it('counts the lines that only say how an answer is coming along', async () => {
+  const { trace } = await turn(async function* () {
+    yield result()
+  })
+  const progress = [{ type: 'stream_event' }, { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 7 }]
+  const lines = [...progress, ...progress, { type: 'stream_event' }, { type: 'assistant' }, { type: 'keep_alive' }, { type: 'system', subtype: 'status' }]
+  trace.length = 0
+  const code = `for (const line of ${JSON.stringify(lines)}) console.log(JSON.stringify(line))`
+  const child = started.spawnClaudeCodeProcess!({ command: process.execPath, args: ['-e', code], env: process.env, signal: new AbortController().signal })
+  await once(child.stdout.resume(), 'end')
+  expect(trace.filter(({ title }) => title.startsWith('◀')).map(({ title, summary }) => [title, summary])).toEqual([
+    ['◀ Claude Code → SDK: assistant', 'after 3 stream_event and 2 thinking_tokens lines (tokens as they arrived; not shown one by one)'],
+    ['◀ Claude Code → SDK: system / status', undefined]
+  ])
 })
 
 it('stops at the limit of requests per message, and says so as the other loop does', async () => {

@@ -5,6 +5,42 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](scorecard.md).
 
+## 2026-12-29 · Six fixes after the five lanes, and another server
+
+Not a scored run. Six faults that the run of the day before had shown were mended,
+and tried on the recorded session and on a model that was new to CTB Code:
+Muse-Glimmer-1.5-30B, on another computer, behind the server of llama.cpp. ornith
+left the built-in profiles.
+
+- **Name what is not checked.** With five requests left, the loop had asked ornith
+  to check its work. It knew that the page had failed twice, and did not say so.
+  Qwen wrote 117 tests, and nobody ran them. *Changed:* when a model calls its work
+  done, and near the end of a turn, the loop names the pages that failed and the
+  tests that nobody has run. In six turns with a fault planted in them, the new
+  model found and mended it each time. *Explained in* [Checking an agent's
+  work](checking-the-work.md#name-what-is-not-checked).
+- **A rule should ask for what it is there for.** `Edit` wanted a file to be read
+  first, so that no model changes what it has only imagined. Qwen had copied its
+  lines from what `Grep` showed, and was refused. *Changed:* text that is in the
+  file word for word is proof enough. *Explained in* [Tools](tools.md).
+- **Take a call for what it means.** Qwen asked `Grep` for the lines around a match,
+  and got the name of a file, since it had not asked for lines as well. *Changed:*
+  the one now implies the other. *Explained in* [Tools](tools.md).
+- **A model may think as hard as it can, unless you say otherwise.** The new one
+  thought for a minute and a half before it wrote down three things to do.
+  *Changed:* CTB Code asks the server which levels the model knows, and a new
+  profile asks for *high*. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
+- **A small window needs a small harness.** This server gives a request 32,768
+  tokens. CTB Code's loop works in that, and Claude Code cannot. *Changed:* Settings
+  offers a model only where it can work, and says what the other would take.
+  *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
+- **Guessing ahead makes a large model quick.** All 27.9 billion parameters are read
+  for each step, eight times a second. The lanes still got up to 49 tokens a
+  second, because a step can yield seven. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#guessing-ahead).
+
 ## 2026-12-28 · The addition game, five lanes
 
 [The fifth scored run](scorecard.md): the same sentence as three

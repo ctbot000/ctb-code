@@ -209,7 +209,7 @@
  "ollama": {
   "endpoint": "POST http://127.0.0.1:11434/api/chat",
   "body": {
-   "model": "ornith-1.5:9b",
+   "model": "qwen4:8b",
    "messages": [
     {
      "role": "system",

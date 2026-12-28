@@ -53,7 +53,8 @@ import {
 } from './conversation'
 import type { PermissionGate } from './permissions'
 import { UnopenedPages } from './pages'
-import { fewLeft, goOn, lastRequest, listed, notesRequest, openFirst, openSoon, startNow, STEP_NOW, type Done } from './reminders'
+import { UnrunTests } from './tests'
+import { checkFirst, fewLeft, gaps, goOn, lastRequest, listed, notesRequest, openSoon, startNow, STEP_NOW, type Done, type Unchecked } from './reminders'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THE AGENT LOOP
@@ -172,6 +173,8 @@ export class AgentLoop {
   private hasNotes = false
   /** The pages the model has changed and not opened since. */
   private readonly pages: UnopenedPages
+  /** The tests it has written or changed, and that nobody has run since. */
+  private readonly tests: UnrunTests
 
   constructor(
     private readonly config: LoopConfig,
@@ -179,6 +182,7 @@ export class AgentLoop {
   ) {
     this.specs = config.tools.map(toolSpec)
     this.pages = new UnopenedPages(config.cwd)
+    this.tests = new UnrunTests(config.cwd)
   }
 
   /** The longest tool result we hand back, scaled to the model's window. */
@@ -216,6 +220,7 @@ export class AgentLoop {
     this.lastEditStep = 0
     this.nudgedStep = 0
     this.pages.startTurn()
+    this.tests.startTurn()
     const asked = userText(prompt)
 
     try {
@@ -331,7 +336,7 @@ export class AgentLoop {
           if (step + 1 < this.config.maxSteps) this.remind(step + 1, STEP_NOW, 'The model said what it has learned, but took no step: asked it to go on, or to answer.')
           continue
         }
-        if (calls.length === 0 && !cut && this.askToOpen(step)) continue
+        if (calls.length === 0 && !cut && this.askToCheck(step)) continue
         if (calls.length === 0) {
           // No tool calls: the model considers the task done (or is asking you something).
           if (cut) {
@@ -389,9 +394,10 @@ export class AgentLoop {
       this.step = 0
       this.host.setPhase('done')
     }
-    const unopened = this.pagesToOpen
+    const { unopened, unrun } = this.unchecked
     if (unopened.length) this.notice('warn', `Nobody has opened ${listed(unopened)} since the last change, so ${unopened.length > 1 ? 'they' : 'it'} may not work.`)
     for (const fault of this.pages.faults) this.notice('warn', fault)
+    if (unrun.length) this.notice('warn', `Nobody has run ${listed(unrun)} since the last change, so ${unrun.length > 1 ? 'they' : 'it'} may not pass.`)
 
     stats.inputTokens = turnUsage.inputTokens
     stats.outputTokens = turnUsage.outputTokens
@@ -581,7 +587,10 @@ export class AgentLoop {
       data: { tool: tool.name, input, decision }
     })
     this.host.patchItem(itemId, { decision: decision.reason, permission: undefined })
-    if (!decision.allow) return fail(decision.message ?? 'Denied.', 'denied', decision.reason)
+    if (!decision.allow) {
+      if (typeof input['command'] === 'string') this.tests.settle(input['command'])
+      return fail(decision.message ?? 'Denied.', 'denied', decision.reason)
+    }
 
     await this.host.gate('before_tool', `Run ${tool.name} ${tool.summarize(input)}`, { tool: tool.name, input })
 
@@ -604,8 +613,8 @@ export class AgentLoop {
       const durationMs = Date.now() - started
       let content = clip(result.content, longest)
       if (!result.isError && tool.kind === 'edit') this.lastEditStep = step
-      const unopened = await this.pages.after(input, result.display, started)
-      const remark = unopened.length && this.pagesToOpen.length ? openSoon(unopened) : result.isError ? null : this.rereadRemark(result.display)
+      const [unopened] = await Promise.all([this.pages.after(input, result.display, started), this.tests.after(input, result.display, started)])
+      const remark = unopened.length && this.unchecked.unopened.length ? openSoon(unopened) : result.isError ? null : this.rereadRemark(result.display)
       if (remark) content += `\n\n[CTB Code: ${remark}]`
       this.host.patchItem(itemId, {
         status: result.isError ? 'error' : 'done',
@@ -726,10 +735,10 @@ export class AgentLoop {
     const idle = step - 1 - this.lastEditStep
     const begin = done === 'nothing' && !noting
     if (left === 1) {
-      const [text, notice] = lastRequest(done, this.pagesToOpen)
+      const [text, notice] = lastRequest(done, this.unchecked)
       this.remind(step, `This is the last model request in this turn. Do not call any more tools: ${text}`, `Last request of this turn: asked the model for ${notice}.`)
     } else if (left === WRAP_UP_LEFT) {
-      const [text, notice] = fewLeft(done, this.pagesToOpen)
+      const [text, notice] = fewLeft(done, this.unchecked)
       this.remind(
         step,
         `${left} model requests are left in this turn; then the loop stops until the user says to continue.${noting && done === 'nothing' ? '' : ` ${text}`}`,
@@ -749,19 +758,30 @@ export class AgentLoop {
     return false
   }
 
-  /** The pages to open before the work is done, if the model has a way to open them. */
-  private get pagesToOpen(): string[] {
-    return findTool(this.config.tools, 'OpenPage') ? this.pages.names : []
+  /** What is still to be checked before the work is done, as far as the model has a way to. */
+  private get unchecked(): Unchecked {
+    const canOpen = findTool(this.config.tools, 'OpenPage')
+    const canRun = findTool(this.config.tools, 'Bash') && this.config.gate.mode !== 'plan'
+    return this.toCheck(canOpen ? this.pages.names : [], canOpen ? this.pages.failed : [], canRun ? this.tests.names : [])
   }
 
-  /** Before a model may call its work done: have it open the pages it changed. Says whether it was asked to. */
-  private askToOpen(step: number): boolean {
-    // It takes a request to open a page, and the turn's last one is for the summary.
-    if (!this.pagesToOpen.length || step + 1 >= this.config.maxSteps) return false
-    const pages = this.pages.toAskFor()
-    if (!pages.length) return false
+  private toCheck(unopened: string[], failed: string[], unrun: string[]): Unchecked {
+    return { unopened, failed, whatFailed: this.pages.whatFailed(failed), unrun }
+  }
+
+  /**
+   * Before a model may call its work done: have it open the pages it changed,
+   * mend those that failed, and run the tests it wrote. Says whether it was
+   * asked to.
+   */
+  private askToCheck(step: number): boolean {
+    const { unopened, failed, unrun } = this.unchecked
+    // It takes a request to do any of this, and the turn's last one is for the summary.
+    if (step + 1 >= this.config.maxSteps) return false
+    const now = this.toCheck(unopened.length ? this.pages.toAskFor() : [], failed.length ? this.pages.failedToAskFor() : [], unrun.length ? this.tests.toAskFor() : [])
+    if (!gaps(now)) return false
     this.history.push({ role: 'user', blocks: [] })
-    this.remind(step + 1, openFirst(pages), `The model called its work done without having opened ${listed(pages)}: asked it to open ${pages.length > 1 ? 'them' : 'it'} first.`)
+    this.remind(step + 1, checkFirst(now), `The model called its work done, but ${gaps(now)}: asked it to see to that first.`)
     return true
   }
 

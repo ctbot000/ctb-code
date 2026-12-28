@@ -328,11 +328,40 @@ true of the last script. You have to see the four before it to know better.
 
 ornith's page shows the other half of it. It failed as it opened, twice. ornith
 mended the cause with its last requests, and wrote that *"the page now loads"*.
-It does not: the next error lay right behind the first. With five requests
-left, CTB Code's loop had asked it to check its work and run the tests. The
-loop had seen both errors, and did not mention them. **A page that failed is
+It does not: the next error lay right behind the first. **A page that failed is
 not mended until it has opened without an error**, and an agent may need to be
 told so.
+
+## Name what is not checked
+
+CTB Code's loop could have told it. It had seen both errors. With five requests
+left it asked ornith to check its work and run the tests, and did not mention
+them. Qwen it could have told something, too. Qwen had written 117 tests for its
+game, and then this: *"Now let me run the tests and add the card to
+index.html"*. It added the card.
+
+So the loop now keeps a list of what nobody has checked since it changed: the
+pages to open, the pages that failed, and the tests to run
+([Unchecked](../src/main/agent/reminders.ts#export%20interface%20Unchecked)). It
+goes by what happened, not by what the model says of it. A test counts as run
+when a command has run it, and a guess at that is made from the command's words
+([testsRunBy](../src/main/agent/tests.ts#export%20function%20testsRunBy)). The
+loop names what is on the list when the model calls its work done, and when five
+requests are left. What is still on it after the turn, it tells you.
+
+Does it help to be told? We set a trap for a third model, Muse-Glimmer-1.5-30B.
+The first answers of the turn were ours, with a slip in the code. From there on
+the model was on its own, twice in each place:
+
+| What the first answers had done | What the loop said | What came of it |
+|---|---|---|
+| Wrote a function and tests for it, and called the work done | nobody has run the tests | 2 of 2 ran them, found the slip and mended it |
+| Wrote a page, opened it, got an error, and called the work done | the page failed when it was last opened | 2 of 2 mended it, and then played it with a script |
+| The same page, with five requests left | the same | 2 of 2, the same |
+
+The slip in the function was a small one. It turns seconds into minutes and
+seconds, and made `0:60` of 59.7. The test for that was there from the start.
+It only had to be run.
 
 ## How to check
 

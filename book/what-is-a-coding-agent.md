@@ -56,23 +56,24 @@ before. That is why the window and the cache matter so much to an agent
 ## What CTB Code shows you
 
 CTB Code puts several agents side by side on the same task, each in its own
-copy of your project. A new session starts with these three:
+copy of your project. Three of its lanes show what that is good for:
 
 | Lane | Harness | Model |
 |---|---|---|
-| Local · ornith-1.5:9b | CTB Code's own loop | a 9B model on your Mac (Ollama) |
 | GLM-5.4 · Z.ai | CTB Code's own loop | GLM-5.4 over the OpenAI-compatible API |
+| Claude Code harness · GLM-5.4 | the real Claude Code | GLM-5.4 |
 | Claude Code · Opus 5.6 | the real Claude Code | Claude Opus 5.6 |
 
-That is two harnesses and three models. Mix them to tell their effects apart
+That is two harnesses and two models. Mix them to tell their effects apart
 ([Comparing models](comparing-models.md)):
 
-- **Same harness, different models** (ornith and GLM in CTB Code's loop): what
-  the model itself brings. Does it call tools well, does it plan, does it know
-  when it is done?
-- **Same model, different harnesses** (GLM in CTB Code's loop, and in the lane
-  *Claude Code harness · GLM-5.4*): what the harness brings, with its system
-  prompt, its tools and the way it handles a full window.
+- **Same harness, different models** (the last two): what the model itself
+  brings. Does it call tools well, does it plan, does it know when it is done?
+- **Same model, different harnesses** (the first two): what the harness brings,
+  with its system prompt, its tools and the way it handles a full window.
+
+A model of your own can join them, on this computer or on another one in your
+network ([A model on your own computer](a-model-on-your-computer.md)).
 
 ## Try it
 

@@ -21,7 +21,7 @@ describe('the window Claude Code needs', () => {
 })
 
 describe('Claude Code on another model', () => {
-  const local = { baseUrl: 'http://127.0.0.1:11434', model: 'ctb-code/ornith-1.5:9b-64k', local: true, contextWindow: 65536, maxOutputTokens: 16384 }
+  const local = { baseUrl: 'http://127.0.0.1:11434', model: 'ctb-code/qwen4:8b-64k', local: true, contextWindow: 65536, maxOutputTokens: 16384 }
 
   it('is told the model’s limits, and sends everything to that model', () => {
     const env = otherModelEnv(local)

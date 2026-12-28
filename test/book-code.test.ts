@@ -9,6 +9,7 @@ import type { Provider, ToolSpec } from '../src/main/providers/types'
 import { TOOLS } from '../src/main/tools'
 import { openPageTool } from '../src/main/tools/page'
 import { toolSpec } from '../src/main/tools/types'
+import { LOCAL } from './helpers/local-profiles'
 
 // Two of the book's figures show what the code itself makes: the tools as a
 // model is offered them, and one conversation as each provider is sent it.
@@ -29,11 +30,11 @@ describe('the data that the book takes from the code', () => {
 
   it('has one conversation as the loop keeps it, and as each adapter sends it', async () => {
     const profile = (id: string) => DEFAULT_PROFILES.find((p) => p.id === id)!
-    const [claude, glm, ornith] = [profile('claude-api-opus'), profile('glm-5.4'), profile('local-ornith-1.5')]
+    const [claude, glm] = [profile('claude-api-opus'), profile('glm-5.4')]
 
     // Ollama's adapter asks what the model can do before it sends anything.
     const show = async () => Response.json({ capabilities: ['completion', 'tools', 'thinking'], model_info: { 'qwen35.context_length': 262144 } })
-    const ollama = new OllamaProvider(ornith.model, { host: ornith.baseUrl!, numCtx: ornith.contextWindow, fetch: show as typeof fetch })
+    const ollama = new OllamaProvider(LOCAL.model, { host: LOCAL.baseUrl!, numCtx: LOCAL.contextWindow, fetch: show as typeof fetch })
     await ollama.prepare()
 
     const sent = (provider: Provider, p: ModelProfile, native?: unknown) => ({
@@ -63,7 +64,7 @@ describe('the data that the book takes from the code', () => {
           reasoning_content: THOUGHT,
           tool_calls: [{ id: 'call_01', type: 'function', function: { name: 'Read', arguments: '{"file_path":"math.js"}' } }]
         }),
-        ollama: sent(ollama, ornith)
+        ollama: sent(ollama, LOCAL)
       })
     ).toMatchFileSnapshot('../book/data/wire.json')
   })

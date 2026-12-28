@@ -13,9 +13,10 @@
 // of the TypeScript it imports (Node 22.18 or later). What stays out:
 // the engines' saved state, and personal details. Your home folder becomes
 // ~, your user name, host name and git email are replaced, and so are the
-// addresses, names and key variables of servers of your own. API keys and
-// cookies in recorded HTTP headers are removed. So are the account, plan and
-// limits that Claude Code reports, and what your own slash commands are for.
+// addresses, names, key variables and folders of servers of your own. API
+// keys and cookies in recorded HTTP headers are removed. So are the account,
+// plan and limits that Claude Code reports, and what your own slash commands
+// are for.
 // A tool result can still hold anything a command printed, so read the file
 // before you publish it.
 import { execFileSync } from 'node:child_process'
@@ -95,7 +96,7 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
       email = ''
     }
   }
-  const replacements = [[home, '~']]
+  const replacements = [[MODEL_FOLDER, '$1'], [home, '~']]
   const needles = [home]
   if (email) {
     replacements.push([email, 'you@example.com'])
@@ -121,6 +122,9 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
   }
   return { replacements, needles }
 }
+
+/** Where a model's file lies on the computer that runs it: llama.cpp's server names the model so, in every piece of an answer. */
+const MODEL_FOLDER = /(^|")\/[^"\n]*\/(?=[^"/\n]+\.gguf("|$))/g
 
 /** The first needle still in `text` (case ignored, slashes escaped or not), with some context, or null. */
 export function leftover(text, needles) {

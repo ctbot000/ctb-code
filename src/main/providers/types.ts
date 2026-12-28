@@ -133,3 +133,13 @@ export function contextOverflow(message: string): ContextOverflowError | null {
   if (sizes) return new ContextOverflowError(Number(sizes[1] ?? sizes[3]), Number(sizes[2] ?? sizes[4]))
   return /prompt is longer than the context length/.test(message) ? new ContextOverflowError() : null
 }
+
+/**
+ * oMLX, when it gives up in the middle of an answer, writes that into the
+ * answer, as the last of its words: "[Error: Request aborted during
+ * generation: process memory limit exceeded …]". Returns what the error says,
+ * or '' for an answer that does not end in one.
+ */
+export function abortIn(answer: string): string {
+  return /(?:^|\n\n)\[Error: (Request aborted\b[^]*)\]\s*$/.exec(answer)?.[1] ?? ''
+}

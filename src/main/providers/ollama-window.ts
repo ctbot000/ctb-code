@@ -28,7 +28,7 @@ const COPIES = 'ctb-code/'
 /** Whether a model in Ollama's list is one of these copies. */
 export const isWindowedCopy = (name: string): boolean => name.startsWith(COPIES)
 
-/** The copy's name: ornith-1.5:9b with 65,536 tokens is ctb-code/ornith-1.5:9b-64k. */
+/** The copy's name: qwen4:8b with 65,536 tokens is ctb-code/qwen4:8b-64k. */
 export function windowedName(model: string, window: number): string {
   const colon = model.lastIndexOf(':')
   const tagged = colon > model.lastIndexOf('/')
@@ -61,7 +61,7 @@ export async function withWindow(options: { host: string; model: string; context
   try {
     const info = await modelInfo(client, model)
     if (!info.capabilities.includes('tools')) {
-      throw new ProviderError(`${model} does not support tool calling, and Claude Code can do nothing without it.`, 'Pick a model with the "tools" capability, such as ornith-1.5.')
+      throw new ProviderError(`${model} does not support tool calling, and Claude Code can do nothing without it.`, 'Pick a model with the "tools" capability: ollama.com lists them.')
     }
     const contextWindow = Math.min(options.contextWindow, info.maxContext ?? Infinity)
     if (contextWindow < atLeast) {

@@ -57,7 +57,7 @@ const GrepInput = z.object({
   output_mode: z
     .enum(['files_with_matches', 'content', 'count'])
     .optional()
-    .describe('files_with_matches (default) lists files; content shows matching lines; count counts per file.'),
+    .describe('files_with_matches (default) lists files; content shows matching lines (default with context); count counts per file.'),
   ignore_case: z.boolean().optional().describe('Case-insensitive search.'),
   context: z.number().int().min(0).max(20).optional().describe('Lines of context around each match (content mode).'),
   head_limit: z.number().int().min(1).optional().describe('Return at most this many lines (default 100).'),
@@ -94,7 +94,8 @@ export const grepTool: Tool<z.infer<typeof GrepInput>> = {
   summarize: (input) => `"${input.pattern}"` + (input.path ? ` in ${input.path}` : '') + (input.glob ? ` (${input.glob})` : ''),
   async run(input, ctx) {
     const target = resolveInside(ctx.cwd, input.path ?? '.')
-    const mode = input.output_mode ?? 'files_with_matches'
+    // Who asks for the lines around a match wants to see it.
+    const mode = input.output_mode ?? (input.context ? 'content' : 'files_with_matches')
     const limit = input.head_limit ?? 100
 
     const build = (literal: boolean) => {

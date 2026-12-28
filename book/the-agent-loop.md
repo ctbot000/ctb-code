@@ -66,15 +66,16 @@ There are two exceptions:
   answer with nothing but those does not end the turn. The loop asks for the
   next step, or for the final answer
   ([STEP_NOW](../src/main/agent/reminders.ts#export%20const%20STEP_NOW)).
-- When the model has changed a web page, and nobody has opened it since, the
-  loop asks it to do that first, and to fix what does not work
-  ([askToOpen](../src/main/agent/loop.ts#private%20askToOpen)). It asks once
-  for each change, and takes no for an answer: a page may need a server.
-  The result of the change has asked for it, too, and so does the reminder
-  near the end of a turn. After the turn, CTB Code names the pages that nobody
-  opened, and those that had an error or a script that failed when they were
-  last opened, whatever the model's own summary says
-  ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages)).
+- When something that the model made is not checked yet, the loop asks it to
+  see to that first
+  ([askToCheck](../src/main/agent/loop.ts#private%20askToCheck)). That is a web
+  page that nobody has opened since it changed, a page that failed when it was
+  last opened, or a test that nobody has run. The loop asks once for each
+  change, and takes no for an answer: a page may need a server. The reminder
+  near the end of a turn names the same files. After the turn, CTB Code tells
+  you which are left, whatever the model's own summary says
+  ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages),
+  [UnrunTests](../src/main/agent/tests.ts#export%20class%20UnrunTests)).
   A page that does the wrong thing without an error is not among them
   ([Checking an agent's work](checking-the-work.md)).
 
@@ -117,9 +118,10 @@ fraction of a second, over all 40 rounds.
   with its summary instead of calling tools
   ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). If
   nothing is written by then, there is no work to check. Then it asks the model
-  to begin, or to answer. If a changed page is still to be opened, that comes
-  before anything else. The limit holds in Claude Code's lanes, too, but there
-  the model is not told of it ([Inside Claude Code](inside-claude-code.md)).
+  to begin, or to answer. A page that is still to be opened or mended, and a
+  test that is still to be run, come before anything else. The limit holds in
+  Claude Code's lanes, too, but there the model is not told of it ([Inside
+  Claude Code](inside-claude-code.md)).
   If you change the number, a lane goes by the new one from your next message
   on. [The budget of a turn](the-budget-of-a-turn.md) has the runs that led to
   all this.

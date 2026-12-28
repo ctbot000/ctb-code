@@ -1,4 +1,5 @@
-import type { ModelServer, ProviderKind, ServerModel, ServerStatus } from '@shared/types'
+import { fileName } from '@shared/servers'
+import { EFFORTS, type ModelServer, type ProviderKind, type ServerModel, type ServerStatus } from '@shared/types'
 import { isWindowedCopy } from './ollama-window'
 import { EXPORT_KEY, keyIn } from './registry'
 
@@ -6,12 +7,23 @@ import { EXPORT_KEY, keyIn } from './registry'
 // whether it answers and takes the key, which models it runs, and which API
 // formats it speaks. Nothing here makes a model write anything.
 
-/** What servers say of a model beyond its name. Each has its own fields; these are oMLX's, and the first is vLLM's too. */
+/** What servers say of a model beyond its name. Each has its own fields. */
 interface Listed {
   id: string
+  /** vLLM and oMLX. */
   max_model_len?: number | null
+  /** oMLX. */
   model_type?: string | null
   max_tokens?: number | null
+  /** llama.cpp: what one request may take, on a server that runs one model and on one that runs several. */
+  meta?: { n_ctx?: number } | null
+  context_length?: number | null
+  owned_by?: string
+}
+
+/** What llama.cpp's server says of the model it runs, as far as we read it. */
+interface Props {
+  chat_template_caps?: { reasoning_effort_levels?: string[] }
 }
 
 export async function askServer(server: ModelServer): Promise<ServerStatus> {
@@ -42,13 +54,17 @@ export async function askServer(server: ModelServer): Promise<ServerStatus> {
   const list = Array.isArray(body?.data) ? body.data : null
   if (!res.ok || !list) return failed(`Something answers at ${url}, but not with a list of models at /v1/models (HTTP ${res.status}).`)
 
-  const [version, more, messages] = await Promise.all([
+  const [version, more, props, messages] = await Promise.all([
     maybe<{ version?: unknown }>('/api/version'),
     maybe<{ models?: Listed[] }>('/v1/models/status'),
+    maybe<Props>('/props'),
     // An empty request: refused, but where nobody speaks Anthropic's format it is not even understood.
     ask('/v1/messages', '{}').then((r) => r.status >= 400 && r.status !== 404 && r.status !== 405, () => false)
   ])
-  const models = list.filter((m) => canChat(m) && !isWindowedCopy(m.id)).map((m) => withLimits({ ...m, ...more?.models?.find((other) => other.id === m.id) }))
+  const levels = props?.chat_template_caps?.reasoning_effort_levels
+  const models = list
+    .filter((m) => canChat(m) && !isWindowedCopy(m.id))
+    .map((m) => ({ ...known({ ...m, ...more?.models?.find((other) => other.id === m.id) }), ...(levels ? { efforts: EFFORTS.filter((e) => levels.includes(e)) } : {}) }))
   // Ollama's own API is the one that lets a lane choose its window (ollama-window.ts).
   const formats: ProviderKind[] = [typeof version?.version === 'string' ? 'ollama' : 'openai', ...(messages ? (['anthropic'] as const) : [])]
   return { id, ok: true, detail: `${url} · ${named(models.map((m) => m.id))}`, models, formats }
@@ -57,8 +73,10 @@ export async function askServer(server: ModelServer): Promise<ServerStatus> {
 /** Some list their models for speech or search too. Most do not say what a model is for. */
 const canChat = (model: Listed): boolean => !model.model_type || /^(llm|vlm)$/.test(model.model_type)
 
-function withLimits({ id, max_model_len: contextWindow, max_tokens: maxOutputTokens }: Listed): ServerModel {
-  return { id, ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}) }
+function known({ id, owned_by, max_model_len, context_length, meta, max_tokens: maxOutputTokens }: Listed): ServerModel {
+  const contextWindow = max_model_len || context_length || meta?.n_ctx
+  // llama.cpp's server runs the one model it was started with, whatever name a request gives.
+  return { id: owned_by === 'llamacpp' ? fileName(id) : id, ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}) }
 }
 
 function named(models: string[]): string {

@@ -210,14 +210,90 @@ error into the answer, as text, and closed the answer as if it were complete.
 Claude Code took it for the model's last word: no tool call, so the turn is
 over, and all went well.
 
-CTB Code's own loop knows how this server words it, and takes it for an error.
-Its Claude Code lanes do not yet. So when a lane on a server of your own ends
-early, read the last lines of its last answer. An answer that stops in the
-middle of a sentence was not the model's idea.
+CTB Code's own loop knew how this server words it, and took it for an error. Its
+Claude Code lanes do so since the next day
+([abortIn](../src/main/providers/types.ts#export%20function%20abortIn)). Another
+server may word it in another way, though. So when a lane on a server of your
+own ends early, read the last lines of its last answer. An answer that stops in
+the middle of a sentence was not the model's idea.
+
+## Guessing ahead
+
+One more computer in that network runs Muse-Glimmer-1.5-30B, with the server of
+[llama.cpp](https://github.com/ggml-org/llama.cpp). In size the model is close
+to Qwen, but it is **dense**: each of its 27.9 billion parameters is at work for
+every token. So the computer has to go through the whole file, 15.7 GB, to write
+the next one. It manages that about eight times a second. And yet our lanes got
+24 to 49 tokens a second.
+
+They got several tokens out of each pass. Something small and quick guesses the
+next six, and the model checks all six at once, as it would read a prompt. It
+still draws every token itself. As long as that is the one that was guessed, the
+next guess counts, too, so one pass can yield up to seven tokens. That is
+**speculative decoding**. The text is the model's own, only sooner. Meta
+publishes a model of 2.8 billion parameters to do the guessing for this one
+([its card](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B)).
+
+The server counts its guesses, so we can see when it works well. These are two
+answers from one turn:
+
+| | A file of JavaScript | A long thought |
+|---|---|---|
+| Tokens | 680 | 2,476 |
+| Guessed right | 553 | 1,774 |
+| Passes through the model | 126 | 701 |
+| Tokens for each pass | 5.4 | 3.5 |
+| Tokens a second | 42 | 27 |
+
+Code is easier to guess than thoughts. So a model that thinks less is done sooner
+for two reasons: it writes less, and it writes faster.
+
+## What a server says of itself
+
+CTB Code needs a server's address, and a key if the server wants one. The rest it
+asks ([askServer](../src/main/providers/own-servers.ts#export%20async%20function%20askServer)),
+and the answers have to be read with some care. llama.cpp's server gave these:
+
+- **The model's name** is the path of its file, with all the folders on that
+  computer. The lane goes by the name of the file alone
+  ([fileName](../src/shared/servers.ts#export%20const%20fileName)).
+- **The window** is what the server was started with: 32,768 tokens. The model
+  could take a million.
+- **The levels of thinking** are low, medium, high and xhigh. The model's
+  template has them, and a request that names none gets the highest.
+
+How much does the highest level gain? We gave the model one small task, a quiz
+game for adding two numbers, once at each of three levels:
+
+| Level | Time | Requests | Characters of thinking |
+|---|---|---|---|
+| low | 66 s | 5 | 109 |
+| high | 153 s | 8 | 3,581 |
+| xhigh | 268 s | 10 | 10,047 |
+
+At xhigh a single answer took 94 seconds. It was a long thought, and then a list of
+three things to do. We played all three games to the end, and all three work. The
+one made at low has no button to play again. The one made at xhigh shows the right
+answer after a wrong one, and then gives a point for typing it in.
+
+One try at each level is no measurement. But the model's card recommends high or
+xhigh for coding, and high took little more than half the time. So a profile that
+Settings makes for such a model asks for *high*
+([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)). You
+can change that there.
+
+A window of 32,768 tokens is enough for CTB Code's loop, but not for Claude Code,
+which needs 49,152 when a quarter of them is for the answer. So Settings does not
+offer this model for Claude Code's harness, and says what is missing. The server
+can be started with a larger window (`-c 65536`), and for this model that is
+cheap. Only 13 of its 52 layers look back at the whole conversation. The others
+see its last 2,048 tokens. So the cache grows by 13 KiB for each token
+([Unsloth's count](https://unsloth.ai/docs/models/muse-glimmer)), and by 0.4 GiB
+for 32,768 more. For ornith the same step takes a whole GiB.
 
 ## Local or hosted
 
-From that one run:
+From the first run:
 
 | | ornith-1.5:9b on the laptop | GLM-5.4 on Z.ai |
 |---|---|---|

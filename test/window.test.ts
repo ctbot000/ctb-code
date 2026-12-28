@@ -542,7 +542,7 @@ describe('what counts as sent', () => {
     ...(provider ? { native: { provider, model: 'm', message: {} } } : {})
   })
   const without = 'Reading.'.length + 'Read'.length + '{"file_path":"a.js"}'.length
-  const ollama = new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: WINDOW })
+  const ollama = new OllamaProvider('qwen4:8b', { host: 'http://127.0.0.1:11434', numCtx: WINDOW })
   const generic = new OpenAIProvider('m', { baseURL: 'http://127.0.0.1:1/v1', apiKey: '', flavor: 'generic' })
   const glm = new OpenAIProvider('glm-5.4', { baseURL: 'http://127.0.0.1:1/v1', apiKey: 'k', flavor: 'zai' })
   const claude = new AnthropicProvider('claude-opus-5-5', { apiKey: 'k' })

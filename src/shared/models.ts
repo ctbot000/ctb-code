@@ -26,20 +26,6 @@ export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
 export const DEFAULT_PROFILES: ModelProfile[] = [
   {
-    id: 'local-ornith-1.5',
-    label: 'Local · ornith-1.5:9b',
-    description: 'A 9B model on your Mac through Ollama: free, private and small enough for a 16 GB Mac. It thinks before each step, sometimes for long.',
-    engine: 'builtin',
-    provider: 'ollama',
-    model: 'ornith-1.5:9b',
-    baseUrl: DEFAULT_OLLAMA_URL,
-    contextWindow: 32768,
-    // Its thinking counts against this cap too: leave room for the answer.
-    maxOutputTokens: 16384,
-    pricing: LOCAL_PRICE,
-    badge: 'local'
-  },
-  {
     id: 'glm-5.4',
     label: 'GLM-5.4 · Z.ai',
     description: "Zhipu's GLM-5.4 over the OpenAI-compatible API, driven by CTB Code's own loop. Always thinks.",
@@ -123,27 +109,17 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     maxOutputTokens: 32768,
     pricing: GLM_PRICE,
     badge: 'harness'
-  },
-  {
-    id: 'claude-code-local',
-    label: 'Claude Code harness · local ornith-1.5',
-    description: "Claude Code's harness on a 9B local model via Ollama's Anthropic-compatible API. It needs twice the window of CTB Code's own loop.",
-    engine: 'claude-agent-sdk',
-    provider: 'anthropic',
-    model: 'ornith-1.5:9b',
-    baseUrl: DEFAULT_OLLAMA_URL,
-    apiKeyEnv: '',
-    // Claude Code keeps 13,000 tokens and the longest answer free, and its
-    // first prompt takes 14,000. This leaves about 22,000 for the work.
-    contextWindow: 65536,
-    maxOutputTokens: 16384,
-    pricing: LOCAL_PRICE,
-    badge: 'harness'
   }
 ]
 
-/** The trio a new session starts with: a local model, GLM-5.4 and Claude Code. */
-export const DEFAULT_SESSION_PROFILES = ['local-ornith-1.5', 'glm-5.4', 'claude-code-opus']
+/** What a new session starts with: GLM-5.4 on CTB Code's own loop, and Claude Code. */
+export const DEFAULT_SESSION_PROFILES = ['glm-5.4', 'claude-code-opus']
+
+/**
+ * Built-in profiles of the past, with the model each ran. They leave your
+ * settings with an app update, unless you had given one another model.
+ */
+export const RETIRED_PROFILES: Record<string, string> = { 'local-ornith-1.5': 'ornith-1.5:9b', 'claude-code-local': 'ornith-1.5:9b' }
 
 /** Accent colours for lanes, in order. */
 export const LANE_COLORS = ['#c96442', '#5b7fd6', '#3f9e72', '#b5658f', '#c49a2c']

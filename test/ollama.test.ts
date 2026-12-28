@@ -31,7 +31,7 @@ function fakeOllama(chat: object[] | Response | ((request: number) => object[]),
 const sink: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
 
 function ask(fetch: typeof globalThis.fetch, into: StreamSink = sink) {
-  const provider = new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch })
+  const provider = new OllamaProvider('qwen4:8b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch })
   return provider.stream(
     { system: 'You are a test.', messages: [{ role: 'user', blocks: [{ type: 'text', text: 'Hi' }] }], tools: [], maxTokens: 100, signal: new AbortController().signal },
     into
@@ -39,8 +39,8 @@ function ask(fetch: typeof globalThis.fetch, into: StreamSink = sink) {
 }
 
 const chatOf = (final: Record<string, unknown>) => [
-  { model: 'ornith-1.5:9b', message: { role: 'assistant', content: 'Hello' }, done: false },
-  { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', ...final }
+  { model: 'qwen4:8b', message: { role: 'assistant', content: 'Hello' }, done: false },
+  { model: 'qwen4:8b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', ...final }
 ]
 const answer = (final: Record<string, unknown>) => ask(fakeOllama(chatOf(final)))
 
@@ -93,7 +93,7 @@ async function turn(chat: (request: number) => object[], can: string[] = [], cwd
   const { host, items, notices } = recordingHost()
   const loop = new AgentLoop(
     {
-      provider: new OllamaProvider('ornith-1.5:9b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent, can) }),
+      provider: new OllamaProvider('qwen4:8b', { host: 'http://127.0.0.1:11434', numCtx: 32768, fetch: fakeOllama(chat, sent, can) }),
       tools: TOOLS,
       cwd,
       system: () => 'You are a test.',
@@ -112,8 +112,8 @@ async function turn(chat: (request: number) => object[], can: string[] = [], cwd
 
 describe('an answer that was all thinking', () => {
   const thought = [
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', thinking: 'A rhyme for "orange"…' }, done: false },
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'length', prompt_eval_count: 9382, eval_count: 16384 }
+    { model: 'qwen4:8b', message: { role: 'assistant', content: '', thinking: 'A rhyme for "orange"…' }, done: false },
+    { model: 'qwen4:8b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'length', prompt_eval_count: 9382, eval_count: 16384 }
   ]
 
   it('has the model answer without thinking for the rest of the turn, and think again in the next', async () => {
@@ -133,8 +133,8 @@ describe('an answer that was all thinking', () => {
 
 describe('a full window, before old results go', () => {
   const reading = (tokens: number, file_path = 'package-lock.json') => [
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Read', arguments: { file_path } } }] }, done: false },
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: tokens, eval_count: 40 }
+    { model: 'qwen4:8b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Read', arguments: { file_path } } }] }, done: false },
+    { model: 'qwen4:8b', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop', prompt_eval_count: tokens, eval_count: 40 }
   ]
 
   it('asks for notes with the thinking off, since what a local model thinks is not sent back to it', async () => {
@@ -157,8 +157,8 @@ describe('an answer cut off in the middle of a tool call', () => {
   // Ollama 0.40.22, word for word, for a Write cut off by num_predict: the
   // text, then this in place of the last chunk.
   const cutOff = (error: string) => [
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', thinking: 'A poem, then.' }, done: false },
-    { model: 'ornith-1.5:9b', message: { role: 'assistant', content: "I'll write it." }, done: false },
+    { model: 'qwen4:8b', message: { role: 'assistant', content: '', thinking: 'A poem, then.' }, done: false },
+    { model: 'qwen4:8b', message: { role: 'assistant', content: "I'll write it." }, done: false },
     { error }
   ]
 
@@ -215,7 +215,7 @@ describe('an answer cut off in the middle of a tool call', () => {
   })
 
   it('counts only cuts in a row', async () => {
-    const read = [{ model: 'ornith-1.5:9b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Glob', arguments: { pattern: 'no-such-file' } } }] }, done: true, done_reason: 'stop', prompt_eval_count: 900 }]
+    const read = [{ model: 'qwen4:8b', message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'Glob', arguments: { pattern: 'no-such-file' } } }] }, done: true, done_reason: 'stop', prompt_eval_count: 900 }]
     const { stats } = await turn((n) => (n === 6 ? chatOf({ prompt_eval_count: 900 }) : n === 3 ? read : cutIn('Write')))
     expect(stats).toMatchObject({ steps: 6, stopReason: 'stop' })
   })

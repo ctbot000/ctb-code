@@ -1,5 +1,5 @@
 import { LOCAL_PRICE } from './models'
-import type { ModelProfile, ModelServer, ProviderKind, ServerModel } from './types'
+import type { ModelProfile, ModelServer, ProviderKind, ServerModel, ServerStatus } from './types'
 
 // Servers of your own (Settings): a computer in your network that runs models,
 // with oMLX, LM Studio, vLLM, llama.cpp or Ollama on it. You give its address
@@ -45,10 +45,15 @@ const WINDOW = 65_536
 /** The window on a server that does not say what it takes. */
 const UNKNOWN_WINDOW = 32_768
 
+/** The least that Claude Code can work in, with a quarter of it for the answer (smallestWindow in src/main/engines/claude-code-lane.ts). */
+export const CLAUDE_CODE_WINDOW = 49_152
+
+/** Whether a model's window is known to be too small for Claude Code's harness. */
+export const tooSmallForClaudeCode = ({ contextWindow }: ServerModel): boolean => contextWindow !== undefined && contextWindow < CLAUDE_CODE_WINDOW
+
 /** A profile for a model on one of your servers. The format says what runs it: Anthropic's Claude Code's harness, the others CTB Code's own loop. */
 export function serverProfile(server: ModelServer, model: ServerModel, format: ProviderKind): ModelProfile {
   const claudeCode = format === 'anthropic'
-  // Claude Code can do nothing in 32K (src/main/engines/claude-code-lane.ts).
   const contextWindow = Math.min(WINDOW, model.contextWindow ?? (claudeCode ? WINDOW : UNKNOWN_WINDOW))
   return {
     id: `${server.id}-${format}-${model.id}`.replace(/[^a-z0-9]+/gi, '-'),
@@ -59,6 +64,8 @@ export function serverProfile(server: ModelServer, model: ServerModel, format: P
     model: model.id,
     baseUrl: baseUrlOn(server, format),
     apiKeyEnv: server.apiKeyEnv,
+    // Not left to the model, which may think as hard as it can by itself.
+    ...(!claudeCode && model.efforts?.includes('high') ? { effort: 'high' } : {}),
     contextWindow,
     maxOutputTokens: Math.min(Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
     pricing: LOCAL_PRICE,
@@ -66,9 +73,26 @@ export function serverProfile(server: ModelServer, model: ServerModel, format: P
   }
 }
 
-/** Whether a profile runs this model on this server, in this format. */
-export function isProfileOf(profile: ModelProfile, server: ModelServer, model: ServerModel, format: ProviderKind): boolean {
-  return profile.model === model.id && profile.provider === format && serverAt(profile.baseUrl, [server]) !== undefined
+/**
+ * What llama.cpp's server calls a model unless it was given a name for it: the
+ * path of its file, on that computer. This is the file's own name.
+ */
+export const fileName = (path: string): string => path.replace(/^.*[\\/]([^\\/]+)\.gguf$/i, '$1')
+
+/** Whether a profile's model is this one of a server's. Ollama has two names for a model's latest version. */
+export function isModel(profile: ModelProfile, { id }: ServerModel): boolean {
+  const name = (model: string) => fileName(model).replace(/:latest$/, '')
+  return name(profile.model) === name(id)
+}
+
+/** The profiles that a server's models could have and do not: one for each format it speaks, but none in which the model could do nothing. */
+export function missingProfiles(server: ModelServer, { models, formats }: Pick<ServerStatus, 'models' | 'formats'>, profiles: ModelProfile[]): ModelProfile[] {
+  const own = profiles.filter((p) => serverAt(p.baseUrl, [server]))
+  return models.flatMap((model) =>
+    formats
+      .filter((format) => !(format === 'anthropic' && tooSmallForClaudeCode(model)) && !own.some((p) => p.provider === format && isModel(p, model)))
+      .map((format) => serverProfile(server, model, format))
+  )
 }
 
 /** The profiles after a server moved to another address, or got another key: its own go along. */

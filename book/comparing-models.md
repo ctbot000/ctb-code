@@ -49,7 +49,7 @@ time:
 |---|---|---|
 | Claude Opus | Claude Opus 5.5 · API | Claude Code · Opus 5.6 |
 | GLM-5.4 | GLM-5.4 · Z.ai | Claude Code harness · GLM-5.4 |
-| Ornith 1.5 9B (local) | Local · ornith-1.5:9b | Claude Code harness · local ornith-1.5 |
+| A model of your own | made in Settings | made in Settings |
 
 Across a row the model is the same and only the harness differs; down a
 column, the other way round. The Claude row is the exception for now: its two
@@ -105,7 +105,9 @@ asks the server the rest ([askServer](../src/main/providers/own-servers.ts#expor
 
 - which models it runs, and how long a prompt and an answer each takes;
 - which formats it speaks. OpenAI's or Ollama's is for CTB Code's loop, and
-  Anthropic's for Claude Code's harness.
+  Anthropic's for Claude Code's harness;
+- how hard a model may think, where the server knows. llama.cpp's reads that from
+  the model's chat template.
 
 Under *On your servers but not in a profile*, one click makes a profile of a
 model, in the harness of your choice
@@ -114,8 +116,14 @@ It asks for a window of 65,536 tokens at most, whatever the model could take:
 a longer prompt needs more memory, and a computer of your own reads it slowly.
 Change that in the profile if yours has the memory, or if it has less. oMLX can
 measure it: its *Context Benchmark* tries how long a prompt can get, and from
-then on the server gives that as the model's window. The start page says when a
-server is off, or no longer has the model.
+then on the server gives that as the model's window. llama.cpp gives the one
+that it was started with, and in one under 49,152 tokens Claude Code can do
+nothing. Then Settings offers the model for CTB Code's loop alone, and says why
+([tooSmallForClaudeCode](../src/shared/servers.ts#export%20const%20tooSmallForClaudeCode)).
+The start page says when a server is off, or no longer has the model.
+
+Ollama on this computer needs no server in the list. Under *Installed in Ollama
+but not in a profile*, Settings has the models that you have pulled.
 
 Settings also lists the model profiles, and **Add profile** makes one by hand:
 

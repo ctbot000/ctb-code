@@ -336,18 +336,29 @@ of 53,000 to work in at all.
   the variable with its key are replaced, and a session that still holds one is
   not written ([Adding a run](#adding-a-run)).
 
-Six more faults are known and still open:
+Six more faults came to light, and were mended a day later, on 2026-12-29:
 
-- An error that a server sends as an answer counts as a success in Claude Code
-  lanes. CTB Code's own loop tells the two apart.
-- `Edit` refuses a file that the model has seen only through `Grep`, even when
-  the lines it wants to change are exactly right.
-- `Grep` leaves out the lines around a match, unless it is told to show lines.
-- With five requests left, the loop does not mention a page that had an error
-  when it was last opened.
-- Nothing reminds a model of tests that it wrote and never ran.
-- Claude Code reports every few tokens of thinking, and each report gets a line
-  in the Trace tab. In ornith's lane that was 6,524 lines of 7,289.
+- **An error that a server sends as an answer is an error in every lane.**
+  Claude Code still reports a success, and the lane tells the two apart, as CTB
+  Code's own loop did before
+  ([abortIn](../src/main/providers/types.ts#export%20function%20abortIn)).
+- **`Edit` takes the lines that `Grep` has shown.** If the text to replace is in
+  the file word for word, the model has seen it
+  ([wasRead](../src/main/tools/files.ts#function%20wasRead)).
+- **`Grep` shows the lines around a match when it is asked for them**, also when
+  the call does not say that it wants lines ([Tools](tools.md)).
+- **The loop names a page that failed when it was last opened**, when the model
+  calls its work done, and with five requests left ([Checking an agent's
+  work](checking-the-work.md#name-what-is-not-checked)).
+- **It names tests that nobody has run**, in the same places.
+- **Claude Code's reports on its thinking are counted, not listed.** There was
+  one for every few tokens, and in ornith's lane they made 6,524 of the 7,289
+  lines in the Trace tab.
+
+On the same day ornith-1.5:9b left CTB Code's built-in profiles. In the five runs
+its work on CTB Code's own loop scored 1, 1, 1, 1 and 2, and the one page that it
+wrote stopped as it opened. Ollama works as before, with any model that you
+pull.
 
 ## 2026-12-25 · A speed game for addition
 

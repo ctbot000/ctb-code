@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
 import { onServer } from '@shared/profiles'
-import { isProfileOf, movedTo, serverAddress, serverAt, serverProfile, tidyServer } from '@shared/servers'
-import type { AppSettings, ModelProfile, ModelServer } from '@shared/types'
+import { CLAUDE_CODE_WINDOW, fileName, missingProfiles, movedTo, serverAddress, serverAt, serverProfile, tidyServer } from '@shared/servers'
+import type { AppSettings, Effort, ModelProfile, ModelServer, ServerModel } from '@shared/types'
+import { smallestWindow } from '../src/main/engines/claude-code-lane'
 import { isOwnServer, ownModel } from '../src/main/providers/local-server'
 import { askServer } from '../src/main/providers/own-servers'
 import { createProvider } from '../src/main/providers/registry'
@@ -80,9 +81,9 @@ describe('asking a server', () => {
   })
 
   it('knows an Ollama, whose own format is the one that sets the window, and a server that speaks only one', async () => {
-    const list = { data: [{ id: 'ornith-1.5:9b' }, { id: 'ctb-code/ornith-1.5:9b-64k' }] }
+    const list = { data: [{ id: 'qwen4:8b' }, { id: 'ctb-code/qwen4:8b-64k' }] }
     expect(await askServer(await serve({ 'GET /v1/models': list, 'GET /api/version': { version: '0.40.22' }, 'POST /v1/messages': 400 }))).toMatchObject({
-      models: [{ id: 'ornith-1.5:9b' }],
+      models: [{ id: 'qwen4:8b' }],
       formats: ['ollama', 'anthropic']
     })
     server!.close()
@@ -90,6 +91,23 @@ describe('asking a server', () => {
     expect(await askServer(await serve({ 'GET /v1/models': list }, { missing: { error: 'Unexpected endpoint' } }))).toMatchObject({ ok: true, formats: ['openai'] })
     server!.close()
     expect(await askServer(await serve({ 'GET /v1/models': { data: [] }, 'POST /v1/messages': 405 }))).toMatchObject({ ok: true, detail: expect.stringContaining('lists no models'), formats: ['openai'] })
+  })
+
+  it('knows llama.cpp, which calls a model by its file, and says how hard that can think', async () => {
+    // What build b13368 answers, as far as we read it: started with -m, and so for one model.
+    const file = { id: '/srv/models/muse/Muse-Glimmer-1.5-30B-Q4_K.gguf', owned_by: 'llamacpp', meta: { n_ctx: 32768, n_ctx_train: 1048576 } }
+    const pages = {
+      'GET /v1/models': { data: [file] },
+      'GET /props': { total_slots: 1, chat_template_caps: { supports_tools: true, reasoning_effort_levels: ['low', 'medium', 'high', 'xhigh'], reasoning_effort_rejected: ['minimal', 'max'] } },
+      'POST /v1/messages': 500
+    }
+    const muse = { id: 'Muse-Glimmer-1.5-30B-Q4_K', contextWindow: 32768, efforts: ['low', 'medium', 'high', 'xhigh'] }
+    const llama = await serve(pages)
+    expect(await askServer(llama)).toEqual({ id: 'server-1', ok: true, detail: `${llama.url} · 1 model(s): ${muse.id}`, models: [muse], formats: ['openai', 'anthropic'] })
+    server!.close()
+    // As a router it runs several, says the window elsewhere, and needs its own names back. So does any other server.
+    const several = [{ id: 'org/gemma4-GGUF:Q4_K_M', owned_by: 'llamacpp', context_length: 16384 }, { ...file, owned_by: 'vllm' }]
+    expect((await askServer(await serve({ 'GET /v1/models': { data: several } }))).models).toEqual([{ id: 'org/gemma4-GGUF:Q4_K_M', contextWindow: 16384 }, { id: file.id, contextWindow: 32768 }])
   })
 
   it('says what is wrong when it cannot be used', async () => {
@@ -125,6 +143,28 @@ describe('a profile for a model on a server', () => {
     expect(serverProfile(MAC, { id: 'm' }, 'anthropic')).toMatchObject({ contextWindow: 65536 })
   })
 
+  it('thinks hard, where the server knows levels, and not as hard as it can', () => {
+    const efforts = (...levels: Effort[]) => serverProfile(MAC, { ...QWEN, efforts: levels }, 'openai').effort
+    expect(efforts('low', 'medium', 'high', 'xhigh')).toBe('high')
+    expect(efforts('low', 'medium')).toBeUndefined()
+    expect(loop).not.toHaveProperty('effort')
+  })
+
+  it('is offered for what has none yet, and where the model could work', () => {
+    const offered = (model: ServerModel, ...profiles: ModelProfile[]) => missingProfiles(MAC, { models: [model], formats: ['openai', 'anthropic'] }, profiles).map((p) => p.provider)
+    expect(offered(QWEN)).toEqual(['openai', 'anthropic'])
+    expect(offered(QWEN, claudeCode)).toEqual(['openai'])
+    expect(offered(QWEN, loop, { ...claudeCode, baseUrl: 'http://10.0.0.9:8000' })).toEqual(['anthropic'])
+    expect(offered({ ...QWEN, contextWindow: 32768 })).toEqual(['openai'])
+    // By whatever name you had typed it.
+    expect(offered({ id: 'Muse-Q4_K' }, { ...loop, model: '/srv/models/Muse-Q4_K.gguf' })).toEqual(['anthropic'])
+    expect(offered({ id: 'gemma4:latest' }, { ...loop, model: 'gemma4' })).toEqual(['anthropic'])
+    expect(['C:\\models\\Muse.Q4_K.gguf', 'org/muse:Q4_K', '/models/muse', 'muse.gguf'].map(fileName)).toEqual(['Muse.Q4_K', 'org/muse:Q4_K', '/models/muse', 'muse.gguf'])
+    // The least that Claude Code can work in is what it says it is.
+    const fits = (contextWindow: number) => smallestWindow(serverProfile(MAC, { id: 'm', contextWindow }, 'anthropic').maxOutputTokens) <= contextWindow
+    expect([CLAUDE_CODE_WINDOW - 4096, CLAUDE_CODE_WINDOW].map(fits)).toEqual([false, true])
+  })
+
   it('stays on the server when you pick the other engine', () => {
     const other = onServer(loop, loop, 'claude-agent-sdk', 'openai', [MAC])
     expect(other).toMatchObject({ ...claudeCode, id: loop.id, label: loop.label, description: loop.description })
@@ -133,9 +173,8 @@ describe('a profile for a model on a server', () => {
     expect(onServer(loop, loop, 'claude-agent-sdk', 'openai', [])).toMatchObject({ baseUrl: '', contextWindow: 1_000_000 })
   })
 
-  it('is told apart from the others, and moves with its server', () => {
+  it('moves with its server, and the others stay', () => {
     const elsewhere = DEFAULT_PROFILES[0]!
-    expect([loop, claudeCode, elsewhere].map((p) => isProfileOf(p, MAC, QWEN, 'openai'))).toEqual([true, false, false])
     const moved = { ...MAC, url: 'http://10.0.0.9:8000', apiKeyEnv: '' }
     expect(movedTo([loop, claudeCode, elsewhere], MAC, moved)).toEqual([{ ...loop, baseUrl: 'http://10.0.0.9:8000/v1', apiKeyEnv: '' }, { ...claudeCode, baseUrl: 'http://10.0.0.9:8000', apiKeyEnv: '' }, elsewhere])
   })

@@ -103,14 +103,14 @@ test('a lane runs the loop: streams, reads a file, asks before running a command
 
 test('lanes on one local model take turns', async () => {
   // Each lane runs a command for two seconds, and then says so.
-  const ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) =>
+  const ollama = await startMockOllama({ 'qwen4:8b': {} }, undefined, ({ messages }) =>
     messages.at(-1).role === 'tool' ? { content: 'Slept well.' } : { tool_calls: [{ function: { name: 'Bash', arguments: { command: 'sleep 2' } } }] }
   )
   try {
     await page.evaluate(
       async ([url, folder]) => {
         const settings = await window.ctb.getSettings()
-        const local = settings.profiles.find((p) => p.provider === 'ollama')!
+        const local = { description: '', engine: 'builtin' as const, provider: 'ollama' as const, model: 'qwen4:8b', contextWindow: 32768, maxOutputTokens: 4096 }
         const lanes = ['First', 'Second'].map((label) => ({ ...local, id: `turn-${label}`, label: `${label} lane`, baseUrl: url }))
         await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, ...lanes] })
         await window.ctb.createSession({ folder: folder!, title: 'Two on one model', profileIds: lanes.map((p) => p.id), isolation: 'worktree', permissionMode: 'bypassPermissions' })
@@ -177,7 +177,7 @@ test('a page is opened in a sealed window before the work on it is called done',
     await composer.fill('Make a small game.')
     await composer.press('Enter')
     await expect(page.getByText('I played the game, and it works.')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText('The model called its work done without having opened sum.html: asked it to open it first.')).toBeVisible()
+    await expect(page.getByText('The model called its work done, but nobody has opened sum.html since the last change: asked it to see to that first.')).toBeVisible()
     await expect(page.getByText('3 errors', { exact: true })).toBeVisible()
     await expect(page.getByText('no errors', { exact: true })).toHaveCount(3)
     // The model may call it done. The user hears of its last try.

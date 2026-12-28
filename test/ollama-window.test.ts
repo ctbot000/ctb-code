@@ -3,6 +3,7 @@ import { DEFAULT_PROFILES } from '@shared/models'
 import type { ModelProfile } from '@shared/types'
 import { smallestWindow } from '../src/main/engines/claude-code-lane'
 import { isWindowedCopy, sameModel, sharedWindow, windowedName, withWindow } from '../src/main/providers/ollama-window'
+import { LOCAL as loop, LOCAL_CLAUDE_CODE as claudeCode, LOCAL_MODEL as MODEL } from './helpers/local-profiles'
 import { startMockOllama, type MockModel, type MockOllama } from './helpers/mock-ollama'
 
 // The window of a model on Ollama. In the third scored run the lane with
@@ -15,8 +16,6 @@ afterEach(async () => {
   ollama = null
 })
 
-const MODEL = 'ornith-1.5:9b'
-
 async function ask(model: MockModel, options: { model?: string; contextWindow?: number; atLeast?: number } = {}, version?: unknown) {
   ollama = await startMockOllama({ [MODEL]: model }, version)
   return withWindow({ host: ollama.url, model: MODEL, contextWindow: 65536, atLeast: 53248, ...options })
@@ -24,9 +23,9 @@ async function ask(model: MockModel, options: { model?: string; contextWindow?: 
 
 describe('a model for Claude Code', () => {
   it('is a copy with the window written in', async () => {
-    expect(await ask({})).toEqual({ model: 'ctb-code/ornith-1.5:9b-64k', contextWindow: 65536 })
+    expect(await ask({})).toEqual({ model: 'ctb-code/qwen4:8b-64k', contextWindow: 65536 })
     expect(ollama!.requests).toEqual([
-      { path: '/api/create', body: { model: 'ctb-code/ornith-1.5:9b-64k', from: MODEL, parameters: { num_ctx: 65536 }, stream: false } }
+      { path: '/api/create', body: { model: 'ctb-code/qwen4:8b-64k', from: MODEL, parameters: { num_ctx: 65536 }, stream: false } }
     ])
   })
 
@@ -36,15 +35,15 @@ describe('a model for Claude Code', () => {
   })
 
   it('has no larger window than the model was made for', async () => {
-    expect(await ask({ maxContext: 60000 })).toEqual({ model: 'ctb-code/ornith-1.5:9b-60000', contextWindow: 60000 })
+    expect(await ask({ maxContext: 60000 })).toEqual({ model: 'ctb-code/qwen4:8b-60000', contextWindow: 60000 })
   })
 
   it('is refused, with the reason, when it cannot work', async () => {
-    await expect(ask({ maxContext: 32768 })).rejects.toThrow('ornith-1.5:9b has a window of 32,768 tokens at most, and Claude Code needs 53,248 with this output limit.')
+    await expect(ask({ maxContext: 32768 })).rejects.toThrow('qwen4:8b has a window of 32,768 tokens at most, and Claude Code needs 53,248 with this output limit.')
     await ollama!.close()
-    await expect(ask({ capabilities: ['completion'] })).rejects.toThrow('ornith-1.5:9b does not support tool calling')
+    await expect(ask({ capabilities: ['completion'] })).rejects.toThrow('qwen4:8b does not support tool calling')
     await ollama!.close()
-    await expect(ask({}, { model: 'qwen4:8b' })).rejects.toMatchObject({ message: 'Ollama does not have the model qwen4:8b.', hint: 'Run `ollama pull qwen4:8b`.' })
+    await expect(ask({}, { model: 'gemma4:12b' })).rejects.toMatchObject({ message: 'Ollama does not have the model gemma4:12b.', hint: 'Run `ollama pull gemma4:12b`.' })
     expect(ollama!.requests).toEqual([])
   })
 
@@ -57,19 +56,17 @@ describe('a model for Claude Code', () => {
   })
 
   it('has a name that says what it is', () => {
-    expect(windowedName('ornith-1.5:9b', 53248)).toBe('ctb-code/ornith-1.5:9b-52k')
-    expect(windowedName('ornith-1.5', 65536)).toBe('ctb-code/ornith-1.5:latest-64k')
+    expect(windowedName('qwen4:8b', 53248)).toBe('ctb-code/qwen4:8b-52k')
+    expect(windowedName('qwen4', 65536)).toBe('ctb-code/qwen4:latest-64k')
     expect(windowedName('hf.co/bartowski/Qwen3-8B-GGUF:Q4_K_M', 100000)).toBe('ctb-code/hf.co-bartowski-Qwen3-8B-GGUF:Q4_K_M-100000')
     expect(windowedName('localhost:5000/me/model', 65536)).toBe('ctb-code/localhost-5000-me-model:latest-64k')
-    expect(isWindowedCopy('ctb-code/ornith-1.5:9b-64k')).toBe(true)
+    expect(isWindowedCopy('ctb-code/qwen4:8b-64k')).toBe(true)
     expect(isWindowedCopy(MODEL)).toBe(false)
   })
 })
 
 describe('the window of lanes on one model', () => {
   const settings = { ollamaUrl: 'http://127.0.0.1:11434', servers: [] }
-  const loop = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
-  const claudeCode = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-local')!
   const window = (profile: ModelProfile, ...session: ModelProfile[]) => sharedWindow(profile, session, settings)
 
   it('is the largest that any of them asks for', () => {
@@ -88,11 +85,11 @@ describe('the window of lanes on one model', () => {
 
   it('is shared only on the same server and model', () => {
     const others: ModelProfile[] = [
-      { ...claudeCode, model: 'ornith-1.5:27b' },
+      { ...claudeCode, model: 'qwen4:27b' },
       { ...claudeCode, baseUrl: 'http://192.168.0.7:11434' },
       // Ollama's OpenAI format has no field for a window either, and nobody makes that lane a copy.
       { ...loop, provider: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', contextWindow: 65536 },
-      ...DEFAULT_PROFILES.filter((p) => p !== loop && p !== claudeCode)
+      ...DEFAULT_PROFILES
     ]
     expect(window(loop, ...others)).toBe(32768)
     const same: ModelProfile[] = [
@@ -101,7 +98,7 @@ describe('the window of lanes on one model', () => {
       { ...claudeCode, baseUrl: 'http://localhost:11434/' }
     ]
     for (const other of same) expect(sameModel(loop, other, settings), other.baseUrl).toBe(true)
-    expect(sameModel({ ...loop, model: 'ornith-1.5' }, { ...loop, model: 'ornith-1.5:latest' }, settings)).toBe(true)
+    expect(sameModel({ ...loop, model: 'qwen4' }, { ...loop, model: 'qwen4:latest' }, settings)).toBe(true)
     // Two lanes on one hosted model share nothing.
     const glm = DEFAULT_PROFILES.find((p) => p.id === 'glm-5.4')!
     expect(sameModel(glm, glm, settings)).toBe(false)

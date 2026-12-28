@@ -172,7 +172,7 @@ describe('the loop asks for the page to be opened', () => {
     const stats = await loop.runTurn('Make a game.', new AbortController().signal)
     rmSync(dir, { recursive: true, force: true })
     const sent = mock.requests.slice(first).map((request) => JSON.stringify(request['messages']))
-    return { stats, sent, last: sent.at(-1)!, asks: notices().filter((n) => n.includes('without having opened')), notices: notices() }
+    return { stats, sent, last: sent.at(-1)!, asks: notices().filter((n) => n.includes('called its work done')), notices: notices() }
   }
 
   it('when it is written, and once more before the turn ends', async () => {
@@ -180,7 +180,7 @@ describe('the loop asks for the page to be opened', () => {
     expect(sent[1]).toContain('Created game.html (1 lines).\\n\\n[CTB Code: Nobody has opened game.html since this change.')
     expect(sent[1]).not.toContain('You have not opened')
     expect(sent[2]).toContain('[CTB Code: You have not opened game.html since you last changed it.')
-    expect(asks).toEqual(['The model called its work done without having opened game.html: asked it to open it first.'])
+    expect(asks).toEqual(['The model called its work done, but nobody has opened game.html since the last change: asked it to see to that first.'])
     expect(opened).toEqual([{ page: 'game.html', script: 'go()' }])
     expect(stats.steps).toBe(4)
     expect(stats.stopReason).toBe('stop')
@@ -224,17 +224,39 @@ describe('the loop asks for the page to be opened', () => {
 
   it('and tells the user when the page still had a fault, whatever the model says', async () => {
     report = { ...fine, script: { failed: 'Uncaught Error: the score is still 0' } }
-    expect((await turn([write('game.html'), open('play()'), done])).notices).toContain('When the model last opened game.html, its script failed, so it may not work.')
+    const { notices, asks, sent, stats } = await turn([write('game.html'), open('play()'), done])
+    expect(notices).toContain('When the model last opened game.html, its script failed, so it may not work.')
+    // Once it is asked to mend it. After that, its word stands.
+    expect(sent[3]).toContain('[CTB Code: When you last opened game.html, its script failed. Fix that before you call the work done, and open it again with OpenPage')
+    expect(asks).toEqual(['The model called its work done, but game.html failed when last opened: asked it to see to that first.'])
+    expect(stats.steps).toBe(4)
     dir = mkdtempSync(join(tmpdir(), 'ctb-pages-'))
     report = fine
-    expect((await turn([write('game.html'), open('play()'), done])).notices.join()).not.toContain('may not work')
+    const works = await turn([write('game.html'), open('play()'), done])
+    expect(works.notices.join()).not.toContain('may not work')
+    expect(works.stats.steps).toBe(3)
+  })
+
+  it('names a page that failed, too, when few requests are left', async () => {
+    report = { ...fine, errors: ['Uncaught TypeError: el.guide is undefined'] }
+    const { sent, notices, last } = await turn([write('game.html'), open(), read, read, read, read, read], { maxSteps: WRAP_UP_LEFT + 2 })
+    expect(sent[2]).toContain('When you last opened game.html, it had 1 error. Before anything else that is left, fix game.html, and open it again to see that it works. Then end with a short summary')
+    expect(notices).toContain(`${WRAP_UP_LEFT} requests left in this turn: asked the model to mend game.html, fix what does not work and sum up.`)
+    expect(last).toContain('Say, too, that game.html failed when last opened.')
+  })
+
+  it('does not blame a page for what its window cannot load', async () => {
+    report = { ...fine, errors: ['Uncaught ReferenceError: Chart is not defined'], outside: ['https://cdn.example.com/chart.js'] }
+    const { asks, notices } = await turn([write('game.html'), open(), done])
+    expect(asks).toEqual([])
+    expect(notices.join()).toContain('perhaps only because its window cannot load what is outside the project')
   })
 
   it('names the page when few requests are left', async () => {
     const maxSteps = WRAP_UP_LEFT + 2
     const { sent, notices } = await turn([write('game.html'), read, read, open(), done], { maxSteps })
     expect(sent[2]).toContain(`${WRAP_UP_LEFT} model requests are left in this turn`)
-    expect(sent[2]).toContain('Nobody has opened game.html since the last change, so nobody knows whether it works.')
+    expect(sent[2]).toContain('Nobody has opened game.html since the last change, so nobody knows whether it works. Before anything else that is left, open game.html now with OpenPage')
     expect(notices).toContain(`${WRAP_UP_LEFT} requests left in this turn: asked the model to open game.html, fix what does not work and sum up.`)
   })
 })

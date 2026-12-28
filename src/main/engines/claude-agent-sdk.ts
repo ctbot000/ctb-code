@@ -21,7 +21,7 @@ import { harnessEnv } from '../env'
 import { isOwnServer } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
-import { ProviderError, rejectedKey } from '../providers/types'
+import { abortIn, ProviderError, rejectedKey } from '../providers/types'
 import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
 import type { Engine, LaneHost } from './types'
 
@@ -145,7 +145,8 @@ export class ClaudeAgentEngine implements Engine {
   private readonly subagents = new Map<string, { task: string; requests: number; answer?: string }>()
   /** The model request being streamed, and its divider in the transcript. */
   private request: { usage: Usage; marker?: string; started: number } | null = null
-  private skippedStreamLines = 0
+  /** Lines that only said how an answer was coming along, by their type, since the last one that is shown. */
+  private readonly skippedLines = new Map<string, number>()
   private stderrTail = ''
 
   private constructor(
@@ -593,7 +594,10 @@ export class ClaudeAgentEngine implements Engine {
 
   private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
     const turn = this.turn
-    const failed = m.subtype === 'success' && m.is_error
+    // A server of your own may have given up in the middle of the last answer.
+    // To Claude Code that is an answer like any other.
+    const aborted = m.subtype === 'success' && this.profile.baseUrl ? abortIn(m.result) : ''
+    const failed = m.subtype === 'success' && (m.is_error || aborted !== '')
     const atLimit = m.subtype === 'error_max_turns'
     if (turn?.keyRejected) {
       // It has been said.
@@ -603,11 +607,12 @@ export class ClaudeAgentEngine implements Engine {
       const errors = (m as { errors?: string[] }).errors
       this.host.notice('error', `Claude Code ended the turn with ${m.subtype}${errors?.length ? `: ${errors.join('; ')}` : ''}.`)
     } else if (failed && m.result) {
+      const words = aborted ? `The server gave up in the middle of this answer: ${aborted}` : m.result
       // oMLX's, when it runs out of memory. Claude Code cannot shorten the prompt, as CTB Code's own loop does.
-      const hint = /memory guard/.test(m.result)
+      const hint = /memory (guard|limit)/.test(words)
         ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
         : ''
-      this.host.notice('error', m.result + hint)
+      this.host.notice('error', words + hint)
     }
     if (turn?.interrupted) this.host.notice('warn', 'Interrupted.')
     this.host.trace({
@@ -763,7 +768,7 @@ export class ClaudeAgentEngine implements Engine {
     } as SpawnedProcess
   }
 
-  /** Record one protocol line. Token-by-token stream events are only counted. */
+  /** Record one protocol line. Those that come with every token or so are only counted. */
   private tapLine(direction: 'in' | 'out', line: string): void {
     if (!line.trim()) return
     let message: Record<string, any>
@@ -773,18 +778,19 @@ export class ClaudeAgentEngine implements Engine {
       this.host.trace({ kind: 'protocol', title: direction === 'in' ? '◀ (not JSON)' : '▶ (not JSON)', data: line.slice(0, 2000) })
       return
     }
-    if (message['type'] === 'stream_event') {
-      this.skippedStreamLines++
+    const progress = [message['type'], message['subtype']].find((type) => type === 'stream_event' || type === 'thinking_tokens')
+    if (progress) {
+      this.skippedLines.set(progress, (this.skippedLines.get(progress) ?? 0) + 1)
       return
     }
     if (message['type'] === 'keep_alive') return
     const sub = message['request']?.subtype ?? message['response']?.subtype ?? message['subtype'] ?? ''
-    const skipped = this.skippedStreamLines
-    this.skippedStreamLines = 0
+    const skipped = [...this.skippedLines].map(([type, lines]) => `${lines} ${type}`).join(' and ')
+    this.skippedLines.clear()
     this.host.trace({
       kind: 'protocol',
       title: `${direction === 'in' ? '◀ Claude Code → SDK' : '▶ SDK → Claude Code'}: ${message['type']}${sub ? ` / ${sub}` : ''}`,
-      summary: skipped ? `after ${skipped} stream_event lines (tokens as they arrived; not shown one by one)` : undefined,
+      summary: skipped ? `after ${skipped} lines (tokens as they arrived; not shown one by one)` : undefined,
       data: message
     })
   }

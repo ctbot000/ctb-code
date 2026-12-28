@@ -174,6 +174,7 @@ How much a model thinks can be set, but the settings differ:
 | GLM-5.4 | A reasoning effort. Its thinking cannot be switched off. |
 | ornith-1.5:9b, in Ollama | `think`: on or off. |
 | Qwen4-35B-A3B, in oMLX | A level: `off`, `low`, `high` or `xhigh`. |
+| Muse-Glimmer-1.5-30B, in llama.cpp | A level: `low`, `medium`, `high` or `xhigh`. It thinks at `xhigh` when nobody says otherwise. |
 
 For Claude, effort is a direction and not a budget: at a low setting the
 model still thinks about a hard problem, only less
@@ -202,9 +203,16 @@ conversation of 15,500 tokens on another Mac:
 | Again, at another level | 51.7 s |
 | Again, back at the first level | 1.6 s |
 
+Muse-Glimmer's template writes the level after the instructions and the tools. So
+those stay in the cache, and all that was said since has to be read again.
+
 So on a server of your own, a lane keeps the level of its profile from the first
 request to the last
 ([reasoning_effort](../src/main/providers/openai.ts#reasoning_effort:%20this.effort)).
+When the server knows the level `high`, a profile that Settings makes for CTB
+Code's loop asks for it. [A model on your own
+computer](a-model-on-your-computer.md#what-a-server-says-of-itself) has the trial
+behind that.
 
 ## Writing a task that needs less of it
 
@@ -230,5 +238,5 @@ out what it was being told, before it picked its first word.
   2,300 characters, for 2,189 tokens of thinking.
 - In Settings, copy a Claude or GLM profile, change its *Effort*, and give
   both the same task. Compare time, cost and result.
-- With Ollama, ask a counting question twice:
-  `ollama run ornith-1.5:9b --think=false`, and then without the option.
+- With Ollama and a model that can think, ask a counting question twice:
+  `ollama run <model> --think=false`, and then without the option.

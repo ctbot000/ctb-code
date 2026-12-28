@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_PROFILES, LIST_PRICES } from '@shared/models'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_PROFILES, DEFAULT_SESSION_PROFILES, LIST_PRICES } from '@shared/models'
 import { blankProfile, ollamaProfile, onServer, priceNote, repairProfile, withAddress, withModel, withPrice } from '@shared/profiles'
+import { serverProfile } from '@shared/servers'
 import type { ModelProfile } from '@shared/types'
 import { SettingsStore } from '../src/main/settings'
 
@@ -41,10 +42,10 @@ describe('a new profile for Claude Code', () => {
   })
 
   it('is what the built-in ones are', () => {
-    for (const { model, baseUrl = '', contextWindow, maxOutputTokens, pricing } of DEFAULT_PROFILES.filter((p) => p.engine === 'claude-agent-sdk' && p.provider === 'anthropic')) {
+    for (const { model, baseUrl = '', contextWindow, maxOutputTokens, pricing } of DEFAULT_PROFILES.filter((p) => p.engine === 'claude-agent-sdk')) {
       const made = withModel(withAddress(claudeCode(blank), baseUrl), model)
-      if (!baseUrl || model.startsWith('ornith')) expect(made, model).toMatchObject({ contextWindow, maxOutputTokens })
-      if (!model.startsWith('ornith')) expect(made.pricing, model).toEqual(pricing)
+      if (!baseUrl) expect(made, model).toMatchObject({ contextWindow, maxOutputTokens })
+      expect(made.pricing, model).toEqual(pricing)
     }
   })
 
@@ -74,8 +75,8 @@ describe('changing a profile', () => {
   it('brings along the price of a model CTB Code knows, and none of another', () => {
     expect(withModel(opus, 'claude-sonnet-5-6').pricing).toEqual(LIST_PRICES['claude-sonnet-5-6'])
     expect(withModel(opus, 'claude-opus-5-').pricing).toEqual({ input: 0, output: 0 })
-    const local = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-local')!
-    expect(withModel(local, 'gemma4:12b').pricing).toEqual({ input: 0, output: 0, source: 'runs locally' })
+    const own = serverProfile({ id: 's', name: 'Mac mini', url: 'http://192.168.0.10:8000', apiKeyEnv: '' }, { id: 'qwen4-35b' }, 'anthropic')
+    expect(withModel(own, 'gemma4-12b').pricing).toEqual({ input: 0, output: 0, source: 'runs locally' })
     expect(withModel(ollamaProfile('gemma4:12b'), 'glm-5.4').pricing!.input).toBe(0)
   })
 
@@ -100,7 +101,7 @@ describe('profiles saved before', () => {
     expect(repairProfile(OLD_FORM)).toEqual({ ...rest, provider: 'anthropic', contextWindow: 1_000_000, maxOutputTokens: 64_000, pricing: HAIKU })
     expect(repairProfile({ ...OLD_FORM, baseUrl: 'http://127.0.0.1:1234/v1' }).baseUrl).toBe('')
     // What you had typed stays.
-    const yours = { ...OLD_FORM, model: 'ornith-1.5:9b', baseUrl: 'http://127.0.0.1:11434', contextWindow: 98304, pricing: { input: 1, output: 2 } }
+    const yours = { ...OLD_FORM, model: 'qwen4:8b', baseUrl: 'http://127.0.0.1:11434', contextWindow: 98304, pricing: { input: 1, output: 2 } }
     expect(repairProfile(yours)).toEqual({ ...yours, provider: 'anthropic', maxOutputTokens: 16384 })
   })
 
@@ -114,14 +115,26 @@ describe('profiles saved before', () => {
     for (const profile of DEFAULT_PROFILES) expect(repairProfile(profile), profile.id).toEqual(profile)
   })
 
-  it('are put right when the settings are read', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ctb-settings-'))
-    try {
-      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ profiles: [OLD_FORM] }))
-      const profile = new SettingsStore(join(dir, 'settings.json')).profile('custom-1')!
-      expect(profile).toMatchObject({ provider: 'anthropic', contextWindow: 1_000_000, pricing: HAIKU })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
+  describe('when the settings are read', () => {
+    let dir: string
+    beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'ctb-settings-'))))
+    afterEach(() => rmSync(dir, { recursive: true, force: true }))
+    const read = (...profiles: ModelProfile[]) => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ profiles }))
+      return new SettingsStore(join(dir, 'settings.json'))
     }
+
+    it('are put right', () => {
+      expect(read(OLD_FORM).profile('custom-1')).toMatchObject({ provider: 'anthropic', contextWindow: 1_000_000, pricing: HAIKU })
+    })
+
+    it('go when CTB Code no longer has them built in, unless you gave them another model', () => {
+      const retired = { ...ollamaProfile('ornith-1.5:9b'), id: 'local-ornith-1.5' }
+      const yours = { ...retired, id: 'claude-code-local', model: 'gemma4:12b' }
+      const own = { ...retired, id: 'ollama-ornith-1-5-9b' }
+      const { profiles } = read(retired, yours, own).get()
+      expect(profiles.map((p) => p.id)).toEqual(['claude-code-local', 'ollama-ornith-1-5-9b', ...DEFAULT_PROFILES.map((p) => p.id)])
+      for (const id of DEFAULT_SESSION_PROFILES) expect(profiles.map((p) => p.id)).toContain(id)
+    })
   })
 })

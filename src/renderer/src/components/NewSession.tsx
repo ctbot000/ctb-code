@@ -3,7 +3,7 @@ import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, Server, TriangleE
 import { useEffect, useState } from 'react'
 import type { Connections } from '@shared/api'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
-import { serverAt } from '@shared/servers'
+import { isModel, serverAt } from '@shared/servers'
 import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode } from '@shared/types'
 import { useStore } from '../state/store'
 import { Badge, Button, Spinner } from './ui'
@@ -70,8 +70,7 @@ export function NewSession() {
     if (server) {
       const s = found?.servers?.find(({ id }) => id === server.id)
       if (!s || !s.ok) return s?.detail ?? null
-      const name = (model: string) => model.replace(/:latest$/, '')
-      return s.models.some(({ id }) => name(id) === name(profile.model)) ? null : `${server.name} does not list this model now.`
+      return s.models.some((model) => isModel(profile, model)) ? null : `${server.name} does not list this model now.`
     }
     const status = (id: string) => found?.statuses.find((s) => s.id === id)
     if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) {
@@ -96,7 +95,7 @@ export function NewSession() {
         <div className="mx-auto max-w-3xl px-8 pt-6 pb-16">
           <h1 className="font-serif text-[30px] leading-tight font-medium tracking-tight">Run coding agents side by side</h1>
           <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
-            Give the same task to a local model, GLM and Claude Code at once, watch each one work, and open the inspector to see what really
+            Give the same task to GLM, Claude Code and models of your own at once, watch each one work, and open the inspector to see what really
             happens inside an agent: every request, every tool call, every permission check.
           </p>
 

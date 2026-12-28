@@ -1,7 +1,7 @@
 # CTB Code
 
-An educational desktop coding agent. Run a local model, GLM-5.4 and Claude
-Code side by side on the same task, and look inside each agent while it
+An educational desktop coding agent. Run GLM-5.4, Claude Code and models of
+your own side by side on the same task, and look inside each agent while it
 works: every model request, every tool call, every permission decision, and
 what fills the context window.
 
@@ -17,8 +17,8 @@ Anthropic.
   **Compare changes** shows every lane's diff.
 - **Two harnesses.** CTB Code's own agent loop, small enough to read in one
   sitting, with adapters for the Anthropic Messages API, any OpenAI-compatible
-  server (GLM on Z.ai, LM Studio, vLLM, oMLX…) and Ollama. And the real Claude Code,
-  run through the Claude Agent SDK as Claude Desktop runs it.
+  server (GLM on Z.ai, LM Studio, vLLM, oMLX, llama.cpp…) and Ollama. And the
+  real Claude Code, run through the Claude Agent SDK as Claude Desktop runs it.
 - **An inspector per lane.**
   - *Loop*: where the agent is in its loop, live.
   - *Trace*: the exact HTTP requests and raw streamed responses (keys
@@ -56,15 +56,16 @@ npm run dev
 
 Each lane needs its model set up once. Keys are read from environment
 variables in the shell you start CTB Code from; the app never asks for them.
+The first three rows are built in. For a model of your own, make a profile in
+**Settings**.
 
 | Lane | Setup |
 |---|---|
-| Local · ornith-1.5:9b | Install [Ollama](https://ollama.com), then `ollama pull ornith-1.5:9b` (6.6 GB; fits a 16 GB Mac) |
 | GLM-5.4 · Z.ai, Claude Code harness · GLM-5.4 | `export ZAI_API_KEY=…` (pay-as-you-go or GLM Coding Plan key; CTB Code finds the right endpoint) |
 | Claude Code · Opus 5.6 / Sonnet 5.6 | `claude auth login` once. Claude Code's login is separate from Claude Desktop's. |
 | Claude Opus 5.5 · API, Claude Haiku 5.5 · API | Install Anthropic's CLI (`brew install anthropics/tap/ant`), then `ant auth login`, or set `ANTHROPIC_API_KEY`. Either way it uses a Claude Console account, billed apart from any claude.ai plan. |
-| Models on another computer of yours | In **Settings**, choose **Add server**, and give its address and the name of the variable that holds its key. CTB Code asks it which models it runs, and offers each for its own loop and for Claude Code's harness ([Your own models](book/comparing-models.md#your-own-models)). |
-| Claude Code harness · local ornith-1.5 | Same as the local lane. It runs on a copy of the model with a larger window, which CTB Code makes: `ctb-code/ornith-1.5:9b-64k` in `ollama list`. The copy takes no extra space. |
+| Models on another computer of yours | In **Settings**, choose **Add server**, and give its address and the name of the variable that holds its key, if it wants one. CTB Code asks it which models it runs, and offers each for its own loop and for Claude Code's harness ([Your own models](book/comparing-models.md#your-own-models)). |
+| Models in Ollama on this computer | Install [Ollama](https://ollama.com), and `ollama pull` a model that can call tools. **Settings** then offers it for CTB Code's loop. For Claude Code's harness, add a profile with that engine and Ollama's address. It runs on a copy of the model with a larger window, which CTB Code makes: `ctb-code/…` in `ollama list`. The copy takes no extra space. |
 
 If you use `ant auth login`, keep Claude Code's own login current too: when
 Claude Code's login has expired, it can switch to the Console sign-in without
@@ -114,7 +115,7 @@ against a mock OpenAI-compatible server. To run the end-to-end test against
 real models (costs a little):
 
 ```bash
-CTB_LIVE=1 CTB_LIVE_PROFILES=local-ornith-1.5,glm-5.4,claude-code-glm npx playwright test e2e/live.spec.ts
+CTB_LIVE=1 CTB_LIVE_PROFILES=glm-5.4,claude-code-glm npx playwright test e2e/live.spec.ts
 ```
 
 The test answers the lanes' permission prompts itself. It allows only what

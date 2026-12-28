@@ -8,7 +8,7 @@ import { ModelQueue } from '../src/main/model-queue'
 function setUp() {
   const queue = new ModelQueue()
   const log: string[] = []
-  const enter = (who: string, model = 'ornith') => {
+  const enter = (who: string, model = 'qwen4') => {
     const abort = new AbortController()
     const place = { leave: () => {}, stop: () => abort.abort(new Error(`${who} stopped`)) }
     void queue.enter(model, who, (ahead) => log.push(`${who} waits for ${ahead}`), abort.signal).then(

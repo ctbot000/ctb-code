@@ -47,20 +47,64 @@ export const listed = (names: string[]): string => names.join(', ').replace(/, (
 export const openSoon = (pages: string[]): string =>
   `Nobody has opened ${listed(pages)} since this change. As soon as all the files of the page are written, open it with OpenPage and use it with script the way its user will. Do that before you go on to other files.`
 
-/** After an answer that calls the work done, with pages in it that nobody has opened since they changed. */
-export const openFirst = (pages: string[]): string =>
-  `You have not opened ${listed(pages)} since you last changed ${pages.length > 1 ? 'them' : 'it'}. Do that before you call the work done: open the page with OpenPage, ` +
-  'use it with script the way its user will, and fix what does not work. If it cannot run there, because it needs a server or a build step, say so in your answer.'
+/** What nobody has checked since it was written, by the names of the files. */
+export interface Unchecked {
+  /** Pages that nobody has opened since they changed. */
+  unopened: string[]
+  /** Pages that failed when they were last opened, and have not changed since… */
+  failed: string[]
+  /** …with what was wrong, in a sentence for each. */
+  whatFailed: string
+  /** Tests that nobody has run since they were written or changed. */
+  unrun: string[]
+}
 
-/** A few requests before the last: what to use them for, and how the transcript puts it. `pages`: those nobody has opened since they changed. */
-export const fewLeft = (done: Done, pages: string[]): [text: string, notice: string] =>
-  done === 'begun' && pages.length
-    ? [
-        `Nobody has opened ${listed(pages)} since the last change, so nobody knows whether it works. Before anything else that is left, open it now with OpenPage, use it with script the way its user will, and fix what does not work. ` +
-          'Then end with a short summary: what you changed, what works, and what is left.',
-        `open ${listed(pages)}, fix what does not work and sum up`
-      ]
-    : FEW_LEFT[done]
+const them = (names: string[]): string => (names.length > 1 ? 'them' : 'it')
+
+/** After an answer that calls the work done: what to do before it is. */
+export const checkFirst = ({ unopened, failed, whatFailed, unrun }: Unchecked): string =>
+  [
+    unopened.length &&
+      `You have not opened ${listed(unopened)} since you last changed ${them(unopened)}. Do that before you call the work done: open the page with OpenPage, ` +
+        'use it with script the way its user will, and fix what does not work. If it cannot run there, because it needs a server or a build step, say so in your answer.',
+    failed.length &&
+      `${whatFailed} Fix that before you call the work done, and open ${them(failed)} again with OpenPage to see that it works. If nothing is wrong with the page itself, say in your answer why it failed.`,
+    unrun.length &&
+      `You have not run ${listed(unrun)} since you last changed ${them(unrun)}. Do that before you call the work done: run ${them(unrun)} with Bash, and fix what fails. If ${unrun.length > 1 ? 'they' : 'it'} cannot run here, say so in your answer.`
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+/** The same in short, for the transcript and for the model's summary: "nobody has opened a.html since the last change". */
+export const gaps = ({ unopened, failed, unrun }: Unchecked): string =>
+  [
+    unopened.length && `nobody has opened ${listed(unopened)} since the last change`,
+    failed.length && `${listed(failed)} failed when last opened`,
+    unrun.length && `nobody has run ${listed(unrun)} since the last change`
+  ]
+    .filter(Boolean)
+    .join(', and ')
+
+/** A few requests before the last: what to use them for, and how the transcript puts it. */
+export const fewLeft = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
+  const { unopened, failed, whatFailed, unrun } = unchecked
+  if (done !== 'begun' || !gaps(unchecked)) return FEW_LEFT[done]
+  const facts = [
+    unopened.length && `Nobody has opened ${listed(unopened)} since the last change, so nobody knows whether it works.`,
+    whatFailed,
+    unrun.length && `Nobody has run ${listed(unrun)} since the last change.`
+  ]
+  const steps = [
+    unopened.length && `open ${listed(unopened)} now with OpenPage, use it with script the way its user will, and fix what does not work`,
+    failed.length && `fix ${listed(failed)}, and open ${them(failed)} again to see that it works`,
+    unrun.length && `run ${listed(unrun)} with Bash, and fix what fails`
+  ]
+  const short = [unopened.length && `open ${listed(unopened)}`, failed.length && `mend ${listed(failed)}`, unrun.length && `run ${listed(unrun)}`]
+  return [
+    `${facts.filter(Boolean).join(' ')} Before anything else that is left, ${steps.filter(Boolean).join('; then ')}. Then end with a short summary: what you changed, what works, and what is left.`,
+    `${short.filter(Boolean).join(', ')}, fix what does not work and sum up`
+  ]
+}
 
 const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
   begun: ['Use them to check your work (run the tests, if there are any) and end with a short summary: what you changed, what works, and what is left.', 'check its work and sum up'],
@@ -68,10 +112,11 @@ const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
   plan: ['Look up only what you still need, and end with your plan, or your answer.', 'finish its plan']
 }
 
-/** The last request: what to end with. `pages`: those nobody has opened since they changed. */
-export const lastRequest = (done: Done, pages: string[]): [text: string, notice: string] => {
+/** The last request: what to end with. */
+export const lastRequest = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
   const [text, notice] = LAST_REQUEST[done]
-  return [pages.length ? `${text} Say, too, that nobody has opened ${listed(pages)} since the last change.` : text, notice]
+  const open = gaps(unchecked)
+  return [open ? `${text} Say, too, that ${open}.` : text, notice]
 }
 
 const LAST_REQUEST: Record<Done, [text: string, notice: string]> = {

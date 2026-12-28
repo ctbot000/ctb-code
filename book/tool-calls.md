@@ -260,7 +260,7 @@ asks for a shorter one
 ([lostCall](../src/main/providers/openai.ts#const%20lostCall)).
 
 Each request saved is a long one, because an answer that is cut off is as
-slow as an answer can be. On its own lane ornith may write 16,384 tokens,
+slow as an answer can be. On its own lane ornith could write 16,384 tokens,
 and at the [12.6 a second](a-model-on-your-computer.md) of the first run
 that is over 20 minutes, with nothing to show for it. So if three in a row
 are cut off all the same, the loop stops and says which limits to raise.

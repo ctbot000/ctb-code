@@ -1,9 +1,10 @@
 import OpenAI from 'openai'
+import { fileName } from '@shared/servers'
 import type { Effort, Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
+import { abortIn, contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
 // GLM on Z.ai, LM Studio, vLLM, oMLX, llama.cpp's server, OpenRouter…
@@ -132,7 +133,7 @@ export class OpenAIProvider implements Provider {
     })) as AsyncIterable<OpenAI.ChatCompletionChunk>
 
     for await (const chunk of stream) {
-      if (chunk.model) servedBy = chunk.model
+      if (chunk.model) servedBy = fileName(chunk.model)
       if (chunk.usage) usage = toUsage(chunk.usage)
       const choice = chunk.choices?.[0]
       if (!choice) continue
@@ -141,8 +142,8 @@ export class OpenAIProvider implements Provider {
         reasoning?: string
       }
       const reasoning = delta.reasoning_content ?? delta.reasoning
-      // oMLX puts an error into the answer as well, right before it sends it as one.
-      if (/^\n\n\[Error: Request aborted /.test(reasoning || delta.content || '')) continue
+      // The same error comes right after it, as one.
+      if (abortIn(reasoning || delta.content || '')) continue
       if (typeof reasoning === 'string' && reasoning) splitter.pushThinking(reasoning)
       if (typeof delta.content === 'string' && delta.content) splitter.pushContent(delta.content)
       for (const call of delta.tool_calls ?? []) {

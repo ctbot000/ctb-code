@@ -31,7 +31,7 @@ reaches it, the loop stops and tells you, and you can send *continue*
 ([Stopped after](../src/main/agent/loop.ts#Stopped%20after)).
 
 Inside a turn, each answer has a limit of its own, and that one is easy to
-forget: 16,384 tokens on ornith's lane. In the third run a single answer
+forget. On ornith's lane it was 16,384 tokens. In the third run a single answer
 used it up, all of it on thinking. The turn ended after two requests, with
 38 left ([Reasoning and effort](reasoning-and-effort.md)).
 
@@ -65,7 +65,9 @@ started putting the budget there
 
 - **Five requests before the end**, it adds a line to the latest tool
   results: how many requests are left, and to use them to check the work,
-  run the tests and sum up.
+  run the tests and sum up. It names what it knows to be unchecked, such as a
+  page that failed or a test that nobody has run ([Checking an agent's
+  work](checking-the-work.md#name-what-is-not-checked)).
 - **On the last request**, it asks for the summary instead of more tool
   calls: what changed, what works, what is left. An answer without a call ends
   the turn, and the loop remarks on one that only announces the next step. It

@@ -119,9 +119,9 @@ session may, since none of the old tries are in its prompt.
 The vocabulary has special tokens that are not text. One of them means
 *end of message*. A model trained to chat learned to write it when its
 answer is done, and the server stops there. The other way to end is to run
-out. CTB Code asks for at most 16K tokens an answer from ornith and 32K from
-GLM, and an answer that reaches its limit is cut off. The response says
-which happened. Ollama reports `stop` or `length`, and
+out. In the runs, CTB Code asked for at most 16K tokens an answer from ornith
+and 32K from GLM, and an answer that reaches its limit is cut off. The response
+says which happened. Ollama reports `stop` or `length`, and
 [Wire formats](wire-formats.md) lists what each API calls them.
 
 ## Thinking is tokens too

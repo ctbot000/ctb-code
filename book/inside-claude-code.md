@@ -46,10 +46,14 @@ option) and copies every line both ways into the Trace tab, filter
 ◀ control_response / success        the breakdown shown in the Context tab
 ```
 
-`stream_event` lines are counted, not listed: there is one per token or so.
-They carry the Anthropic streaming events from
-[Wire formats](wire-formats.md), which is how the transcript shows the
-answer as it is written.
+Two kinds of line are counted, not listed, since there is one for every few
+tokens: `stream_event`, and `thinking_tokens`, which says how long the model has
+thought. In ornith's lane of the fifth run, the second kind alone made 6,524 of
+7,289 lines
+([skippedLines](../src/main/engines/claude-agent-sdk.ts#skippedLines)). A
+`stream_event` carries one of the Anthropic streaming events from [Wire
+formats](wire-formats.md), which is how the transcript shows the answer as it
+is written.
 
 ```widget claude-code-protocol
 One recorded turn, message by message. Go from round to round, and click a

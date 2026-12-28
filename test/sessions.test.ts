@@ -8,6 +8,7 @@ import type { Lane } from '../src/main/lane'
 import { SessionManager } from '../src/main/sessions'
 import type { SettingsStore } from '../src/main/settings'
 import { readTraceLog } from '../src/main/trace-log'
+import { LOCAL, LOCAL_MODEL } from './helpers/local-profiles'
 import { startMockOllama, type MockOllama } from './helpers/mock-ollama'
 
 // Saving a session: its trace goes, whole, to the trace log beside the
@@ -31,7 +32,7 @@ afterEach(() => {
 function writeOldSession(trace: TraceEntry[]): void {
   const snapshot: LaneSnapshot = {
     id: 'l1',
-    profile: DEFAULT_PROFILES[1]!,
+    profile: DEFAULT_PROFILES[0]!,
     workdir: dir,
     isolation: 'shared',
     status: 'idle',
@@ -84,8 +85,7 @@ afterEach(() => ollama?.close())
 
 /** Sessions with these windows to choose from, one profile for each; and a way to send lanes one message at once. */
 function setUp(windows: Record<string, number>, more: object = {}) {
-  const local = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
-  const profiles = Object.entries(windows).map(([id, contextWindow]) => ({ ...local, id, contextWindow, baseUrl: ollama.url }))
+  const profiles = Object.entries(windows).map(([id, contextWindow]) => ({ ...LOCAL, id, contextWindow, baseUrl: ollama.url }))
   const settings = { get: () => ({ maxStepsPerTurn: 5, ollamaUrl: ollama.url, profiles, ...more }), profile: (id: string) => profiles.find((p) => p.id === id) }
   const sessions = new SessionManager(dir, settings as unknown as SettingsStore, () => undefined)
   opened.push(sessions)
@@ -107,7 +107,7 @@ describe('step mode', () => {
   async function paused() {
     writeFileSync(join(dir, 'a.txt'), 'a')
     const read = { function: { name: 'Read', arguments: { file_path: 'a.txt' } } }
-    ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) => (messages.at(-1).role === 'tool' ? { content: 'Done.' } : { tool_calls: [read, read] }))
+    ollama = await startMockOllama({ [LOCAL_MODEL]: {} }, undefined, ({ messages }) => (messages.at(-1).role === 'tool' ? { content: 'Done.' } : { tool_calls: [read, read] }))
     const { sessions, start } = setUp({ one: 32768 })
     const id = await start('one')
     const lane = () => sessions.open(id).lanes[0]!
@@ -122,25 +122,25 @@ describe('step mode', () => {
 
   it('pauses before each request and each call, also for calls that run side by side', async () => {
     const { lane, step } = await paused()
-    await step('Request #1 to ornith-1.5:9b')
+    await step('Request #1 to qwen4:8b')
     // Both ask at once. One used to take the other's place, and the lane never went on.
     await step('Run Read a.txt')
     await step('Run Read a.txt')
-    await step('Request #2 to ornith-1.5:9b')
+    await step('Request #2 to qwen4:8b')
     await expect.poll(() => lane().items.at(-1)?.kind).toBe('turn')
     expect(lane().items.flatMap((i) => (i.kind === 'tool' ? [i.status] : []))).toEqual(['done', 'done'])
   })
 
   it('ends when it is interrupted, or turned off, while two calls wait', async () => {
     const { sessions, id, lane, pause, step } = await paused()
-    await step('Request #1 to ornith-1.5:9b')
+    await step('Request #1 to qwen4:8b')
     await pause('Run Read a.txt')
     sessions.interrupt(id, lane().id)
     await expect.poll(() => lane().status).toBe('idle')
     expect(lane().pending).toBeNull()
 
     sessions.sendPrompt(id, [lane().id], 'Again.')
-    await pause('Request #1 to ornith-1.5:9b')
+    await pause('Request #1 to qwen4:8b')
     sessions.setStepMode(id, lane().id, false)
     await expect.poll(() => lane().items.at(-1)?.kind).toBe('turn')
     await expect.poll(() => lane().status).toBe('idle')
@@ -149,7 +149,7 @@ describe('step mode', () => {
 
 it('takes a limit that you change in Settings with the next message', async () => {
   writeFileSync(join(dir, 'a.txt'), 'a')
-  ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, () => ({ tool_calls: [{ function: { name: 'Read', arguments: { file_path: 'a.txt' } } }] }))
+  ollama = await startMockOllama({ [LOCAL_MODEL]: {} }, undefined, () => ({ tool_calls: [{ function: { name: 'Read', arguments: { file_path: 'a.txt' } } }] }))
   const limit = { maxStepsPerTurn: 2 }
   const { sessions, start, ask } = setUp({ one: 32768 }, limit)
   const id = await start('one')
@@ -161,7 +161,7 @@ it('takes a limit that you change in Settings with the next message', async () =
 
 describe('lanes on one local model', () => {
   it('ask for one window, also when a lane that needs more joins later', async () => {
-    ollama = await startMockOllama({ 'ornith-1.5:9b': {} })
+    ollama = await startMockOllama({ [LOCAL_MODEL]: {} })
     const { sessions, start, ask } = setUp({ some: 32768, more: 49152, most: 65536 })
     const id = await start('some', 'more')
     const lanes = () => sessions.open(id).lanes
@@ -190,7 +190,7 @@ describe('lanes on one local model', () => {
 
   /** Lanes that run a command and then say "Done.", with what each request was about, in the order they came. */
   async function twoAtWork(lanesTakeTurns: boolean) {
-    ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) =>
+    ollama = await startMockOllama({ [LOCAL_MODEL]: {} }, undefined, ({ messages }) =>
       messages.at(-1).role === 'tool' ? { content: 'Done.' } : { tool_calls: [{ function: { name: 'Bash', arguments: { command: 'sleep 0.2' } } }] }
     )
     const { sessions, start } = setUp({ one: 32768, two: 32768 }, { lanesTakeTurns })
@@ -223,7 +223,7 @@ describe('lanes on one local model', () => {
     await done(1)
     expect(lengths()).toEqual([2, 4, 2, 4])
     expect(said(0)).not.toContainEqual(expect.stringContaining('one request at a time'))
-    expect(said(1)).toEqual(expect.arrayContaining([expect.stringContaining(`This lane takes its turn after ${lane(0).profile.label}. Both run on ornith-1.5:9b`)]))
+    expect(said(1)).toEqual(expect.arrayContaining([expect.stringContaining(`This lane takes its turn after ${lane(0).profile.label}. Both run on ${LOCAL_MODEL}`)]))
   })
 
   it('let the next one in while they wait for you', async () => {
@@ -263,7 +263,7 @@ describe('lanes on one local model', () => {
   it('may still edit what they had read when their window grows', async () => {
     writeFileSync(join(dir, 'notes.txt'), 'one\n')
     const call = (name: string, args: object) => ({ tool_calls: [{ function: { name, arguments: { file_path: 'notes.txt', ...args } } }] })
-    ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, ({ messages }) => {
+    ollama = await startMockOllama({ [LOCAL_MODEL]: {} }, undefined, ({ messages }) => {
       const { role, content } = messages.at(-1)
       if (role === 'tool') return { content: 'Done.' }
       return content.includes('Read') ? call('Read', {}) : call('Edit', { old_string: 'one', new_string: 'two' })

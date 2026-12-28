@@ -1,10 +1,10 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_PROFILES } from '@shared/models'
 import type { AppSettings, ModelProfile } from '@shared/types'
 import { isLocalServer } from '../src/main/providers/local-server'
 import { createProvider } from '../src/main/providers/registry'
+import { LOCAL } from './helpers/local-profiles'
 
 // A server of your own may be silent for many minutes and still be at work.
 // In the third scored run an answer of a local model was given up after five.
@@ -79,13 +79,11 @@ describe('a silence of ten minutes', () => {
     return done
   }
 
-  const local = DEFAULT_PROFILES.find((p) => p.id === 'local-ornith-1.5')!
-
   it('is no reason to hang up on Ollama', async () => {
-    expect(await answer({ ...local, baseUrl: url })).toBe('answered request 1: Still here.')
+    expect(await answer({ ...LOCAL, baseUrl: url })).toBe('answered request 1: Still here.')
   })
 
   it('is no reason to hang up on another server of your own', async () => {
-    expect(await answer({ ...local, provider: 'openai', baseUrl: `${url}/v1` })).toBe('answered request 1: Still here.')
+    expect(await answer({ ...LOCAL, provider: 'openai', baseUrl: `${url}/v1` })).toBe('answered request 1: Still here.')
   })
 })

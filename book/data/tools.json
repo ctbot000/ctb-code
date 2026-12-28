@@ -73,7 +73,7 @@
       "type": "string"
      },
      "output_mode": {
-      "description": "files_with_matches (default) lists files; content shows matching lines; count counts per file.",
+      "description": "files_with_matches (default) lists files; content shows matching lines (default with context); count counts per file.",
       "type": "string",
       "enum": [
        "files_with_matches",
@@ -111,7 +111,7 @@
   {
    "kind": "edit",
    "name": "Edit",
-   "description": "Replace exact text in a file you have Read. old_string must match the file exactly (whitespace too) and be unique, unless replace_all is true. Include enough surrounding lines to make it unique.",
+   "description": "Replace exact text in a file, as Read or Grep has shown it. old_string must match the file exactly (whitespace too) and be unique, unless replace_all is true. Include enough surrounding lines to make it unique.",
    "inputSchema": {
     "type": "object",
     "properties": {

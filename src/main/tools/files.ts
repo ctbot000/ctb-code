@@ -10,10 +10,13 @@ import { clip, ToolError, type Tool, type ToolContext } from './types'
 // Read, Write and Edit: the three file tools, modelled on Claude Code's.
 //
 // Two rules keep the agent from clobbering work:
-//  1. Write and Edit refuse to touch an existing file the agent has not Read
-//     in this session (it would be overwriting text it never saw).
-//  2. They also refuse if the file changed on disk since that Read (you, or
-//     another process, edited it meanwhile).
+//  1. Write refuses to replace an existing file the agent has not Read in this
+//     session (it would be overwriting text it never saw). Edit replaces only
+//     the text it is given. Where the file has that word for word, the model
+//     has seen it, if only in a search, so Edit asks for a Read only when it
+//     is not there.
+//  2. Both refuse if the file changed on disk since that Read (you, or another
+//     process, edited it meanwhile).
 //
 // And Edit never guesses: a text that is not there word for word is not
 // replaced. The model is shown the closest text instead, to try again with.
@@ -50,12 +53,11 @@ async function mtimeOf(path: string): Promise<number | null> {
   }
 }
 
-async function requireFreshRead(ctx: ToolContext, path: string, shown: string): Promise<void> {
-  const mtime = await mtimeOf(path)
-  if (mtime === null) return
+/** Whether the agent has read the file. Refuses one that changed on disk since then. */
+function wasRead(ctx: ToolContext, path: string, shown: string, mtime: number): boolean {
   const state = ctx.fileState.check(path, mtime)
-  if (state === 'never-read') throw new ToolError(`${shown} already exists. Read it first, then edit it.`)
   if (state === 'changed') throw new ToolError(`${shown} changed on disk since you read it. Read it again before editing.`)
+  return state === 'ok'
 }
 
 /** What stands in an old call for the file's text that it had. */
@@ -211,7 +213,8 @@ export const writeTool: Tool<z.infer<typeof WriteInput>> = {
   async run(input, ctx) {
     const path = resolveForEdit(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
-    await requireFreshRead(ctx, path, shown)
+    const mtime = await mtimeOf(path)
+    if (mtime !== null && !wasRead(ctx, path, shown, mtime)) throw new ToolError(`${shown} already exists. Read it first, then edit it.`)
     let before = ''
     try {
       before = await readFile(path, 'utf8')
@@ -241,7 +244,7 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
   name: 'Edit',
   kind: 'edit',
   description:
-    'Replace exact text in a file you have Read. old_string must match the file exactly (whitespace too) ' +
+    'Replace exact text in a file, as Read or Grep has shown it. old_string must match the file exactly (whitespace too) ' +
     'and be unique, unless replace_all is true. Include enough surrounding lines to make it unique.',
   schema: EditInput,
   summarize: (input) => input.file_path,
@@ -250,22 +253,24 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
   async run(input, ctx) {
     const path = resolveForEdit(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
-    if ((await mtimeOf(path)) === null) throw new ToolError(`${shown} does not exist. Use Write to create it.`)
-    await requireFreshRead(ctx, path, shown)
+    const mtime = await mtimeOf(path)
+    if (mtime === null) throw new ToolError(`${shown} does not exist. Use Write to create it.`)
+    const read = wasRead(ctx, path, shown, mtime)
     if (input.old_string === input.new_string) throw new ToolError('old_string and new_string are the same; nothing to change.')
     if (input.old_string === '') throw new ToolError('old_string is empty. Use Write to create or replace a whole file.')
     const before = await readFile(path, 'utf8')
     requireRealText(shown, before, `${input.old_string}\n${input.new_string}`)
     const count = before.split(input.old_string).length - 1
     const fixed = count === 0 ? withoutStraySpaces(before, input.old_string, input.new_string) : null
-    if (count === 0 && !fixed) throw new ToolError(editMiss(shown, before, input.old_string))
+    if (count === 0 && !fixed) throw new ToolError(read ? editMiss(shown, before, input.old_string) : `old_string is not in ${shown} word for word, and you have not read that file yet. Read it first, then edit it.`)
     const { oldText, newText } = fixed ?? { oldText: input.old_string, newText: input.new_string }
     if (count > 1 && !input.replace_all) {
       throw new ToolError(`old_string occurs ${count} times in ${shown}. Add surrounding lines to make it unique, or set replace_all.`)
     }
     const after = input.replace_all ? before.split(oldText).join(newText) : before.replace(oldText, () => newText)
     await writeFile(path, after, 'utf8')
-    ctx.fileState.record(path, (await stat(path)).mtimeMs)
+    // An edit is no Read: Write may still not replace a file that only a search has shown.
+    if (read) ctx.fileState.record(path, (await stat(path)).mtimeMs)
 
     // Show the model the edited region, so it can check the result without a Read.
     const firstLine = before.slice(0, before.indexOf(oldText)).split('\n').length

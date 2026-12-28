@@ -83,12 +83,19 @@ answers.
 
 Borrowed from Claude Code, enforced in [files.ts](../src/main/tools/files.ts):
 
-1. **Read before you write.** `Edit` and `Write` refuse to change an existing
-   file the agent has not read in this session. Otherwise a model could
-   overwrite a file it has only imagined.
+1. **Read before you write.** `Write` refuses to replace a file that the agent
+   has not read in this session. Otherwise a model could overwrite a file it has
+   only imagined. An `Edit` can prove that it has not: its `old_string` stands
+   in the file, word for word. Then the model has seen that part, wherever it
+   was. If the text is not there, the model is told to read the file first.
 2. **No stale edits.** If the file changed on disk since it was read (you
    edited it, or a build regenerated it), the edit is refused until the agent
    reads it again.
+
+The first rule was the same for both until the fifth run. There Qwen had found
+the lines it wanted to change with `Grep`, and copied them without a mistake.
+`Edit` refused, because it had not read the file with `Read`
+([wasRead](../src/main/tools/files.ts#function%20wasRead)).
 
 `Edit` also insists that `old_string` occurs exactly once (unless the model
 sets `replace_all`), so a change cannot land in the wrong place. The model
@@ -133,7 +140,12 @@ cut says how much is missing, however many times it was cut on the way
 the end of a file says where the file ends, instead of returning nothing.
 [Tool calls are text too](tool-calls.md) has the run that showed why.
 
-And it should end where the code does. A `Read` that cannot take the rest of
+What a call means counts more than what it says. Qwen asked `Grep` for two lines
+around each match, and forgot to say that it wanted to see lines at all. It got
+the name of a file, and no line. Now a `Grep` that asks for the lines around a
+match shows them ([search.ts](../src/main/tools/search.ts#input.output_mode%20%3F%3F)).
+
+And a result should end where the code does. A `Read` that cannot take the rest of
 a file stops between two functions, and leaves out up to a fifth of its lines
 for that ([endOfRead](../src/main/tools/files.ts#export%20function%20endOfRead)).
 It goes by blank lines and how far each line is indented, so it needs to know
@@ -177,8 +189,8 @@ the page cannot get at your clipboard or your files.
 A page that needs a build step or a server of its own does not run there, and
 the answer says so. What the build writes does.
 
-The loop knows which pages have changed since they were last opened, and asks
-for them ([The agent loop](the-agent-loop.md)).
+The loop knows which pages have changed since they were last opened, and which
+failed then, and asks for both ([The agent loop](the-agent-loop.md)).
 
 ## Try it
 

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { Connections } from '@shared/api'
 import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
-import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES } from '@shared/models'
+import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES, RETIRED_PROFILES } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
 import { tidyServer } from '@shared/servers'
 import { isWindowedCopy } from './providers/ollama-window'
@@ -37,8 +37,8 @@ export class SettingsStore {
     if (!existsSync(this.file)) return defaults
     try {
       const saved = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppSettings>
-      const profiles = (Array.isArray(saved.profiles) ? saved.profiles : []).map(repairProfile)
-      // New built-in profiles from an app update are added; yours are kept.
+      const profiles = (Array.isArray(saved.profiles) ? saved.profiles : []).filter((p) => RETIRED_PROFILES[p.id] !== p.model).map(repairProfile)
+      // An app update adds its new built-in profiles, and takes retired ones away. Yours are kept.
       for (const profile of DEFAULT_PROFILES) {
         if (!profiles.some((p) => p.id === profile.id)) profiles.push(structuredClone(profile))
       }
@@ -89,7 +89,7 @@ export async function providerStatus(settings: AppSettings): Promise<Connections
       id: 'ollama',
       label: 'Ollama (local models)',
       ok: true,
-      detail: ollamaModels.length ? `${ollamaModels.length} model(s): ${ollamaModels.join(', ')}` : 'Running, but no models are installed (try: ollama pull ornith-1.5:9b).'
+      detail: ollamaModels.length ? `${ollamaModels.length} model(s): ${ollamaModels.join(', ')}` : 'Running, but no models are installed. Get one that can call tools with `ollama pull`.'
     })
   } catch {
     statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })

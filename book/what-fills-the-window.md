@@ -155,7 +155,7 @@ oldest messages, your task first, and says nothing
 ([The window and the cache](the-window-and-the-cache.md) shows it happen).
 
 Only Ollama's native API takes the size of the window (`num_ctx`) with a
-request. Its OpenAI-compatible endpoint ignores it. That is why the local lane
+request. Its OpenAI-compatible endpoint ignores it. That is why a lane on Ollama
 uses the native API ([ollama.ts](../src/main/providers/ollama.ts)). It also
 asks Ollama for the model's maximum, and never requests more.
 
@@ -173,14 +173,14 @@ or Ollama's default. In one that is too small, the model may never see your
 task, and nothing says so ([One long prompt](one-long-prompt.md)).
 
 So a Claude Code lane runs on a copy of the model that has the window written
-in, such as `ctb-code/ornith-1.5:9b-64k`. CTB Code makes it when the lane
+in, such as `ctb-code/qwen4:8b-64k`. CTB Code makes it when the lane
 starts ([withWindow](../src/main/providers/ollama-window.ts#export%20async%20function%20withWindow)).
 The copy is a name and a few settings. It shares the model's files, so it
 takes no room of its own. To free the room the model takes, remove both.
 
 How large the window has to be follows from how Claude Code divides it
 ([summarizesAt](../src/main/engines/claude-code-lane.ts#export%20function%20summarizesAt)).
-The lane's profile asks for 65,536 tokens, with answers of up to 16,384:
+A profile that Settings makes asks for 65,536 tokens, with answers of up to 16,384:
 
 | | Tokens |
 |---|---|

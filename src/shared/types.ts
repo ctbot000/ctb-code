@@ -22,7 +22,8 @@ export type ProviderKind =
   /** Ollama's native API: POST /api/chat (lets us set the context window). */
   | 'ollama'
 
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
 
 /** Prices in US dollars per million tokens. */
 export interface Pricing {
@@ -364,6 +365,8 @@ export interface ServerModel {
   /** The most it takes, prompt and answer together, in tokens. */
   contextWindow?: number
   maxOutputTokens?: number
+  /** The levels of effort it knows. */
+  efforts?: Effort[]
 }
 
 /** What one of your servers answers right now. */

@@ -6,9 +6,9 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import type { PermissionResponse } from '../src/shared/types'
 import { permits } from './live-permits'
 
-// A live run with real models: the default trio fixes a small bug side by
-// side. It costs money (GLM, Claude) and needs Ollama, so it only runs with
-// CTB_LIVE=1:  CTB_LIVE=1 npx playwright test e2e/live.spec.ts
+// A live run with real models: three of the built-in profiles fix a small bug
+// side by side. It costs money (GLM, Claude), so it only runs with CTB_LIVE=1:
+// CTB_LIVE=1 npx playwright test e2e/live.spec.ts
 
 test.skip(!process.env['CTB_LIVE'], 'set CTB_LIVE=1 to run against real models')
 test.setTimeout(15 * 60_000)
@@ -25,7 +25,7 @@ test('three lanes fix the same bug', async () => {
   const app = await electron.launch({ args: ['.'], env: { ...process.env, CTB_CODE_USER_DATA: join(root, 'user-data'), CTB_CODE_HOME: join(root, 'home') } })
   const page = await app.firstWindow()
   await page.setViewportSize({ width: 1700, height: 1000 })
-  const profileIds = (process.env['CTB_LIVE_PROFILES'] ?? 'local-ornith-1.5,glm-5.4,claude-code-opus').split(',')
+  const profileIds = (process.env['CTB_LIVE_PROFILES'] ?? 'glm-5.4,claude-code-glm,claude-code-opus').split(',')
   const session = await page.evaluate(
     ([folder, ids]) => window.ctb.createSession({ folder: folder as string, title: 'Fix add()', profileIds: ids as string[], isolation: 'worktree', permissionMode: 'acceptEdits' }),
     [repo, profileIds] as const
