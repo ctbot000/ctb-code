@@ -16,6 +16,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
+import { stoppedAfter } from '../agent/loop'
 import { harnessEnv } from '../env'
 import { isOwnServer } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
@@ -140,6 +141,8 @@ export class ClaudeAgentEngine implements Engine {
   /** Stream content index → item, for the answer being streamed. */
   private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
   private readonly streamedMessages = new Set<string>()
+  /** Subagents by the call that started each: its task, and the requests it has made. */
+  private readonly subagents = new Map<string, { task: string; requests: number; answer?: string }>()
   /** The model request being streamed, and its divider in the transcript. */
   private request: { usage: Usage; marker?: string; started: number } | null = null
   private skippedStreamLines = 0
@@ -232,6 +235,8 @@ export class ClaudeAgentEngine implements Engine {
       settingSources: sources,
       ...(yours ? {} : { settings: projectOnlySettings(this.cwd), disallowedTools: BEYOND_THE_LANE }),
       systemPrompt: { type: 'preset', preset: 'claude_code' },
+      // It counts anew with each message of yours. A subagent's requests are not in it (onSubagent).
+      maxTurns: this.settings.maxStepsPerTurn,
       env: harnessEnv(this.backend),
       hooks: {
         PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }],
@@ -388,7 +393,7 @@ export class ClaudeAgentEngine implements Engine {
           )
         } else if (m.error) this.host.notice('error', `Claude Code reported an error: ${m.error}`)
         if (m.parent_tool_use_id === null) this.onAssistant(m.message.id, m.message.content as unknown as ContentBlock[])
-        else this.onSubagent(m.parent_tool_use_id, m.message.content as unknown as ContentBlock[])
+        else this.onSubagent(m.parent_tool_use_id, m.message.id, m.message.content as unknown as ContentBlock[])
         return
       case 'user':
         if (m.parent_tool_use_id === null) this.onToolResults(m.message.content as unknown, (m as { tool_use_result?: unknown }).tool_use_result)
@@ -422,6 +427,9 @@ export class ClaudeAgentEngine implements Engine {
           this.mode = m.permissionMode as PermissionMode
           this.host.notice('info', `Claude Code switched its permission mode to ${m.permissionMode}.`)
         }
+        return
+      case 'task_started':
+        if (m.tool_use_id) this.subagents.set(m.tool_use_id, { task: m.task_id, requests: 0 })
         return
       case 'compact_boundary':
         this.host.notice(
@@ -541,11 +549,24 @@ export class ClaudeAgentEngine implements Engine {
     }
   }
 
-  /** A subagent (the Task tool) is working: show its progress on the parent call. */
-  private onSubagent(parentId: string, content: ContentBlock[]): void {
-    const itemId = this.toolItems.get(parentId)
+  /**
+   * A subagent (the Agent tool) is working: show its progress on the parent
+   * call. Claude Code gives it no limit, and one that never finishes would
+   * keep the lane at work for good. So it may make as many requests as the
+   * lane itself, and then the lane goes on without it.
+   */
+  private onSubagent(parentId: string, answer: string, content: ContentBlock[]): void {
     const calls = content.filter((b) => b.type === 'tool_use').map((b) => b.name)
-    if (itemId && calls.length) this.host.setStatus('running_tool', `subagent: ${calls.join(', ')}`)
+    if (this.toolItems.has(parentId) && calls.length) this.host.setStatus('running_tool', `subagent: ${calls.join(', ')}`)
+    const subagent = this.subagents.get(parentId)
+    if (!subagent) return
+    // An answer comes in parts, one for each block.
+    if (answer !== subagent.answer) subagent.requests++
+    subagent.answer = answer
+    if (subagent.requests < this.settings.maxStepsPerTurn || !calls.length) return
+    this.subagents.delete(parentId)
+    this.host.notice('warn', `Stopped a subagent after ${subagent.requests} model requests, as many as a lane may make in one turn.`)
+    void this.q?.stopTask(subagent.task).catch(() => {})
   }
 
   private onToolResults(content: unknown, structured: unknown): void {
@@ -573,8 +594,11 @@ export class ClaudeAgentEngine implements Engine {
   private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
     const turn = this.turn
     const failed = m.subtype === 'success' && m.is_error
+    const atLimit = m.subtype === 'error_max_turns'
     if (turn?.keyRejected) {
       // It has been said.
+    } else if (atLimit && !turn?.interrupted) {
+      this.host.notice('warn', stoppedAfter(this.settings.maxStepsPerTurn))
     } else if (m.subtype !== 'success' && !turn?.interrupted) {
       const errors = (m as { errors?: string[] }).errors
       this.host.notice('error', `Claude Code ended the turn with ${m.subtype}${errors?.length ? `: ${errors.join('; ')}` : ''}.`)
@@ -603,7 +627,7 @@ export class ClaudeAgentEngine implements Engine {
           reasoningTokens: 0,
           costUsd: turn.costUsd,
           durationMs: Date.now() - turn.started,
-          stopReason: turn.keyRejected || failed ? 'error' : turn.interrupted ? 'interrupted' : (m.stop_reason ?? m.subtype)
+          stopReason: turn.keyRejected || failed ? 'error' : turn.interrupted ? 'interrupted' : atLimit ? 'max_steps' : (m.stop_reason ?? m.subtype)
         }
       : null
     this.finishTurn(stats)

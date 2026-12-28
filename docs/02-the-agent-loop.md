@@ -101,14 +101,17 @@ over at step 1, with a slightly longer conversation.
 
 ## Safety stops
 
-- **Max requests per message** (Settings) stops a turn that never ends. A
-  model cannot see that limit, so the loop tells it: five requests before the
-  end it asks the model to check its work and sum up, and on the last request
-  to reply with its summary instead of calling tools
+- **Max requests per message** (Settings) stops a turn that never ends. A model
+  cannot see that limit, so the loop tells it: five requests before the end it
+  asks the model to check its work and sum up, and on the last request to reply
+  with its summary instead of calling tools
   ([`addReminders`](../src/main/agent/loop.ts#private%20addReminders)). If
-  nothing is written by then, there is no work to check. Then it asks the
-  model to begin, or to answer. If a changed page is still to be opened, that
-  comes before anything else.
+  nothing is written by then, there is no work to check. Then it asks the model
+  to begin, or to answer. If a changed page is still to be opened, that comes
+  before anything else. The limit holds in Claude Code's lanes, too, but there
+  the model is not told of it ([inside Claude Code](07-claude-code-inside.md)).
+  If you change the number, a lane goes by the new one from your next message
+  on.
 - **Reading without end.** The same method steps in when 20 requests went by
   without a Write or Edit, and again every 10 while nothing is written at
   all. *"Start now"* alone does not help a small model that wants one more

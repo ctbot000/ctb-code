@@ -147,6 +147,18 @@ describe('step mode', () => {
   })
 })
 
+it('takes a limit that you change in Settings with the next message', async () => {
+  writeFileSync(join(dir, 'a.txt'), 'a')
+  ollama = await startMockOllama({ 'ornith-1.5:9b': {} }, undefined, () => ({ tool_calls: [{ function: { name: 'Read', arguments: { file_path: 'a.txt' } } }] }))
+  const limit = { maxStepsPerTurn: 2 }
+  const { sessions, start, ask } = setUp({ one: 32768 }, limit)
+  const id = await start('one')
+  const lane = sessions.open(id).lanes[0]!.id
+  expect(await ask(id, [lane], 'Go')).toHaveLength(2)
+  limit.maxStepsPerTurn = 3
+  expect(await ask(id, [lane], 'Go on')).toHaveLength(3)
+})
+
 describe('lanes on one local model', () => {
   it('ask for one window, also when a lane that needs more joins later', async () => {
     ollama = await startMockOllama({ 'ornith-1.5:9b': {} })

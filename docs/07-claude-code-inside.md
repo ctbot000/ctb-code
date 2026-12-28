@@ -90,6 +90,14 @@ From `start()` in the engine:
   tasks, messages to your phone, files for your projects. A lane that asks
   before nothing should not have those, and neither should a comparison
   ([BEYOND_THE_LANE](../src/main/engines/claude-code-lane.ts#export%20const%20BEYOND_THE_LANE)).
+- `maxTurns`: how many model requests one message of yours may lead to, from
+  *Max model requests per message* in Settings. Claude Code then ends the turn,
+  and *continue* gives it as many again. The summaries it writes of a long
+  conversation do not count, and neither do the requests of its subagents. An
+  agent that you define can have a limit of its own, but the ones that come
+  with Claude Code have none. So the lane counts their requests, and stops a
+  subagent that has made as many
+  ([onSubagent](../src/main/engines/claude-agent-sdk.ts#private%20onSubagent)).
 - `includePartialMessages: true`: send the stream events.
 - `canUseTool`: called when Claude Code's rules say *ask*.
 - `resume`: the saved session id, so a lane picks up its conversation after

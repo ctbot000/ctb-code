@@ -54,9 +54,9 @@ interface LiveSession {
   meta: Omit<SavedSession, 'lanes' | 'version'>
   /**
    * `logged`: how many of the lane's trace entries are in the trace log already.
-   * `window`: the context window its engine was started with, once it has been.
+   * `window`, `maxSteps`: the context window and the limit of requests per message its engine was started with, once it has been.
    */
-  lanes: Map<string, { lane: Lane; workdir: Workdir; logged: number; window?: number }>
+  lanes: Map<string, { lane: Lane; workdir: Workdir; logged: number; window?: number; maxSteps?: number }>
   order: string[]
 }
 
@@ -233,7 +233,7 @@ export class SessionManager {
       changed: () => this.markDirty(sessionId),
       createEngine: (lane) => this.createEngine(session, lane, workdir),
       takeTurn: (lane, signal) => this.takeTurn(lane, signal),
-      isOutdated: (lane) => this.windowFor(session, lane) > (session.lanes.get(lane.laneId)?.window ?? Infinity),
+      isOutdated: (lane) => this.isOutdated(session, lane),
       build: this.build
     })
   }
@@ -267,7 +267,10 @@ export class SessionManager {
     const { profile } = lane.snapshot
     const contextWindow = this.windowFor(session, lane)
     const entry = session.lanes.get(lane.laneId)
-    if (entry) entry.window = contextWindow
+    if (entry) {
+      entry.window = contextWindow
+      entry.maxSteps = settings.maxStepsPerTurn
+    }
     if (contextWindow > wantedWindow(profile, settings) && contextWindow !== lane.snapshot.meters.contextWindow) {
       lane.notice('info', `This lane gets a window of ${contextWindow.toLocaleString('en-US')} tokens, as much as another lane on ${profile.model} needs. With two sizes, Ollama would load the model anew every time the lanes take turns.`)
     }
@@ -287,6 +290,12 @@ export class SessionManager {
       others.map(({ lane: { snapshot }, window = 0 }) => ({ ...snapshot.profile, contextWindow: Math.max(snapshot.profile.contextWindow, window) })),
       this.settings.get()
     )
+  }
+
+  /** Whether a lane would now get a larger window than its engine has, or another limit of requests. */
+  private isOutdated(session: LiveSession, lane: Lane): boolean {
+    const started = session.lanes.get(lane.laneId)
+    return this.windowFor(session, lane) > (started?.window ?? Infinity) || started?.maxSteps !== this.settings.get().maxStepsPerTurn
   }
 
   // ── commands ───────────────────────────────────────────────────────────────

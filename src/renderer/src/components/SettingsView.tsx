@@ -165,7 +165,7 @@ export function SettingsView() {
                   onBlur={(e) => void save({ ...settings, maxStepsPerTurn: Math.max(1, Number(e.target.value) || 40) })}
                   className="h-8 w-24 rounded-lg border border-line bg-canvas px-2.5 text-[13px]"
                 />
-                <span className="text-[12px] text-muted">For the CTB loop: a safety stop against agents that never finish. Five requests before it, the model is asked to wrap up, or to begin if nothing is written yet.</span>
+                <span className="text-[12px] text-muted">A safety stop against agents that never finish. A subagent in Claude Code may make as many of its own. On the CTB loop, the model is asked to wrap up five requests before it, or to begin if nothing is written yet.</span>
               </label>
             </div>
           </section>

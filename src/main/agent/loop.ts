@@ -98,6 +98,9 @@ export interface LoopHost {
   setContextWindow(tokens: number): void
 }
 
+/** What a lane says when a turn has made all the requests it may, here and in Claude Code's own loop. */
+export const stoppedAfter = (requests: number): string => `Stopped after ${requests} model requests in one turn. Send "continue" to let it go on.`
+
 export interface LoopConfig {
   provider: Provider
   tools: Tool<any>[]
@@ -223,7 +226,7 @@ export class AgentLoop {
 
       for (let step = 1; ; step++) {
         if (step > this.config.maxSteps) {
-          this.notice('warn', `Stopped after ${this.config.maxSteps} model requests in one turn. Send "continue" to let it go on.`)
+          this.notice('warn', stoppedAfter(this.config.maxSteps))
           stats.stopReason = 'max_steps'
           break
         }
