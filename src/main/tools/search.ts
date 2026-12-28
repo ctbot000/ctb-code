@@ -113,7 +113,9 @@ export const grepTool: Tool<z.infer<typeof GrepInput>> = {
       // prints relative paths, which are shorter and what the model expects.
       args.push('--regexp', input.pattern)
       const rel = relative(ctx.cwd, target)
-      if (rel) args.push(rel)
+      // The model wrote it, and `--pre=sh` would be an option: ripgrep would run
+      // every file as a script. After `--` it is a path.
+      if (rel) args.push('--', rel)
       return args
     }
 

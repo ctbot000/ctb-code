@@ -817,6 +817,9 @@ describe('the permission gate, question by question', () => {
     expect(await verdict('Bash', 'cat a', 'default')).toBe('5 allow')
     expect(await verdict('Bash', 'cat a > b', 'default')).toBe('7 ask')
     expect(await verdict('Bash', 'find . -delete', 'default')).toBe('7 ask')
+    expect(await verdict('Bash', 'git branch', 'default')).toBe('5 allow')
+    expect(await verdict('Bash', 'git branch -D old', 'default')).toBe('7 ask')
+    expect(await verdict('Bash', 'ls\nrm -rf x', 'default')).toBe('7 ask')
   })
 })
 

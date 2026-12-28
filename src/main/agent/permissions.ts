@@ -1,5 +1,5 @@
 import type { PermissionMode, PermissionPrompt, PermissionResponse } from '@shared/types'
-import { isReadOnlyCommand } from '../tools/read-only'
+import { COMPOUND, isReadOnlyCommand } from '../tools/read-only'
 import type { Tool } from '../tools/types'
 
 // The permission gate: the program, not the model, decides what runs.
@@ -29,13 +29,6 @@ export interface GateDecision {
 
 export type AskUser = (prompt: Omit<PermissionPrompt, 'requestId'>) => Promise<PermissionResponse>
 
-/**
- * Shell syntax that chains, pipes, redirects or substitutes commands. A rule
- * like Bash(npm test:*) must not approve `npm test && rm -rf ~`, so prefix
- * rules never match commands that contain any of it.
- */
-const COMPOUND = /[;&|`<>\n]|\$\(/
-
 export class PermissionGate {
   readonly rules = new Set<string>()
 
@@ -60,6 +53,7 @@ export class PermissionGate {
     const target = tool.permissionTarget?.(input) ?? ''
     const pattern = m[2]!
     if (pattern.endsWith(':*')) {
+      // Bash(npm test:*) must not approve `npm test && rm -rf ~`.
       if (COMPOUND.test(target)) return false
       const prefix = pattern.slice(0, -2)
       return target === prefix || target.startsWith(prefix + ' ')

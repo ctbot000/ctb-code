@@ -406,6 +406,11 @@ test("the book's figures run the app's own code, within the page's content polic
   await expect(gate.getByText('It runs: rule Bash(npm test:*)')).toBeVisible()
   await gate.getByRole('button', { name: 'The tests, and more' }).click()
   await expect(gate.getByText('It waits for you: Run this command?')).toBeVisible()
+  // And a command that looks does not let in one of the same name that deletes.
+  await gate.getByRole('button', { name: 'List the branches' }).click()
+  await expect(gate.getByText('It runs: read-only command')).toBeVisible()
+  await gate.getByRole('button', { name: 'Delete one' }).click()
+  await expect(gate.getByText('It waits for you: Run this command?')).toBeVisible()
   await gate.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/10-book-permission-gate.png' })
   expect(await refused.jsonValue()).toEqual([])
