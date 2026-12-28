@@ -37,7 +37,7 @@ left the built-in profiles.
   *Explained in* [A model on your own
   computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
 - **Guessing ahead makes a large model quick.** All 27.9 billion parameters are read
-  for each step, eight times a second. The lanes still got up to 49 tokens a
+  for each step, eight times a second. The lanes still got up to 53 tokens a
   second, because a step can yield seven. *Explained in* [A model on your own
   computer](a-model-on-your-computer.md#guessing-ahead).
 

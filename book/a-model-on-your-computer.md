@@ -224,7 +224,7 @@ One more computer in that network runs Muse-Glimmer-1.5-30B, with the server of
 to Qwen, but it is **dense**: each of its 27.9 billion parameters is at work for
 every token. So the computer has to go through the whole file, 15.7 GB, to write
 the next one. It manages that about eight times a second. And yet our lanes got
-24 to 49 tokens a second.
+24 to 53 tokens a second.
 
 They got several tokens out of each pass. Something small and quick guesses the
 next six, and the model checks all six at once, as it would read a prompt. It
