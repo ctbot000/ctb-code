@@ -29,9 +29,9 @@ option) and copies every line both ways into the Trace tab, filter
 **protocol**. A turn looks like this (▶ to Claude Code, ◀ from it):
 
 ```
-▶ control_request / initialize      hooks to call back, the system prompt preset…
-◀ control_response / success
+▶ control_request / initialize      the hooks to call back
 ▶ user                              your message
+◀ control_response / success        ready: its commands and subagents
 ◀ system / init                     version, model, tools, permission mode
 ◀ stream_event × many               the answer, token by token
 ◀ assistant                         the complete answer: text + tool_use blocks
@@ -50,6 +50,11 @@ option) and copies every line both ways into the Trace tab, filter
 They carry the Anthropic streaming events from
 [Wire formats](wire-formats.md), which is how the transcript shows the
 answer as it is written.
+
+```widget claude-code-protocol
+One recorded turn, message by message. Go from round to round, and click a
+message to see what it is for and what was in it.
+```
 
 ## Who decides what
 

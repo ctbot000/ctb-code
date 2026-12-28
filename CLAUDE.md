@@ -32,10 +32,13 @@ After each scored run (`book/scorecard.md`, *Adding a run*):
   in `src/renderer/src/book/widgets/`, named in `names.ts` and registered
   in `Widget.tsx`; logic worth testing goes in `book/logic/`, tested in
   `test/book-logic.test.ts`. `scripts/book-data.mjs` takes a run's numbers
-  from its recorded session into `book/data/`, and
-  `scripts/book-capture.mjs` records a model's own probabilities from
-  Ollama. Follow the charts' rules in `kit.tsx`: one axis, a legend, a
-  table view, and both themes.
+  from its recorded session into `book/data/`, `scripts/book-protocol.mjs`
+  Claude Code's messages, and `scripts/book-capture.mjs` records a model's
+  own probabilities from Ollama. What a figure shows of the code itself (the
+  tools, the requests) comes from the code, too: `test/book-code.test.ts`
+  fails when it no longer matches, and with `-u` writes it again. Follow
+  the charts' rules in `kit.tsx`: one axis, a legend, a table view, and both
+  themes.
 
 `test/book.test.ts` checks that the contents match the pages, that every
 link in the book still resolves, to its page, heading, file or line, that

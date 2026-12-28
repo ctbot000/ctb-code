@@ -15,6 +15,9 @@ import thinking from '@book/data/thinking.json'
 import firstPrompt from '@book/data/first-prompt.json'
 import notes from '@book/data/notes.json'
 import pieces from '@book/data/pieces.json'
+import protocol from '@book/data/protocol.json'
+import tools from '@book/data/tools.json'
+import wire from '@book/data/wire.json'
 
 export interface RunTool {
   name: string
@@ -22,6 +25,26 @@ export interface RunTool {
   /** The result's length in characters, as the model got it. */
   chars: number
   error: boolean
+  /** CTB Code's own loop only: how long it ran, and why it was allowed to. */
+  ms?: number
+  why?: string
+}
+
+/** What a request held, in characters. */
+export interface RunSent {
+  messages: number
+  system: number
+  /** The tool schemas. */
+  tools: number
+  /** What you asked. */
+  task: number
+  /** What the loop said to the model on its own. */
+  reminders: number
+  /** What the model had written so far: its words and its calls, and its reasoning where that goes back. */
+  model: number
+  results: number
+  /** How many of the results were down to a note that says what was there. */
+  stubs: number
 }
 
 export interface RunSummary {
@@ -49,6 +72,8 @@ export interface RunRequest {
   /** Prompt tokens the server reused from the request before. */
   cached: number | null
   firstByteMs: number | null
+  /** CTB Code's own loop only: until the first token was there to show. */
+  firstTokenMs?: number
   /** Ollama only: time spent reading the prompt, and writing the answer. */
   readMs: number | null
   writeMs: number | null
@@ -60,6 +85,8 @@ export interface RunRequest {
   reasoning: string
   /** Where the loop asked what it had learned, before a trim: what it said. */
   learned?: string
+  /** Where the trace has the request itself. */
+  sent?: RunSent
   tools: RunTool[]
 }
 
@@ -106,10 +133,13 @@ export const ORNITH_4 = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith
 export const ORNITH_4_CLAUDE_CODE = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
 /** ornith alone with the same task, after the fixes that the fourth run led to. Not scored. */
 export const ORNITH_AGAIN = (again as unknown as { note: string; lanes: RunLane[] }).lanes[0]!
-/** The fifth scored run: ornith on CTB Code's loop, and the same model in Claude Code. */
+/** The fifth scored run: ornith and Qwen each on CTB Code's loop and in Claude Code, and Haiku. */
 export const RUN_5 = fiveLanes as unknown as { note: string; lanes: RunLane[] }
 export const ORNITH_5 = RUN_5.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed !== null)!
 export const ORNITH_5_CLAUDE_CODE = RUN_5.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
+export const QWEN_5 = RUN_5.lanes.find((lane) => lane.model.startsWith('Qwen') && lane.fixed !== null)!
+export const QWEN_5_CLAUDE_CODE = RUN_5.lanes.find((lane) => lane.model.startsWith('Qwen') && lane.fixed === null)!
+export const HAIKU_5 = RUN_5.lanes.find((lane) => lane.model.startsWith('claude-haiku'))!
 export const HAIKU = RUN_4.lanes.find((lane) => lane.model.startsWith('claude-haiku') && lane.requests.length)!
 
 /** ornith's lane in the scored runs long enough to need trims, oldest first. */
@@ -273,6 +303,39 @@ export interface PiecesData {
 
 /** What becomes of a function that the reads cut in two (scripts/book-pieces.mjs). */
 export const PIECES = pieces as unknown as PiecesData
+
+export interface OfferedTool {
+  kind: 'read' | 'edit' | 'exec' | 'meta'
+  name: string
+  description: string
+  inputSchema: { properties: Record<string, { type?: string; enum?: string[]; description?: string }>; required: string[] }
+}
+
+/** CTB Code's tools as a model is offered them, written from the code (test/book-code.test.ts). */
+export const TOOLS = (tools as unknown as { note: string; tools: OfferedTool[] }).tools
+
+export interface WireRequest {
+  endpoint: string
+  body: Record<string, unknown>
+}
+
+/** One conversation as the loop keeps it, and as each adapter sends it (test/book-code.test.ts). */
+export const WIRE = wire as unknown as { note: string } & Record<'neutral' | 'anthropic' | 'openai' | 'ollama', WireRequest>
+
+export interface ProtocolMessage {
+  /** Who sent it: the SDK, which is to say CTB Code, or Claude Code. */
+  from: 'sdk' | 'claude'
+  type: string
+  /** Milliseconds from the first one. */
+  at: number
+  /** How many of them there were in a row. */
+  count: number
+  /** The fields that say what it is for. */
+  data: Record<string, unknown>
+}
+
+/** What Claude Code and the SDK said to each other over a turn (scripts/book-protocol.mjs). */
+export const PROTOCOL = protocol as unknown as { note: string; session: string; label: string; version: string; messages: ProtocolMessage[] }
 
 /** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (book/scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

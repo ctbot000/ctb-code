@@ -61,13 +61,22 @@ object does two jobs ([tools/types.ts](../src/main/tools/types.ts)):
 2. `schema.safeParse(input)` checks what the model sends back.
 
 The second job matters. The model's arguments are untrusted input: it may
-leave out a field, send a number as a string, or invent a parameter. The loop
+leave out a field, send a number as a string, or stop in the middle. The loop
 validates every call and, if it does not fit, returns the problem to the model
 as an error so it can try again:
 
 ```
 Invalid input for Edit: old_string: Invalid input: expected string, received
 undefined. Fix the arguments and call it again.
+```
+
+A field that the tool does not have is no error. It is left out, and the call
+goes on without it.
+
+```widget tool-schemas
+The eight tools, by the room they take in every request. Pick one to read what
+the model reads, then change the arguments of a call and see what the loop
+answers.
 ```
 
 ## Two rules that keep edits safe

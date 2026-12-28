@@ -330,49 +330,65 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 13,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/keeper.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 11,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/levels.js",
        "chars": 8013,
-       "error": false
+       "error": false,
+       "ms": 11,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 9618,
-       "error": false
+       "error": false,
+       "ms": 11,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/levels.test.js",
        "chars": 15759,
-       "error": false
+       "error": false,
+       "ms": 13,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/rope.test.js",
        "chars": 14907,
-       "error": false
+       "error": false,
+       "ms": 14,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/ranking.test.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 14,
+       "why": "read-only tool"
       }
      ]
     },
@@ -397,7 +413,9 @@
        "name": "Bash",
        "label": "ls -la && echo \"---PACKAGE---\" && cat package.json 2>/dev/null | head -60",
        "chars": 2268,
-       "error": false
+       "error": false,
+       "ms": 27,
+       "why": "bypass mode"
       }
      ]
     },
@@ -422,13 +440,17 @@
        "name": "Bash",
        "label": "git status && echo \"---BRANCH---\" && git branch && echo \"---LOG---\" && git log --oneline …",
        "chars": 2169,
-       "error": false
+       "error": false,
+       "ms": 538,
+       "why": "bypass mode"
       },
       {
        "name": "Bash",
        "label": "ls test/ | head -80 && echo \"---COUNT---\" && ls test/ | wc -l",
        "chars": 1272,
-       "error": false
+       "error": false,
+       "ms": 7,
+       "why": "bypass mode"
       }
      ]
     },
@@ -453,13 +475,17 @@
        "name": "Bash",
        "label": "node --test test/daily.test.js test/levels.test.js test/rope.test.js test/ranking.test.js…",
        "chars": 2178,
-       "error": false
+       "error": false,
+       "ms": 1868,
+       "why": "bypass mode"
       },
       {
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 4345,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
      ]
     },
@@ -484,7 +510,9 @@
        "name": "Bash",
        "label": "node --test test/ranking.test.js 2>&1 | head -30",
        "chars": 1202,
-       "error": false
+       "error": false,
+       "ms": 222,
+       "why": "bypass mode"
       }
      ]
     },
@@ -509,7 +537,9 @@
        "name": "Bash",
        "label": "ls node_modules 2>/dev/null | head -5 || echo \"NO node_modules\"; echo \"---\"; ls node_modu…",
        "chars": 42,
-       "error": false
+       "error": false,
+       "ms": 26,
+       "why": "bypass mode"
       }
      ]
     },
@@ -534,7 +564,9 @@
        "name": "Bash",
        "label": "npm install 2>&1 | tail -20",
        "chars": 844,
-       "error": false
+       "error": false,
+       "ms": 2362,
+       "why": "bypass mode"
       }
      ]
     },
@@ -559,7 +591,9 @@
        "name": "Bash",
        "label": "node --test test/daily.test.js test/levels.test.js test/rope.test.js test/ranking.test.js…",
        "chars": 1373,
-       "error": false
+       "error": false,
+       "ms": 4722,
+       "why": "bypass mode"
       }
      ]
     },
@@ -584,31 +618,41 @@
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/keeper.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/levels.js",
        "chars": 8013,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/daily.js",
        "chars": 5021,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/shop.js",
        "chars": 4011,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
      ]
     },
@@ -633,13 +677,17 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 0,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/rope.test.js",
        "chars": 14907,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
      ]
     },
@@ -664,13 +712,17 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 0,
-       "error": false
+       "error": false,
+       "ms": 11,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "dailybest|dailies|ropebest|ropejumps",
        "chars": 3989,
-       "error": false
+       "error": false,
+       "ms": 85,
+       "why": "read-only tool"
       }
      ]
     },
@@ -695,13 +747,17 @@
        "name": "Grep",
        "label": "claimDaily|dailyReward|\\.daily\\b|\\.run\\b",
        "chars": 2230,
-       "error": false
+       "error": false,
+       "ms": 20,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "dailybest|dailies",
        "chars": 365,
-       "error": false
+       "error": false,
+       "ms": 28,
+       "why": "read-only tool"
       }
      ]
     },
@@ -726,13 +782,17 @@
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 9618,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 6823,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       }
      ]
     },
@@ -757,13 +817,17 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 746,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 6883,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
      ]
     },
@@ -788,9 +852,22 @@
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 48,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 5482,
+      "results": 28945,
+      "stubs": 23
+     },
+     "firstTokenMs": 11929
     },
     {
      "n": 16,
@@ -813,9 +890,22 @@
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 9618,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 50,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 5682,
+      "results": 21395,
+      "stubs": 26
+     },
+     "firstTokenMs": 45933
     },
     {
      "n": 17,
@@ -838,15 +928,30 @@
        "name": "Grep",
        "label": "count\\(",
        "chars": 6169,
-       "error": false
+       "error": false,
+       "ms": 21,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/daily.js",
        "chars": 5021,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 52,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 5858,
+      "results": 31013,
+      "stubs": 26
+     },
+     "firstTokenMs": 14759
     },
     {
      "n": 18,
@@ -869,9 +974,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 3173,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 55,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 6203,
+      "results": 24029,
+      "stubs": 29
+     },
+     "firstTokenMs": 38964
     },
     {
      "n": 19,
@@ -894,15 +1012,30 @@
        "name": "Grep",
        "label": "count|STATS|best\\(|'max'|max:",
        "chars": 2801,
-       "error": false
+       "error": false,
+       "ms": 20,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "dailybest|dailies|daily\\.|\\.run",
        "chars": 745,
-       "error": false
+       "error": false,
+       "ms": 14,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 57,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 6418,
+      "results": 27202,
+      "stubs": 29
+     },
+     "firstTokenMs": 5596
     },
     {
      "n": 20,
@@ -925,15 +1058,30 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 1254,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "dailybest|dailies|BEST_STATS|STAT_KEYS|'skip-to-it'|ropebest|ropejumps",
        "chars": 2150,
-       "error": false
+       "error": false,
+       "ms": 37,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 60,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 6855,
+      "results": 30748,
+      "stubs": 29
+     },
+     "firstTokenMs": 5739
     },
     {
      "n": 21,
@@ -956,27 +1104,46 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 808,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/levels.js",
        "chars": 541,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/keeper.js",
        "chars": 2275,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 2097,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 63,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 7224,
+      "results": 34152,
+      "stubs": 29
+     },
+     "firstTokenMs": 5954
     },
     {
      "n": 22,
@@ -999,9 +1166,22 @@
        "name": "Read",
        "label": "public/js/shared/daily.js",
        "chars": 5021,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 68,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 7755,
+      "results": 13571,
+      "stubs": 34
+     },
+     "firstTokenMs": 29151
     },
     {
      "n": 23,
@@ -1024,15 +1204,30 @@
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 1462,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 9618,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 70,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 7982,
+      "results": 18592,
+      "stubs": 34
+     },
+     "firstTokenMs": 7545
     },
     {
      "n": 24,
@@ -1055,9 +1250,21 @@
        "name": "Edit",
        "label": "public/js/shared/stickers.js",
        "chars": 104,
-       "error": true
+       "error": true,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 73,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 8293,
+      "results": 29672,
+      "stubs": 34
+     },
+     "firstTokenMs": 16587
     },
     {
      "n": 25,
@@ -1080,9 +1287,22 @@
        "name": "Grep",
        "label": "ropejumps|ropebest|campouts",
        "chars": 1004,
-       "error": false
+       "error": false,
+       "ms": 39,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 75,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 8796,
+      "results": 29776,
+      "stubs": 34
+     },
+     "firstTokenMs": 1402
     },
     {
      "n": 26,
@@ -1105,15 +1325,30 @@
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 1462,
-       "error": false
+       "error": false,
+       "ms": 8,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "STAT_KEYS|dailybest|dailies|ropebest|ropejumps",
        "chars": 10518,
-       "error": false
+       "error": false,
+       "ms": 30,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 77,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 9027,
+      "results": 5766,
+      "stubs": 44
+     },
+     "firstTokenMs": 18584
     },
     {
      "n": 27,
@@ -1136,21 +1371,38 @@
        "name": "Read",
        "label": "test/together.test.js",
        "chars": 406,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/drawing.test.js",
        "chars": 1241,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/levels.test.js",
        "chars": 1054,
-       "error": false
+       "error": false,
+       "ms": 0,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 80,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 9350,
+      "results": 17746,
+      "stubs": 44
+     },
+     "firstTokenMs": 14361
     },
     {
      "n": 28,
@@ -1173,15 +1425,30 @@
        "name": "Read",
        "label": "public/js/shared/levels.js",
        "chars": 1899,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 4431,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 84,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 9773,
+      "results": 20447,
+      "stubs": 44
+     },
+     "firstTokenMs": 4854
     },
     {
      "n": 29,
@@ -1204,9 +1471,22 @@
        "name": "Grep",
        "label": "claimDaily|dailybest|dailies|daily\\.run|\\.daily\\b|STAT_KEYS",
        "chars": 2751,
-       "error": false
+       "error": false,
+       "ms": 32,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 87,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 10069,
+      "results": 14082,
+      "stubs": 47
+     },
+     "firstTokenMs": 15427
     },
     {
      "n": 30,
@@ -1229,15 +1509,30 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 276,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "count\\(",
        "chars": 6116,
-       "error": false
+       "error": false,
+       "ms": 28,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 89,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 10339,
+      "results": 16833,
+      "stubs": 47
+     },
+     "firstTokenMs": 3960
     },
     {
      "n": 31,
@@ -1260,9 +1555,22 @@
        "name": "Grep",
        "label": "count\\(",
        "chars": 2457,
-       "error": false
+       "error": false,
+       "ms": 22,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 92,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 10748,
+      "results": 23225,
+      "stubs": 47
+     },
+     "firstTokenMs": 8797
     },
     {
      "n": 32,
@@ -1285,9 +1593,22 @@
        "name": "Grep",
        "label": "^\\s+count\\(",
        "chars": 2734,
-       "error": false
+       "error": false,
+       "ms": 23,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 94,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 10969,
+      "results": 14475,
+      "stubs": 53
+     },
+     "firstTokenMs": 14778
     },
     {
      "n": 33,
@@ -1310,9 +1631,22 @@
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 3435,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 96,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 11106,
+      "results": 17209,
+      "stubs": 53
+     },
+     "firstTokenMs": 3913
     },
     {
      "n": 34,
@@ -1335,15 +1669,30 @@
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 6452,
-       "error": false
+       "error": false,
+       "ms": 9,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "new Profile|Profile\\(|\\.claimDaily\\(\\)|\\.earn\\(",
        "chars": 7110,
-       "error": false
+       "error": false,
+       "ms": 33,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 98,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 11278,
+      "results": 20644,
+      "stubs": 53
+     },
+     "firstTokenMs": 5508
     },
     {
      "n": 35,
@@ -1366,15 +1715,30 @@
        "name": "Grep",
        "label": "^\\s+count\\(",
        "chars": 2734,
-       "error": false
+       "error": false,
+       "ms": 21,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 7832,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 101,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 11625,
+      "results": 23187,
+      "stubs": 56
+     },
+     "firstTokenMs": 30442
     },
     {
      "n": 36,
@@ -1397,9 +1761,22 @@
        "name": "Read",
        "label": "public/js/shared/daily.js",
        "chars": 5021,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 104,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 11944,
+      "results": 30414,
+      "stubs": 57
+     },
+     "firstTokenMs": 38228
     },
     {
      "n": 37,
@@ -1422,9 +1799,22 @@
        "name": "TodoWrite",
        "label": "the plan",
        "chars": 54,
-       "error": false
+       "error": false,
+       "ms": 0,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 106,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 12114,
+      "results": 22065,
+      "stubs": 59
+     },
+     "firstTokenMs": 26332
     },
     {
      "n": 38,
@@ -1447,15 +1837,30 @@
        "name": "Read",
        "label": "public/js/shared/daily.js",
        "chars": 4291,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "test/daily.test.js",
        "chars": 9618,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 108,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 12862,
+      "results": 11745,
+      "stubs": 61
+     },
+     "firstTokenMs": 15235
     },
     {
      "n": 39,
@@ -1478,9 +1883,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 111,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 13129,
+      "results": 20729,
+      "stubs": 62
+     },
+     "firstTokenMs": 27721
     },
     {
      "n": 40,
@@ -1503,9 +1921,21 @@
        "name": "Edit",
        "label": "public/js/shared/stickers.js",
        "chars": 104,
-       "error": true
+       "error": true,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 113,
+      "system": 1519,
+      "tools": 5611,
+      "task": 953,
+      "reminders": 0,
+      "model": 13282,
+      "results": 31562,
+      "stubs": 62
+     },
+     "firstTokenMs": 23883
     }
    ]
   },

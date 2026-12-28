@@ -26,9 +26,10 @@ ones before. If you came for the app, start with
 code that is running. On the web, the book is at
 <https://ctbot000.github.io/ctb-code/book/>.
 
-Many chapters have figures you can work: a tokenizer to type into, the
-model's real choices to draw from, the run replayed under other rules. Each
-is drawn from the runs' recorded data, and says where its numbers came from.
+Most chapters have figures you can work: a tokenizer to type into, the
+model's real choices to draw from, a permission gate to put a command through,
+the run replayed under other rules. Each is drawn from the runs' recorded data
+or runs the app's own code, and says where its numbers came from.
 
 ```widget book-map
 The book so far: open a chapter from here. The ones still to come are

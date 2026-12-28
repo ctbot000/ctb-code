@@ -5,7 +5,8 @@
 // trims between them. The trims are replayed in the book's own figures
 // (src/renderer/src/book/logic/trim.ts), so each lane also keeps what CTB
 // Code's estimate counted: the answers' characters, the task, and the system
-// prompt with the tool schemas. A Claude Code lane that summed up its
+// prompt with the tool schemas. Where the trace has the request itself, there
+// is also what it held, by who wrote it. A Claude Code lane that summed up its
 // conversation also has each summary: how long it took, and what it says to do
 // next.
 //
@@ -55,7 +56,15 @@ function extractLane(lane) {
       // As estimateMessageTokens counts a call: its input as JSON, and its name.
       const input = typeof item.input === 'string' ? item.input : JSON.stringify(item.input ?? {})
       current.said.calls += input.length + item.name.length
-      current.tools.push({ name: item.name, label: toolLabel(item.name, item.input, lane.workdir), chars: String(item.result ?? '').length, error: Boolean(item.isError) })
+      current.tools.push({
+        name: item.name,
+        label: toolLabel(item.name, item.input, lane.workdir),
+        chars: String(item.result ?? '').length,
+        error: Boolean(item.isError),
+        // CTB Code's own loop: how long it ran, and why it was allowed to.
+        ...(item.durationMs == null ? {} : { ms: Math.round(item.durationMs) }),
+        ...(item.decision ? { why: item.decision } : {})
+      })
     } else if (item.kind === 'notice') {
       // "Context nearly full: replaced 6 old tool results with short stubs…",
       // shown after the request begins and before it is sent.
@@ -74,6 +83,7 @@ function extractLane(lane) {
   // said about its prompt, and the trims, placed before the request after
   // them. The transcript's notices name every trim, so they win.
   const bySeq = [...lane.trace].sort((a, b) => Number(a.seq) - Number(b.seq))
+  const asked = new Set(lane.items.filter((item) => item.kind === 'user').map((item) => item.text))
   let pendingTrim = 0
   for (const entry of bySeq) {
     if (entry.kind === 'context') {
@@ -83,6 +93,12 @@ function extractLane(lane) {
       const request = requests.find((r) => r.n === Number(entry.step))
       if (request && !noticed) request.trimmedBefore = pendingTrim
       pendingTrim = 0
+      // One that was sent again, shorter, counts as it was sent last.
+      if (request && Array.isArray(entry.data?.body?.messages)) request.sent = sentOf(entry.data.body, asked)
+    } else if (entry.kind === 'note') {
+      const match = /^first token after (\d+) ms/.exec(entry.summary ?? '')
+      const request = match && requests.find((r) => r.n === Number(entry.step))
+      if (request) request.firstTokenMs = Number(match[1])
     } else if (entry.kind === 'response') {
       const request = requests.find((r) => r.n === Number(entry.step))
       if (!request) continue
@@ -174,6 +190,26 @@ function saysNext(text) {
   if (!line) return null
   const said = line.replace(/^[\s-]*(\*\*)?(Note: )?/, '').split(/(?<=\.)\s(?=[A-Z])/)[0]
   return said.length > 260 ? `${said.slice(0, 259).replace(/\s+\S*$/, '')}…` : said
+}
+
+/**
+ * What a request to a model held, in characters: the system prompt, the tool
+ * schemas, what you asked, the loop's own reminders, what the model had
+ * written so far, and the tools' results. `stubs` is how many of the results
+ * were down to a note that says what was there.
+ */
+function sentOf(body, asked) {
+  const sent = { messages: body.messages.length, system: 0, tools: JSON.stringify(body.tools ?? []).length, task: 0, reminders: 0, model: 0, results: 0, stubs: 0 }
+  for (const message of body.messages) {
+    const text = String(message.content ?? '')
+    if (message.role === 'system') sent.system += text.length
+    else if (message.role === 'user') sent[asked.has(text) ? 'task' : 'reminders'] += text.length
+    else if (message.role === 'tool') {
+      sent.results += text.length
+      if (/^\[Earlier output of [\s\S]* removed to save context/.test(text)) sent.stubs++
+    } else sent.model += text.length + String(message.reasoning_content ?? '').length + (message.tool_calls ? JSON.stringify(message.tool_calls).length : 0)
+  }
+  return sent
 }
 
 /**

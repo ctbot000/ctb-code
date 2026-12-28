@@ -338,7 +338,9 @@
        "name": "Bash",
        "label": "ls -la && echo \"---\" && git log --oneline -10 2>/dev/null",
        "chars": 1570,
-       "error": false
+       "error": false,
+       "ms": 23,
+       "why": "bypass mode"
       }
      ]
     },
@@ -363,13 +365,17 @@
        "name": "Read",
        "label": "package.json",
        "chars": 1739,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "daily",
        "chars": 2960,
-       "error": false
+       "error": false,
+       "ms": 377,
+       "why": "read-only tool"
       }
      ]
     },
@@ -394,7 +400,9 @@
        "name": "Grep",
        "label": "reward",
        "chars": 2475,
-       "error": false
+       "error": false,
+       "ms": 45,
+       "why": "read-only tool"
       }
      ]
     },
@@ -419,13 +427,17 @@
        "name": "Grep",
        "label": "lastDay|today|getLastDay|dayReward|dailyReward|daily_copy|lastVisit|lastPlay",
        "chars": 10310,
-       "error": false
+       "error": false,
+       "ms": 24,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "daily",
        "chars": 530,
-       "error": false
+       "error": false,
+       "ms": 19,
+       "why": "read-only tool"
       }
      ]
     },
@@ -450,13 +462,17 @@
        "name": "Read",
        "label": "server/admin/admin.js",
        "chars": 2295,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "XP_FOR",
        "chars": 22,
-       "error": false
+       "error": false,
+       "ms": 23,
+       "why": "read-only tool"
       }
      ]
     },
@@ -481,13 +497,16 @@
        "name": "Grep",
        "label": "XP_FOR",
        "chars": 3810,
-       "error": false
+       "error": false,
+       "ms": 46,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "server/game.js",
        "chars": 54,
-       "error": true
+       "error": true,
+       "why": "read-only tool"
       }
      ]
     },
@@ -512,7 +531,9 @@
        "name": "Bash",
        "label": "ls server/ && echo \"---PUBLIC JS---\" && ls public/js/ | head -50",
        "chars": 750,
-       "error": false
+       "error": false,
+       "ms": 16,
+       "why": "bypass mode"
       }
      ]
     },
@@ -537,13 +558,17 @@
        "name": "Glob",
        "label": "public/js/shared/*.js",
        "chars": 2557,
-       "error": false
+       "error": false,
+       "ms": 18,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/game.js",
        "chars": 4309,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
      ]
     },
@@ -568,7 +593,9 @@
        "name": "Read",
        "label": "public/js/shared/levels.js",
        "chars": 8013,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
      ]
     },
@@ -593,13 +620,17 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "return|login|lastSeen|date|lastReturn|visitedToday|lastLogin",
        "chars": 960,
-       "error": false
+       "error": false,
+       "ms": 15,
+       "why": "read-only tool"
       }
      ]
     },
@@ -624,13 +655,17 @@
        "name": "Grep",
        "label": "daily|claim|gift|streak|consecutive|return.*day|day.*return|lastVisit|lastPlayed|firstRet…",
        "chars": 7311,
-       "error": false
+       "error": false,
+       "ms": 53,
+       "why": "read-only tool"
       },
       {
        "name": "Bash",
        "label": "git branch -a && echo \"---TAGS---\" && git tag | tail -20 && echo \"---STASH---\" && git sta…",
        "chars": 1386,
-       "error": false
+       "error": false,
+       "ms": 74,
+       "why": "bypass mode"
       }
      ]
     },
@@ -655,13 +690,17 @@
        "name": "Grep",
        "label": "news|notice|New.*found|newfound|newEntry|entryAt|lastSeen|readAll|newest",
        "chars": 3169,
-       "error": false
+       "error": false,
+       "ms": 25,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "server/admin/admin.js",
        "chars": 1526,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
      ]
     },
@@ -686,13 +725,17 @@
        "name": "Read",
        "label": "public/js/keeper.js",
        "chars": 5123,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "seenHelp|made|firstTime|seenNews|greet|welcome|firstPlay",
        "chars": 3073,
-       "error": false
+       "error": false,
+       "ms": 34,
+       "why": "read-only tool"
       }
      ]
     },
@@ -717,15 +760,30 @@
        "name": "Grep",
        "label": "keepDays|daily.*copy|copy.*daily",
        "chars": 1019,
-       "error": false
+       "error": false,
+       "ms": 37,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "daily",
        "chars": 21,
-       "error": false
+       "error": false,
+       "ms": 17,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 37,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 4190,
+      "results": 49199,
+      "stubs": 9
+     },
+     "firstTokenMs": 13247
     },
     {
      "n": 15,
@@ -748,15 +806,30 @@
        "name": "Read",
        "label": "public/js/shared/stickers.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "reward|toast|rewarded|Level up|levelup",
        "chars": 6471,
-       "error": false
+       "error": false,
+       "ms": 24,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 40,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 4569,
+      "results": 50239,
+      "stubs": 9
+     },
+     "firstTokenMs": 2936
     },
     {
      "n": 16,
@@ -779,9 +852,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 7269,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 43,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 5045,
+      "results": 29773,
+      "stubs": 17
+     },
+     "firstTokenMs": 58847
     },
     {
      "n": 17,
@@ -804,9 +890,22 @@
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 6693,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 45,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 5256,
+      "results": 37042,
+      "stubs": 17
+     },
+     "firstTokenMs": 11078
     },
     {
      "n": 18,
@@ -829,9 +928,22 @@
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 6571,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 47,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 5479,
+      "results": 43735,
+      "stubs": 17
+     },
+     "firstTokenMs": 10562
     },
     {
      "n": 19,
@@ -854,9 +966,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 10075,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 49,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 5686,
+      "results": 50306,
+      "stubs": 17
+     },
+     "firstTokenMs": 10245
     },
     {
      "n": 20,
@@ -879,9 +1004,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 8272,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 51,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 5981,
+      "results": 25740,
+      "stubs": 24
+     },
+     "firstTokenMs": 42262
     },
     {
      "n": 21,
@@ -904,9 +1042,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 9332,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 53,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6179,
+      "results": 34012,
+      "stubs": 24
+     },
+     "firstTokenMs": 13854
     },
     {
      "n": 22,
@@ -929,9 +1080,22 @@
        "name": "Read",
        "label": "public/js/storage.js",
        "chars": 11695,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 55,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6353,
+      "results": 43344,
+      "stubs": 24
+     },
+     "firstTokenMs": 15570
     },
     {
      "n": 23,
@@ -954,9 +1118,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 6166,
-       "error": false
+       "error": false,
+       "ms": 1,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 57,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6524,
+      "results": 23813,
+      "stubs": 28
+     },
+     "firstTokenMs": 42517
     },
     {
      "n": 24,
@@ -979,9 +1156,22 @@
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 4560,
-       "error": false
+       "error": false,
+       "ms": 7,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 59,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6698,
+      "results": 29979,
+      "stubs": 28
+     },
+     "firstTokenMs": 9326
     },
     {
      "n": 25,
@@ -1004,9 +1194,22 @@
        "name": "Grep",
        "label": "login|merge|session|loadWho|notePlayer|loginDialog|welcome",
        "chars": 5040,
-       "error": false
+       "error": false,
+       "ms": 15,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 61,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6858,
+      "results": 34539,
+      "stubs": 28
+     },
+     "firstTokenMs": 8290
     },
     {
      "n": 26,
@@ -1029,9 +1232,22 @@
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 10929,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 63,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7090,
+      "results": 39579,
+      "stubs": 28
+     },
+     "firstTokenMs": 7873
     },
     {
      "n": 27,
@@ -1054,15 +1270,30 @@
        "name": "Grep",
        "label": "toast\\(|makeLoginDialog|makeDialog|closeAll|modalOpen|makeCloseDialog",
        "chars": 4877,
-       "error": false
+       "error": false,
+       "ms": 29,
+       "why": "read-only tool"
       },
       {
        "name": "Glob",
        "label": "public/js/shared/*.js",
        "chars": 2557,
-       "error": false
+       "error": false,
+       "ms": 31,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 65,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7261,
+      "results": 50508,
+      "stubs": 28
+     },
+     "firstTokenMs": 17366
     },
     {
      "n": 28,
@@ -1085,15 +1316,30 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 2998,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 8277,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 68,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7636,
+      "results": 26574,
+      "stubs": 32
+     },
+     "firstTokenMs": 43868
     },
     {
      "n": 29,
@@ -1116,15 +1362,30 @@
        "name": "Grep",
        "label": "earn|coins|canPay|setCoins|addCoins|COINS_MAX|coinsOf|money",
        "chars": 1743,
-       "error": false
+       "error": false,
+       "ms": 29,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 3612,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 71,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7989,
+      "results": 37849,
+      "stubs": 32
+     },
+     "firstTokenMs": 18740
     },
     {
      "n": 30,
@@ -1147,15 +1408,30 @@
        "name": "Grep",
        "label": "loadWho|saveWho|notePlayer|lastSeen|lastLogin|who\\.|login",
        "chars": 708,
-       "error": false
+       "error": false,
+       "ms": 21,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 4781,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 74,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 8383,
+      "results": 43204,
+      "stubs": 32
+     },
+     "firstTokenMs": 9497
     },
     {
      "n": 31,
@@ -1178,15 +1454,30 @@
        "name": "Read",
        "label": "public/js/storage.js",
        "chars": 3220,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 4543,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 77,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 8817,
+      "results": 14592,
+      "stubs": 38
+     },
+     "firstTokenMs": 32214
     },
     {
      "n": 32,
@@ -1209,9 +1500,22 @@
        "name": "Grep",
        "label": "login|who|player|saveWho|loadWho|notePlayer|guest|makeLogin|choose",
        "chars": 5127,
-       "error": false
+       "error": false,
+       "ms": 31,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 80,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 9099,
+      "results": 22355,
+      "stubs": 38
+     },
+     "firstTokenMs": 12334
     },
     {
      "n": 33,
@@ -1234,15 +1538,30 @@
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 2449,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/main.js",
        "chars": 6497,
-       "error": false
+       "error": false,
+       "ms": 5,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 82,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 9370,
+      "results": 27482,
+      "stubs": 38
+     },
+     "firstTokenMs": 6835
     },
     {
      "n": 34,
@@ -1265,15 +1584,30 @@
        "name": "Grep",
        "label": "export function toast|makeLoginDialog|function makeDialog|newsDialog|modalOpen",
        "chars": 2604,
-       "error": false
+       "error": false,
+       "ms": 33,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "new Date|getDate|getDate\\(\\)|today|Date\\.now|setDate",
        "chars": 4051,
-       "error": false
+       "error": false,
+       "ms": 35,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 85,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 9621,
+      "results": 36428,
+      "stubs": 38
+     },
+     "firstTokenMs": 14442
     },
     {
      "n": 35,
@@ -1296,15 +1630,30 @@
        "name": "Read",
        "label": "public/js/ui.js",
        "chars": 4397,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       },
       {
        "name": "Grep",
        "label": "function toast|toast\\(|function makeModal|makeModal|function closeModal",
        "chars": 7004,
-       "error": false
+       "error": false,
+       "ms": 32,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 88,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 10237,
+      "results": 20020,
+      "stubs": 45
+     },
+     "firstTokenMs": 42138
     },
     {
      "n": 36,
@@ -1327,15 +1676,30 @@
        "name": "Read",
        "label": "public/js/ui.js",
        "chars": 3435,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/ui.js",
        "chars": 3795,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 91,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 10600,
+      "results": 31421,
+      "stubs": 45
+     },
+     "firstTokenMs": 17034
     },
     {
      "n": 37,
@@ -1358,15 +1722,30 @@
        "name": "Grep",
        "label": "lastLogin|lastSeen|today|lastPlay|daysSince|loginDays",
        "chars": 4943,
-       "error": false
+       "error": false,
+       "ms": 46,
+       "why": "read-only tool"
       },
       {
        "name": "Glob",
        "label": "public/js/store*.js",
        "chars": 35,
-       "error": false
+       "error": false,
+       "ms": 3,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 94,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 10880,
+      "results": 23434,
+      "stubs": 49
+     },
+     "firstTokenMs": 47735
     },
     {
      "n": 38,
@@ -1389,15 +1768,30 @@
        "name": "Read",
        "label": "server/ctb-agent.js",
        "chars": 8965,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       },
       {
        "name": "Read",
        "label": "public/js/news.js",
        "chars": 17250,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 97,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 11272,
+      "results": 28412,
+      "stubs": 49
+     },
+     "firstTokenMs": 7704
     },
     {
      "n": 39,
@@ -1420,9 +1814,22 @@
        "name": "Read",
        "label": "public/js/profile.js",
        "chars": 10573,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 100,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 11599,
+      "results": 29963,
+      "stubs": 53
+     },
+     "firstTokenMs": 65290
     },
     {
      "n": 40,
@@ -1445,9 +1852,22 @@
        "name": "Grep",
        "label": "daily|lastLogin|lastSeen|returnTo|loginDays|consecutive|dayReward|Daily",
        "chars": 6327,
-       "error": false
+       "error": false,
+       "ms": 48,
+       "why": "read-only tool"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 102,
+      "system": 1519,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 11806,
+      "results": 35689,
+      "stubs": 54
+     },
+     "firstTokenMs": 71177
     }
    ]
   },
@@ -1696,7 +2116,9 @@
        "name": "Bash",
        "label": "ls -la ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a",
        "chars": 864,
-       "error": false
+       "error": false,
+       "ms": 15,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1721,13 +2143,17 @@
        "name": "Bash",
        "label": "cat package.json; ls server scripts docs; git log --oneline | head -5; grep -rIl -i \"dail…",
        "chars": 2227,
-       "error": false
+       "error": false,
+       "ms": 323,
+       "why": "bypass mode"
       },
       {
        "name": "Read",
        "label": "README.md",
        "chars": 60047,
-       "error": false
+       "error": false,
+       "ms": 2,
+       "why": "read-only tool"
       }
      ]
     },
@@ -1752,7 +2178,9 @@
        "name": "Bash",
        "label": "grep -n -i \"daily\" test/buddy.test.js test/works.test.js server/admin/admin.js server/bud…",
        "chars": 5483,
-       "error": false
+       "error": false,
+       "ms": 46,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1777,7 +2205,9 @@
        "name": "Bash",
        "label": "ls -la public/js public/css; wc -l public/js/*.js | sort -n | tail -20; grep -n -i \"login…",
        "chars": 8032,
-       "error": false
+       "error": false,
+       "ms": 47,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1802,7 +2232,9 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"export (async )?function|^export const|^export class\" quizbook.js …",
        "chars": 2493,
-       "error": false
+       "error": false,
+       "ms": 125,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1827,7 +2259,9 @@
        "name": "Bash",
        "label": "cd public/js; cat shared/quizbook.js | head -60; echo ----; cat quizbook.js | head -50; e…",
        "chars": 8021,
-       "error": false
+       "error": false,
+       "ms": 49,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1852,7 +2286,9 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 1,60p profile.js; echo ----; sed -n 6340,6365p game.js; echo ----; g…",
        "chars": 7564,
-       "error": false
+       "error": false,
+       "ms": 41,
+       "why": "bypass mode"
       }
      ]
     },
@@ -1877,9 +2313,12 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 60,330p profile.js; grep -n \"mergeProfiles\" -A45 shared/keeper.js | …",
        "chars": 13462,
-       "error": false
+       "error": false,
+       "ms": 16,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "firstTokenMs": 2245
     },
     {
      "n": 9,
@@ -1902,9 +2341,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"keptProfile\" -B2 -A32 shared/keeper.js | sed -n 1,80p; grep -rn \"a…",
        "chars": 12946,
-       "error": false
+       "error": false,
+       "ms": 180,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 19,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 4703,
+      "results": 56351,
+      "stubs": 0
+     },
+     "firstTokenMs": 4808
     },
     {
      "n": 10,
@@ -1927,9 +2379,22 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 355,392p keeper.js; sed -n 812,830p keeper.js; grep -n \"addProgress\"…",
        "chars": 8860,
-       "error": false
+       "error": false,
+       "ms": 38,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 21,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 6531,
+      "results": 67184,
+      "stubs": 0
+     },
+     "firstTokenMs": 2750
     },
     {
      "n": 11,
@@ -1952,9 +2417,22 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 596,640p main.js; grep -n \"showTitle\" ui.js | head -3; grep -n \"btn-…",
        "chars": 4854,
-       "error": false
+       "error": false,
+       "ms": 40,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 23,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7056,
+      "results": 76044,
+      "stubs": 0
+     },
+     "firstTokenMs": 2146
     },
     {
      "n": 12,
@@ -1977,9 +2455,22 @@
        "name": "Bash",
        "label": "cd public; sed -n 24,82p index.html; sed -n 664,735p js/ui.js; grep -n \"title-coins\\|coin…",
        "chars": 6944,
-       "error": false
+       "error": false,
+       "ms": 56,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 25,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 7630,
+      "results": 80898,
+      "stubs": 0
+     },
+     "firstTokenMs": 5656
     },
     {
      "n": 13,
@@ -2002,9 +2493,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"setTitleWorld\" -A32 ui.js | sed -n 1,60p; grep -n \"this.profile = …",
        "chars": 6065,
-       "error": false
+       "error": false,
+       "ms": 48,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 27,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 8106,
+      "results": 87842,
+      "stubs": 0
+     },
+     "firstTokenMs": 1697
     },
     {
      "n": 14,
@@ -2027,9 +2531,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"keptProfile(raw) {\" -A40 ../../server/keeper.js | head -60; grep -…",
        "chars": 3935,
-       "error": false
+       "error": false,
+       "ms": 35,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 29,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 11654,
+      "results": 93907,
+      "stubs": 0
+     },
+     "firstTokenMs": 2260
     },
     {
      "n": 15,
@@ -2052,9 +2569,22 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 500,530p ../../server/keeper.js; grep -n \"^const keptProfile\\|^funct…",
        "chars": 5654,
-       "error": false
+       "error": false,
+       "ms": 35,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 31,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 12300,
+      "results": 97842,
+      "stubs": 0
+     },
+     "firstTokenMs": 2523
     },
     {
      "n": 16,
@@ -2077,9 +2607,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"keptProfile\" ../../server/keeper.js | head -5; grep -n \"keeper.js'…",
        "chars": 3035,
-       "error": false
+       "error": false,
+       "ms": 40,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 33,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 12759,
+      "results": 103496,
+      "stubs": 0
+     },
+     "firstTokenMs": 1970
     },
     {
      "n": 17,
@@ -2102,9 +2645,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"new Profile\" ../../test/*.js | head -5; sed -n 1,40p storage.js | …",
        "chars": 30404,
-       "error": false
+       "error": false,
+       "ms": 67,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 35,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 13435,
+      "results": 106531,
+      "stubs": 0
+     },
+     "firstTokenMs": 1670
     },
     {
      "n": 18,
@@ -2127,15 +2683,30 @@
        "name": "TodoWrite",
        "label": "the plan",
        "chars": 54,
-       "error": false
+       "error": false,
+       "ms": 0,
+       "why": "read-only tool"
       },
       {
        "name": "Write",
        "label": "public/js/shared/daily.js",
        "chars": 45,
-       "error": false
+       "error": false,
+       "ms": 7,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 37,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 18757,
+      "results": 117365,
+      "stubs": 0
+     },
+     "firstTokenMs": 2327
     },
     {
      "n": 19,
@@ -2158,9 +2729,22 @@
        "name": "Edit",
        "label": "public/js/shared/daily.js",
        "chars": 782,
-       "error": false
+       "error": false,
+       "ms": 4,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 40,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 23991,
+      "results": 117464,
+      "stubs": 0
+     },
+     "firstTokenMs": 2466
     },
     {
      "n": 20,
@@ -2183,9 +2767,22 @@
        "name": "Bash",
        "label": "cd public/js; python3 - <<'EOF' import re,io def sub(path, old, new, count=1): s=open(pat…",
        "chars": 1478,
-       "error": false
+       "error": false,
+       "ms": 63,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 42,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 25316,
+      "results": 118246,
+      "stubs": 0
+     },
+     "firstTokenMs": 4239
     },
     {
      "n": 21,
@@ -2208,9 +2805,22 @@
        "name": "Bash",
        "label": "cd public/js; grep -n \"^import\" shared/keeper.js; grep -n \"shopped() {\" -A8 profile.js | …",
        "chars": 1299,
-       "error": false
+       "error": false,
+       "ms": 12,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 44,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 27712,
+      "results": 119724,
+      "stubs": 0
+     },
+     "firstTokenMs": 2779
     },
     {
      "n": 22,
@@ -2233,9 +2843,22 @@
        "name": "Bash",
        "label": "cd public/js; python3 - <<'EOF' def sub(path, old, new): s=open(path).read() assert s.cou…",
        "chars": 624,
-       "error": false
+       "error": false,
+       "ms": 49,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 46,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 28049,
+      "results": 121023,
+      "stubs": 0
+     },
+     "firstTokenMs": 3002
     },
     {
      "n": 23,
@@ -2258,15 +2881,30 @@
        "name": "TodoWrite",
        "label": "the plan",
        "chars": 54,
-       "error": false
+       "error": false,
+       "ms": 0,
+       "why": "read-only tool"
       },
       {
        "name": "Bash",
        "label": "cd public; python3 - <<'EOF' def sub(path, old, new): s=open(path).read() assert s.count(…",
        "chars": 1920,
-       "error": false
+       "error": false,
+       "ms": 97,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 48,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 30088,
+      "results": 121647,
+      "stubs": 0
+     },
+     "firstTokenMs": 3541
     },
     {
      "n": 24,
@@ -2289,9 +2927,22 @@
        "name": "Bash",
        "label": "cd public; sed -n 343,358p js/ui.js; sed -n 455,470p css/style.css; grep -n \"^\\.chip {\" -…",
        "chars": 1318,
-       "error": false
+       "error": false,
+       "ms": 27,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 51,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 35315,
+      "results": 123621,
+      "stubs": 0
+     },
+     "firstTokenMs": 2643
     },
     {
      "n": 25,
@@ -2314,9 +2965,22 @@
        "name": "Bash",
        "label": "cd public; python3 - <<'EOF' def sub(path, old, new): s=open(path).read() assert s.count(…",
        "chars": 204,
-       "error": false
+       "error": false,
+       "ms": 65,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 53,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 36037,
+      "results": 124939,
+      "stubs": 0
+     },
+     "firstTokenMs": 2463
     },
     {
      "n": 26,
@@ -2339,9 +3003,22 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 40,52p ../../test/clothes.test.js; grep -n \"renderLogin() {\" -A22 ui…",
        "chars": 2133,
-       "error": false
+       "error": false,
+       "ms": 24,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 55,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 37910,
+      "results": 125143,
+      "stubs": 0
+     },
+     "firstTokenMs": 3294
     },
     {
      "n": 27,
@@ -2364,9 +3041,22 @@
        "name": "Bash",
        "label": "cd public/js; sed -n 800,812p ui.js",
        "chars": 575,
-       "error": false
+       "error": false,
+       "ms": 7,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 57,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 38493,
+      "results": 127276,
+      "stubs": 0
+     },
+     "firstTokenMs": 3779
     },
     {
      "n": 28,
@@ -2389,9 +3079,22 @@
        "name": "Write",
        "label": "test/daily.test.js",
        "chars": 39,
-       "error": false
+       "error": false,
+       "ms": 6,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 59,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 38775,
+      "results": 127851,
+      "stubs": 0
+     },
+     "firstTokenMs": 5030
     },
     {
      "n": 29,
@@ -2414,9 +3117,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; node --test test/daily.test.js 2>…",
        "chars": 1642,
-       "error": false
+       "error": false,
+       "ms": 299,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 61,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 46093,
+      "results": 127890,
+      "stubs": 0
+     },
+     "firstTokenMs": 2292
     },
     {
      "n": 30,
@@ -2439,9 +3155,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; python3 - <<'EOF' p='test/daily.t…",
        "chars": 275,
-       "error": false
+       "error": false,
+       "ms": 264,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 63,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 46360,
+      "results": 129532,
+      "stubs": 0
+     },
+     "firstTokenMs": 2751
     },
     {
      "n": 31,
@@ -2464,9 +3193,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; sed -i '' \"s/ assert.equal(dailyR…",
        "chars": 17,
-       "error": false
+       "error": false,
+       "ms": 201,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 65,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 48794,
+      "results": 129807,
+      "stubs": 0
+     },
+     "firstTokenMs": 2685
     },
     {
      "n": 32,
@@ -2489,9 +3231,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; grep -n \"btn-backpack'\" test/e2e.…",
        "chars": 1815,
-       "error": false
+       "error": false,
+       "ms": 29,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 67,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 49532,
+      "results": 129824,
+      "stubs": 0
+     },
+     "firstTokenMs": 3363
     },
     {
      "n": 33,
@@ -2514,9 +3269,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; sed -n 4180,4215p test/e2e.test.j…",
        "chars": 8158,
-       "error": false
+       "error": false,
+       "ms": 21,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 69,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 50193,
+      "results": 131639,
+      "stubs": 0
+     },
+     "firstTokenMs": 2409
     },
     {
      "n": 34,
@@ -2539,9 +3307,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; sed -n 328,360p test/e2e.test.js;…",
        "chars": 1404,
-       "error": false
+       "error": false,
+       "ms": 29,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 71,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 50747,
+      "results": 139797,
+      "stubs": 0
+     },
+     "firstTokenMs": 2845
     },
     {
      "n": 35,
@@ -2564,9 +3345,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; python3 - <<'EOF' p='test/e2e.tes…",
        "chars": 25,
-       "error": true
+       "error": true,
+       "ms": 60,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 73,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 52782,
+      "results": 141201,
+      "stubs": 0
+     },
+     "firstTokenMs": 2720
     },
     {
      "n": 36,
@@ -2589,9 +3383,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; grep -n \"Daily reward is taken\" t…",
        "chars": 70,
-       "error": false
+       "error": false,
+       "ms": 14,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 75,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 56327,
+      "results": 141226,
+      "stubs": 0
+     },
+     "firstTokenMs": 2739
     },
     {
      "n": 37,
@@ -2614,9 +3421,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; git status --short; grep -c \"the …",
        "chars": 304,
-       "error": false
+       "error": false,
+       "ms": 744,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 77,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 56849,
+      "results": 141296,
+      "stubs": 0
+     },
+     "firstTokenMs": 2166
     },
     {
      "n": 38,
@@ -2639,9 +3459,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; git diff --stat test/e2e.test.js;…",
        "chars": 108,
-       "error": false
+       "error": false,
+       "ms": 144,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 79,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 57815,
+      "results": 141600,
+      "stubs": 0
+     },
+     "firstTokenMs": 3168
     },
     {
      "n": 39,
@@ -2664,9 +3497,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; python3 - <<'EOF' p='public/js/ne…",
        "chars": 1596,
-       "error": false
+       "error": false,
+       "ms": 249,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 81,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 58452,
+      "results": 141708,
+      "stubs": 0
+     },
+     "firstTokenMs": 2817
     },
     {
      "n": 40,
@@ -2689,9 +3535,22 @@
        "name": "Bash",
        "label": "cd ~/.ctb-code/workspaces/b9a87d09/glm-5-4-z-ai-1db80a; cat .gitignore; npm ci --no-audit…",
        "chars": 565,
-       "error": false
+       "error": false,
+       "ms": 3451,
+       "why": "bypass mode"
       }
-     ]
+     ],
+     "sent": {
+      "messages": 83,
+      "system": 1505,
+      "tools": 5611,
+      "task": 23,
+      "reminders": 0,
+      "model": 60396,
+      "results": 143304,
+      "stubs": 0
+     },
+     "firstTokenMs": 2848
     }
    ]
   }

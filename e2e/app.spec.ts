@@ -381,3 +381,32 @@ test("the book's figures work, and keep their state while the page changes aroun
   await expect(cutOff.getByText('Request 4 of 13')).toBeVisible()
   await page.screenshot({ path: 'test-results/09-book-cut-off.png' })
 })
+
+test("the book's figures run the app's own code, within the page's content policy", async () => {
+  // What the policy refuses is an event in the page, even where the code that tried it goes on.
+  const refused = await page.evaluateHandle<string[]>(`(() => {
+    const seen = []
+    document.addEventListener('securitypolicyviolation', (event) => seen.push(event.violatedDirective + ': ' + event.blockedURI))
+    return seen
+  })()`)
+  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
+  const nav = page.locator('nav').last()
+
+  // The check that a call goes through before it runs.
+  await nav.getByRole('button', { name: /^\d+\s*Tools$/ }).click()
+  const schemas = page.locator('[data-widget="tool-schemas"]')
+  await expect(schemas.getByText(/^Invalid input for Edit: old_string: /)).toBeVisible()
+  await schemas.getByRole('button', { name: 'An invented field' }).click()
+  await expect(schemas.getByText('Edit has no field called “encoding”. It is left out, and nobody tells the model.')).toBeVisible()
+
+  // The gate: a rule for the tests does not let in what comes after them.
+  await nav.getByRole('button', { name: /^\d+\s*Permissions$/ }).click()
+  const gate = page.locator('[data-widget="permission-gate"]')
+  await gate.getByRole('button', { name: /^Always allow/ }).click()
+  await expect(gate.getByText('It runs: rule Bash(npm test:*)')).toBeVisible()
+  await gate.getByRole('button', { name: 'The tests, and more' }).click()
+  await expect(gate.getByText('It waits for you: Run this command?')).toBeVisible()
+  await gate.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/10-book-permission-gate.png' })
+  expect(await refused.jsonValue()).toEqual([])
+})

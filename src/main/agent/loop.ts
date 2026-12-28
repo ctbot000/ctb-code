@@ -38,7 +38,7 @@ import { PromptSize } from '@shared/prompt-size'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
 import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
 import { leftOut } from '../tools/files'
-import { clip, FileState, findTool, toolSpec, ToolError, type Tool } from '../tools/types'
+import { clip, FileState, findTool, invalidCall, invalidInput, toolSpec, ToolError, type Tool } from '../tools/types'
 import {
   estimateTokens,
   sentChars,
@@ -557,16 +557,13 @@ export class AgentLoop {
     this.host.patchItem(itemId, { input: call.input, inputPreview: undefined, status: 'pending', recovered: call.recovered })
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
-    if (call.parseError) return fail(`Invalid tool call: ${call.parseError}. Send the call again with valid JSON arguments.`)
+    if (call.parseError) return fail(invalidCall(call.parseError))
     const tool = findTool(this.config.tools, call.name)
     if (!tool) return fail(`There is no tool named "${call.name}". Available tools: ${this.config.tools.map((t) => t.name).join(', ')}.`)
 
     // The model's arguments are untrusted: check them against the schema.
     const parsed = tool.schema.safeParse(call.input)
-    if (!parsed.success) {
-      const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(input)'}: ${issue.message}`).join('; ')
-      return fail(`Invalid input for ${tool.name}: ${issues}. Fix the arguments and call it again.`)
-    }
+    if (!parsed.success) return fail(invalidInput(tool.name, parsed.error))
     const input = parsed.data as Record<string, unknown>
     this.host.patchItem(itemId, { name: tool.name })
 

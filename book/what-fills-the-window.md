@@ -48,6 +48,12 @@ part: a test log or a large file is thousands of tokens, and once in the
 conversation it stays. In a small window, so is what the model writes itself
 ([Context for a long task](context-for-a-long-task.md)).
 
+```widget window-fill
+What each request of three turns held. With a million tokens the results pile
+up. In a small window they have to go, and what the model wrote takes their
+place. Your own words are there every time, too small to see.
+```
+
 ## How full is it?
 
 Only the model's server can say, and only afterwards: each answer comes with

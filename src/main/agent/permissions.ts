@@ -1,5 +1,5 @@
 import type { PermissionMode, PermissionPrompt, PermissionResponse } from '@shared/types'
-import { isReadOnlyCommand } from '../tools/bash'
+import { isReadOnlyCommand } from '../tools/read-only'
 import type { Tool } from '../tools/types'
 
 // The permission gate: the program, not the model, decides what runs.

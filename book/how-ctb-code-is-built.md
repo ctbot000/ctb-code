@@ -53,6 +53,12 @@ tiny appends, so main merges consecutive appends to the same item before
 sending ([coalesce](../src/shared/reduce.ts#export%20function%20coalesce)):
 the page re-renders at most about 30 times a second however fast tokens come.
 
+```widget token-path
+One second of an answer. Each token is an event, and each message to the page
+carries all that came in 33 ms. Change the speed, or take the wait away, and
+count the messages.
+```
+
 ## The engine interface
 
 A lane does not care which harness it runs. It talks to an `Engine`

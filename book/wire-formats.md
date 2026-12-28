@@ -69,6 +69,11 @@ field, with `arguments` as a JSON *string*, and each result is its own
 Like OpenAI's, but `arguments` is an object, calls have no ids (a result
 names its tool instead), and `options` sets the context window.
 
+```widget wire-formats
+The same exchange, as the loop keeps it and as each adapter sends it. Pick a
+part, then go from one format to the next to see where it went.
+```
+
 ## Streaming
 
 | | Transport | Shape |

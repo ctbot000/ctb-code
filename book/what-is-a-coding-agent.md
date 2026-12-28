@@ -39,6 +39,12 @@ agent decides to do it. That is why the agent, not the model, is where safety
 lives. It checks every call against rules and, when in doubt, asks you
 ([Permissions](permissions.md)).
 
+```widget who-does-what
+Three turns that were recorded, one step at a time. The arrows light up for
+whoever is at work. Watch the model's side: text goes in, text comes out, and
+nothing else ever does.
+```
+
 ## The agent remembers, the model does not
 
 A model keeps nothing between requests, so the agent sends the whole

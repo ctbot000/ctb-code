@@ -1,0 +1,261 @@
+{
+ "note": "Written by test/book-code.test.ts from the code. Do not edit by hand.",
+ "tools": [
+  {
+   "kind": "read",
+   "name": "Read",
+   "description": "Read a text file from the working directory. Returns its lines numbered like `cat -n`. Call this before editing a file, and whenever you need to see code instead of guessing. Reads up to 2000 lines, fewer when the context window is small (the result then says where to go on); use offset and limit for longer files.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "Path of the file to read, absolute or relative to the working directory."
+     },
+     "offset": {
+      "description": "Line number to start from (1-based). Only for large files.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "limit": {
+      "description": "How many lines to read (default 2000).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "file_path"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "read",
+   "name": "Glob",
+   "description": "Find files by name pattern. Returns matching paths, most recently modified first. Skips node_modules, .git, out, dist, build, .next, .venv, __pycache__. Use it to locate files before reading them.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "pattern": {
+      "type": "string",
+      "description": "Glob pattern, e.g. \"**/*.ts\" or \"src/**/test_*.py\"."
+     },
+     "path": {
+      "description": "Directory to search in (default: the working directory).",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pattern"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "read",
+   "name": "Grep",
+   "description": "Search file contents with ripgrep. The pattern is a regular expression (use `a|b` for either, escape `(`); set literal for plain text. Respects .gitignore. Prefer this over Bash grep.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "pattern": {
+      "type": "string",
+      "description": "Regular expression to search for (ripgrep syntax), e.g. \"function\\s+load\" or \"TODO|FIXME\"."
+     },
+     "path": {
+      "description": "File or directory to search (default: the working directory).",
+      "type": "string"
+     },
+     "glob": {
+      "description": "Only search files matching this glob, e.g. \"*.ts\".",
+      "type": "string"
+     },
+     "output_mode": {
+      "description": "files_with_matches (default) lists files; content shows matching lines; count counts per file.",
+      "type": "string",
+      "enum": [
+       "files_with_matches",
+       "content",
+       "count"
+      ]
+     },
+     "ignore_case": {
+      "description": "Case-insensitive search.",
+      "type": "boolean"
+     },
+     "context": {
+      "description": "Lines of context around each match (content mode).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     },
+     "head_limit": {
+      "description": "Return at most this many lines (default 100).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "literal": {
+      "description": "Treat the pattern as plain text instead of a regular expression.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "pattern"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "edit",
+   "name": "Edit",
+   "description": "Replace exact text in a file you have Read. old_string must match the file exactly (whitespace too) and be unique, unless replace_all is true. Include enough surrounding lines to make it unique.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "Path of the file to change."
+     },
+     "old_string": {
+      "type": "string",
+      "description": "The exact text to replace, copied from the file (including indentation)."
+     },
+     "new_string": {
+      "type": "string",
+      "description": "The text to put in its place."
+     },
+     "replace_all": {
+      "description": "Replace every occurrence instead of exactly one.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "file_path",
+     "old_string",
+     "new_string"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "edit",
+   "name": "Write",
+   "description": "Create a new file, or replace a whole file. For an existing file you must Read it first. Prefer Edit for changing part of a file: it is safer and cheaper.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "Path of the file to write, absolute or relative to the working directory."
+     },
+     "content": {
+      "type": "string",
+      "description": "The complete new contents of the file."
+     }
+    },
+    "required": [
+     "file_path",
+     "content"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "exec",
+   "name": "Bash",
+   "description": "Run a shell command (bash -c) in the working directory and return its combined output and exit code. Use it for builds, tests, git, and package managers. Each call starts a fresh shell in the working directory. Prefer Read, Glob and Grep over cat, find and grep. Never run interactive commands; they will hang until the timeout.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string",
+      "description": "The command to run with bash -c, in the working directory."
+     },
+     "timeout": {
+      "description": "Milliseconds before the command is killed (default 120000).",
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 600000
+     },
+     "description": {
+      "description": "Five to ten words on what the command does, for the user.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "meta",
+   "name": "TodoWrite",
+   "description": "Keep a short task list for multi-step work, shown to the user. Send the whole list each time. Use it for tasks with three or more steps; mark items completed as soon as they are done.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "todos": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "content": {
+         "type": "string",
+         "description": "The task, in imperative form (\"Add tests\")."
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "pending",
+          "in_progress",
+          "completed"
+         ]
+        },
+        "activeForm": {
+         "description": "The task in present continuous form (\"Adding tests\").",
+         "type": "string"
+        }
+       },
+       "required": [
+        "content",
+        "status"
+       ],
+       "additionalProperties": false
+      },
+      "description": "The complete, updated list. Exactly one item should be in_progress while you work."
+     }
+    },
+    "required": [
+     "todos"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "kind": "read",
+   "name": "OpenPage",
+   "description": "Open an HTML page of the project in a hidden browser window, and get its errors and what it shows. Do this with every page you wrote or changed before you call the work done: tests of its parts do not tell whether the page works. With script, use the page the way its user will. Every call opens it anew. The window reaches nothing outside the project.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "The HTML file to open, absolute or relative to the working directory."
+     },
+     "script": {
+      "description": "JavaScript to run in the page once it has loaded, to use it as a user would: with userEvent, of Testing Library, which is there already, and clicks and types key by key. type adds to the text in a field, and clear empties it. Do not set the value of a field, since no user can. May use await, for up to 90 seconds, and return. Example: await userEvent.type(document.querySelector('#answer'), '12'); await userEvent.click(document.querySelector('#ok')); return document.querySelector('#message').textContent",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file_path"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ]
+}

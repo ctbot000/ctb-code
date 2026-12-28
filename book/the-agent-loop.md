@@ -101,6 +101,14 @@ ten files at once cannot push your task out of it
 The results go into the conversation as the next message, and the loop starts
 over at step 1, with a slightly longer conversation.
 
+```widget loop-round
+Two turns of 40 rounds, as the loop recorded them. Drag to a round to see what
+each of the seven steps did in it, and which of them took the time.
+```
+
+In both turns the model took more than 99% of the time. The loop itself took a
+fraction of a second, over all 40 rounds.
+
 ## Safety stops
 
 - **Max requests per message** (Settings) stops a turn that never ends. A model

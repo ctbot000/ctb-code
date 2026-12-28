@@ -56,6 +56,11 @@ column, the other way round. The Claude row is the exception for now: its two
 lanes are one release apart. To compare harnesses on Claude, first set the
 Claude Code profile's model id to `claude-opus-5-5` in **Settings**.
 
+```widget model-or-harness
+The fifth scored run: one task, three models, two harnesses. Group the lanes by
+model to see what the harness changes, or by harness to see what the model does.
+```
+
 ## One run, for example
 
 The task: *"The add() function in math.js is wrong. Fix it, then run `node

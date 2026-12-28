@@ -30,7 +30,7 @@ export interface ToolContext {
    */
   readChars: number
   /** Environment for commands, with API keys removed. */
-  env: NodeJS.ProcessEnv
+  env: Record<string, string | undefined>
   setTodos(todos: TodoItem[]): void
 }
 
@@ -90,6 +90,17 @@ export function toolSpec(tool: Tool<any>): ToolSpec {
   const schema = z.toJSONSchema(tool.schema) as Record<string, unknown>
   delete schema['$schema']
   return { name: tool.name, description: tool.description, inputSchema: schema as ToolSpec['inputSchema'] }
+}
+
+/** What the model is told when its arguments do not fit a tool's schema. */
+export function invalidInput(tool: string, error: z.ZodError): string {
+  const issues = error.issues.map((issue) => `${issue.path.join('.') || '(input)'}: ${issue.message}`).join('; ')
+  return `Invalid input for ${tool}: ${issues}. Fix the arguments and call it again.`
+}
+
+/** What it is told when they are not JSON at all. */
+export function invalidCall(problem: string): string {
+  return `Invalid tool call: ${problem}. Send the call again with valid JSON arguments.`
 }
 
 export { clip } from '@shared/clip'

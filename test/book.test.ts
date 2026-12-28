@@ -174,6 +174,13 @@ describe('the book’s figures', () => {
       expect(JSON.parse(read(`book/data/${run}`)), run).toEqual(JSON.parse(JSON.stringify(extractRun(recording))))
     }
   })
+
+  it('has the messages of Claude Code as the recorded session has them', async () => {
+    // @ts-expect-error: a plain script, with no types of its own
+    const { extractProtocol } = await import('../scripts/book-protocol.mjs')
+    const protocol = JSON.parse(read('book/data/protocol.json'))
+    expect(protocol).toEqual(JSON.parse(JSON.stringify(extractProtocol(JSON.parse(read(`docs/sessions/${protocol.session}.json`))))))
+  })
 })
 
 /** token-stream → TokenStream */

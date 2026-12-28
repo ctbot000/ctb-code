@@ -167,6 +167,12 @@ body {
 .prose-ctb li {
   margin: 0.15em 0;
 }
+/* A figure in the book lays out its own lists, by its own classes. */
+.prose-ctb .book-widget :is(ul, ol, li) {
+  list-style: revert-layer;
+  margin: revert-layer;
+  padding: revert-layer;
+}
 .prose-ctb h1,
 .prose-ctb h2,
 .prose-ctb h3,

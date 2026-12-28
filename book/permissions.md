@@ -59,9 +59,14 @@ exact command. The tests in
 
 `ls`, `pwd`, `cat`, `git status`, `git diff`, `rg` and similar run without
 asking, but only in their plain form
-([bash.ts](../src/main/tools/bash.ts#isReadOnlyCommand)). `cat a > b` writes a
+([read-only.ts](../src/main/tools/read-only.ts#isReadOnlyCommand)). `cat a > b` writes a
 file, and `find . -delete` deletes, so redirection, chaining and the dangerous
 `find` options disqualify a command.
+
+```widget permission-gate
+The gate of the lanes, to put a call through. Choose a mode and a command, or
+type your own, and see which of the seven questions decides.
+```
 
 ## Secrets stay out of commands
 
