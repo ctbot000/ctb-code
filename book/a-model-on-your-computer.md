@@ -108,17 +108,34 @@ fits ([One long prompt](one-long-prompt.md) shows both).
 They do now. A lane looks at the others in its session before it asks, and
 takes the largest window any of them needs
 ([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
-With Claude Code among them that is 65,536 tokens, and 2 GiB of cache
+When a lane that needs more joins later, the others follow at their next
+message. With Claude Code among them that is 65,536 tokens, and 2 GiB of cache
 instead of 1. We had both lanes fix a small bug side by side. Ollama loaded
 the model once and kept it. It worked for one lane at a time, but neither
 lost its place: while the first lane waited, Ollama read the whole of Claude
 Code's first prompt, and then only 67 new tokens of the first lane's 2,298.
 
-Working for one lane at a time has its price, though. In the fourth run both
-lanes were at work for half an hour, and the first one spent 18 of its 71
-minutes waiting for its turn. Nothing says so while it happens; its requests
-only look slow. So the times of two lanes on one laptop say little about
-either harness. To compare those, run one after the other.
+## One lane at a time
+
+Working for one lane at a time has its price, though. Two lanes that use a
+model side by side wait for each other at every step. In the fourth run both
+were at work for half an hour, and the first one spent 18 of its 71 minutes
+waiting for its turn. Nothing said so while it happened; its requests only
+looked slow. So neither lane's time said how long it had worked.
+
+Since then, lanes on the same model of your own take turns, in all your
+sessions together. One starts when the one before it is done, or waits for you
+([ModelQueue](../src/main/model-queue.ts#export%20class%20ModelQueue)). The
+first is done sooner that way, and the last no later. Lanes that get a message
+together begin in the order in which the session shows them. Until its turn, a
+lane shows *Waiting its turn*, and after whom.
+
+Some servers do answer several requests at once, and share the computer
+between them. That gains little: on a Mac with oMLX, two answers of 350 tokens
+side by side were both there after 16.4 seconds, and one after the other after
+18.6. But each took 1.5 to 1.8 times as long as alone. If the time of the
+whole matters more to you than the time of each lane, turn this off in
+Settings.
 
 ## A model on another computer
 

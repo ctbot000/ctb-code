@@ -17,7 +17,7 @@ import { startMockOpenAI, type MockAnswer, type MockScript } from './helpers/moc
 
 // Every prompt has to fit the window with the task in it. In the second
 // scored run one answer read eight files, the next prompt was 143% of the
-// window, and Ollama made it fit by dropping the task (docs/10-scorecard.md).
+// window, and Ollama made it fit by dropping the task (book/scorecard.md).
 
 const TASK = 'Add three stickers for the daily reward.'
 const WINDOW = 32768

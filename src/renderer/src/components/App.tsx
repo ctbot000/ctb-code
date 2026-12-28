@@ -2,7 +2,6 @@ import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useStore } from '../state/store'
 import { Book } from './Book'
-import { Learn } from './Learn'
 import { NewSession } from './NewSession'
 import { SessionView } from './SessionView'
 import { SettingsView } from './SettingsView'
@@ -24,7 +23,6 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         {view === 'home' && <NewSession />}
         {view === 'session' && <SessionView />}
-        {view === 'learn' && <Learn />}
         {view === 'book' && <Book />}
         {view === 'settings' && <SettingsView />}
       </main>

@@ -5,7 +5,7 @@ question, tries things and corrects itself, and only then answers. That text
 is its **thinking**. It can turn a wrong answer into a right one, and it can
 eat the whole answer.
 
-The third scored run on the [scorecard](../docs/10-scorecard.md) had both.
+The third scored run on the [scorecard](scorecard.md) had both.
 The task was to write 200 new words for a spelling game, each with a picture
 and a sentence. Claude Sonnet 5.5 did it, and 2,189 of the 8,251 tokens it
 wrote were thinking. ornith-1.5:9b spent one answer of 16,384 tokens and 17

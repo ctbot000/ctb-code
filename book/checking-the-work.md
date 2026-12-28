@@ -2,7 +2,7 @@
 
 An agent's last answer says what it did. That answer is written by the same
 model that did the work, so it is the one account you cannot check the work
-against. The [scorecard](../docs/10-scorecard.md) takes nothing from it.
+against. The [scorecard](scorecard.md) takes nothing from it.
 After each run, each lane's diff is read and the tests are run, the
 project's and the lane's own, and only then is anything scored.
 
@@ -106,7 +106,7 @@ source files within 14 requests the first time; the second time it changed
 four of the five files, wrote the test and ran it, with two of 44 tests
 failing at the end. It still forgot a file and still thought in circles, so
 not everything was the harness. But a score for a model is always a score
-for the pair ([the scorecard](../docs/10-scorecard.md) has both tries).
+for the pair ([the scorecard](scorecard.md) has both tries).
 
 A task can be checked too, by doing it. Following that run's prompt by hand
 took 34 lines in its five files, and found one trap the prompt did not
@@ -173,7 +173,7 @@ both turns). Both had run the file with the sums, and it was right. Neither had
 opened the page. There was no tool for it.
 
 Now there is one. `OpenPage` opens a page in a window that nobody sees. It tells
-the model what went wrong, and what the page shows ([Tools](../docs/03-tools.md)).
+the model what went wrong, and what the page shows ([Tools](tools.md)).
 
 But a model does not use a tool just because it has one. So both turns were
 played again from their recordings, up to the page. From there the model went on

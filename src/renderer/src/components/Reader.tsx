@@ -3,97 +3,74 @@ import hljs from 'highlight.js/lib/core'
 import typescript from 'highlight.js/lib/languages/typescript'
 import { FileCode, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { pageLink, type Page, type Shelf } from '../lib/library'
+import { pageLink, type Page } from '../lib/library'
+import { loadSource, sourceLink } from '../lib/sources'
 import { useStore } from '../state/store'
 import { Widget } from '../book/Widget'
 import { Markdown, type BlockRenderer } from './Markdown'
 import { IconButton, Spinner } from './ui'
 
-// The reader that Learn (the guide) and Book (CTB Code Internal) share: a
-// list of pages beside the page, and the real source beside both when a
-// link names a file. The source is bundled at build time too, so what you
-// read is exactly the code that is running.
+// The book's reader: the list of its chapters beside the page, and the real
+// source beside both when a link names a file. The source is bundled at
+// build time too, so what you read is exactly the code that is running.
 
 hljs.registerLanguage('typescript', typescript)
-
-const SOURCES = import.meta.glob(
-  ['../../../main/**/*.ts', '../../../shared/*.ts', '../../../preload/*.ts', '../*.tsx', '../state/*.ts', '../lib/*.ts', './*.tsx', '../../../../test/*.ts', '../../../../scripts/*.mjs'],
-  {
-    query: '?raw',
-    import: 'default'
-  }
-) as Record<string, () => Promise<string>>
-
-/** "src/main/agent/loop.ts" → the glob key that loads it. */
-function sourceKey(repoPath: string): string | undefined {
-  const clean = repoPath.replace(/^(\.\.\/)+/, '').replace(/^\.\//, '')
-  return Object.keys(SOURCES).find((key) => {
-    const asRepo = key.startsWith('../../../../')
-      ? key.slice('../../../../'.length)
-      : key.startsWith('../../../')
-        ? 'src/' + key.slice('../../../'.length)
-        : key.startsWith('../')
-          ? 'src/renderer/src/' + key.slice('../'.length)
-          : 'src/renderer/src/components/' + key.slice(2)
-    return asRepo === clean
-  })
-}
 
 /** The book's ```widget blocks: the figure or tool each names, its text the caption. */
 const drawBlock: BlockRenderer = (lang, meta, text) => (lang === 'widget' ? <Widget name={meta.trim()} caption={text.trim()} /> : null)
 
 export function Reader({
-  shelf,
   icon,
-  heading,
+  title,
   nav,
   page,
+  heading,
   next,
   compactNav,
   actions
 }: {
-  shelf: Shelf
   icon: ReactNode
-  heading: string
+  /** What the page is part of, for the header. */
+  title: string
   nav: ReactNode
   page: Page
+  /** The heading a link asked for: a new object each time, so that the same link can be followed again. */
+  heading?: { id: string } | null
   next?: { title: string; open: () => void }
   /** The list of pages on a narrow screen, where the side list is hidden. */
   compactNav?: ReactNode
   /** Links at the right end of the header (the book on the web has some). */
   actions?: ReactNode
 }) {
-  const openLearn = useStore((s) => s.openLearn)
   const openBook = useStore((s) => s.openBook)
   const [source, setSource] = useState<{ path: string; anchor?: string } | null>(null)
   const content = useRef<HTMLDivElement>(null)
 
-  // A new page starts at its top, without the last page's source beside it.
+  // A new page starts without the last page's source beside it, and at its
+  // top, or at the heading that the link to it named.
+  useEffect(() => setSource(null), [page.slug])
   useEffect(() => {
-    content.current?.scrollTo({ top: 0 })
-    setSource(null)
-  }, [shelf, page.slug])
+    const at = heading && content.current?.querySelector(`#${CSS.escape(heading.id)}`)
+    if (at) at.scrollIntoView({ block: 'start' })
+    else content.current?.scrollTo({ top: 0 })
+  }, [page.slug, heading])
 
   const onLink = (href: string): boolean => {
-    const target = pageLink(href, shelf)
+    const target = pageLink(href, page.slug)
     if (target) {
-      if (target.shelf === 'guide') openLearn(target.slug)
-      else openBook(target.slug === 'index' ? null : target.slug)
+      openBook(target.slug === 'index' ? null : target.slug, target.heading)
       return true
     }
-    const [path, anchor] = href.split('#')
-    if (path && /\.(ts|tsx|mjs)$/.test(path) && sourceKey(path)) {
-      setSource({ path: path.replace(/^(\.\.\/)+/, ''), anchor: anchor ? decodeURIComponent(anchor) : undefined })
-      return true
-    }
-    return false
+    const file = sourceLink(href)
+    if (file) setSource(file)
+    return file !== null
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="drag flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
         <span className="text-muted">{icon}</span>
-        <span className="truncate text-[14px] font-semibold">{heading}</span>
+        <span className="truncate text-[14px] font-semibold">{title}</span>
         {actions && <div className="no-drag ml-auto flex shrink-0 items-center gap-3 text-[12.5px] text-muted">{actions}</div>}
       </div>
       {compactNav && <div className="no-drag shrink-0 border-b border-line px-5 py-2 sm:hidden">{compactNav}</div>}
@@ -102,7 +79,7 @@ export function Reader({
         {/* On a narrow screen the source takes the page's place until it is closed. */}
         <div ref={content} className={clsx('min-w-0 overflow-y-auto', source ? 'hidden border-r border-line sm:block sm:w-1/2' : 'flex-1')}>
           <article className="mx-auto max-w-3xl px-5 py-8 text-[14.5px] sm:px-8">
-            <Markdown text={page.markdown} onLink={onLink} block={drawBlock} />
+            <Markdown text={page.markdown} onLink={onLink} block={drawBlock} headingIds />
             {next && (
               <button onClick={next.open} className="mt-10 w-full rounded-xl border border-line p-4 text-left hover:bg-hover">
                 <div className="text-[12px] text-muted">Next</div>
@@ -119,8 +96,14 @@ export function Reader({
 
 /** One page in a reader's list: its number (if it has one) and its title. */
 export function PageButton({ number, title, hint, active, onClick }: { number?: number; title: string; hint?: string; active: boolean; onClick: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  // The list is longer than most windows: keep the open page's place in sight.
+  useEffect(() => {
+    if (active) button.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
   return (
     <button
+      ref={button}
       onClick={onClick}
       title={hint || undefined}
       className={clsx('mb-0.5 flex w-full gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-hover', active ? 'bg-hover font-medium' : 'text-muted')}
@@ -137,8 +120,7 @@ function SourceViewer({ path, anchor, onClose }: { path: string; anchor?: string
 
   useEffect(() => {
     setCode(null)
-    const key = sourceKey(path)
-    if (key) void SOURCES[key]!().then(setCode)
+    void loadSource(path).then(setCode)
   }, [path])
 
   const html = useMemo(() => (code === null ? [] : splitLines(hljs.highlight(code, { language: 'typescript' }).value)), [code])

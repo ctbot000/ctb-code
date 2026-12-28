@@ -1,12 +1,11 @@
-# The context window
+# What fills the window
 
-A model has no memory between requests. Everything it knows about your task
-arrives in the request: the system prompt, the tool schemas, and the whole
-conversation so far, every tool call and every result. The **context window**
-is the most tokens one request (plus its answer) may hold.
-
-The thin bar under each lane's name is that window, and the Context tab of the
-inspector breaks it down.
+Everything a model knows about your task arrives in the request: the system
+prompt, the tool schemas, and the whole conversation so far, every tool call
+and every result. All of that, and the answer, has to fit in the context
+window. [The window and the cache](the-window-and-the-cache.md) says why there
+is a limit, and what it costs to cut. This chapter is about what goes in, and
+what CTB Code does when there is no more room.
 
 ## What fills it
 
@@ -42,10 +41,12 @@ before the window overflows.
 
 ## Why it fills up
 
-Each loop iteration sends the previous request again, plus the model's last
-answer and the tool results. A turn that reads ten files sends the first file
-ten times. Tool results are by far the biggest part: a test log or a large
-file is thousands of tokens, and once in the conversation it stays.
+Each time round, the loop sends the previous request again, plus the model's
+last answer and the tool results. A turn that reads ten files, one after the
+other, sends the first one ten times. Tool results are most often the biggest
+part: a test log or a large file is thousands of tokens, and once in the
+conversation it stays. In a small window, so is what the model writes itself
+([Context for a long task](context-for-a-long-task.md)).
 
 ## How full is it?
 
@@ -58,6 +59,8 @@ It estimates what the model is sent, and no more. A model's thinking goes
 back to Claude and GLM, and takes up room there; a local model never sees
 its own again
 ([sentChars](../src/main/agent/conversation.ts#export%20function%20sentChars)).
+[The window and the cache](the-window-and-the-cache.md) compares this estimate
+with two that were worse.
 
 ## What CTB Code does about it
 
@@ -107,7 +110,7 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    Why trim so far at once: a trim rewrites the start of the conversation,
    and a local model then has to process its whole prompt again, which takes
    a small machine most of a minute; fewer, deeper trims cost that less
-   often ([Context for a long task](../book/context-for-a-long-task.md)).
+   often ([Context for a long task](context-for-a-long-task.md)).
    This is done only for providers where history may be edited: GLM's
    preserved reasoning and Claude's signed thinking need the conversation
    exactly as it was.
@@ -134,36 +137,34 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
 
 Compaction loses detail. The summary keeps the goal, decisions, files and
 what is left, but not the exact code the model read; it will read it again
-if it needs to. What a trim and a summary each keep is in the book's chapter
-on a [long task](../book/context-for-a-long-task.md).
+if it needs to. [Context for a long task](context-for-a-long-task.md) weighs
+what a trim and a summary each keep.
 
 ## Local models: the 4,096-token trap
 
-Ollama loads a model with a 4,096-token window unless told otherwise. An
-agent's system prompt and tool schemas alone take a few thousand tokens once
-the model's chat template has formatted them, so after one file the start of
-the prompt — the instructions and the tools — is silently cut,
-and the model forgets it is an agent.
+On a laptop with 16 GB, Ollama loads a model with a window of 4,096 tokens
+unless it is told otherwise. The system prompt and the tool schemas take more
+than half of that, so one file is enough to fill it. Ollama then drops the
+oldest messages, your task first, and says nothing
+([The window and the cache](the-window-and-the-cache.md) shows it happen).
 
-Only Ollama's native API takes the window size (`num_ctx`) per request; its
-OpenAI-compatible endpoint ignores it. That is why the local lane uses the
-native API ([ollama.ts](../src/main/providers/ollama.ts)). It also asks
-Ollama for the model's maximum and never requests more.
+Only Ollama's native API takes the size of the window (`num_ctx`) with a
+request. Its OpenAI-compatible endpoint ignores it. That is why the local lane
+uses the native API ([ollama.ts](../src/main/providers/ollama.ts)). It also
+asks Ollama for the model's maximum, and never requests more.
 
-A larger window can still fill up, and Ollama then does what it did at
-4,096: it drops the oldest messages, your task first, and says nothing. Two
-fields of the native API turn that off. With `truncate: false`, a prompt
-that is too long is an error, which the loop can act on; with
-`shift: false`, an answer that reaches the end of the window ends there,
-instead of pushing out the start of the conversation. (Both need Ollama
-0.12.6 or later; an older one ignores them.)
+A larger window can still fill up. Two fields of the native API keep Ollama
+from cutting then. With `truncate: false`, a prompt that is too long is an
+error, which the loop can act on. With `shift: false`, an answer that reaches
+the end of the window ends there, instead of pushing out the start of the
+conversation. (Both need Ollama 0.12.6 or later; an older one ignores them.)
 
-### Claude Code on a local model
+## Claude Code on a local model
 
 Claude Code talks to Ollama's Anthropic-compatible endpoint, which has no
 field for the window either. There a model gets the window written into it,
 or Ollama's default. In one that is too small, the model may never see your
-task, and nothing says so ([One long prompt](../book/one-long-prompt.md)).
+task, and nothing says so ([One long prompt](one-long-prompt.md)).
 
 So a Claude Code lane runs on a copy of the model that has the window written
 in, such as `ctb-code/ornith-1.5:9b-64k`. CTB Code makes it when the lane
@@ -187,60 +188,12 @@ If the model cannot have that much, the lane says so instead of starting.
 Claude Code has to be told the size, too: it takes a model it does not know
 for one with a window of a million tokens, and would never summarize.
 
-### One model, one window
-
-Ollama keeps one copy of a model loaded, with one window. Two lanes that ask
-for different sizes make it load the model again every time they take turns,
-and read the whole conversation again. So lanes of a session that run on the
-same local model all get the largest window any of them asks for
-([sharedWindow](../src/main/providers/ollama-window.ts#export%20function%20sharedWindow)).
-When a lane that needs more joins later, the others follow at their next
-message. A larger window takes more memory: `ollama ps` shows how much.
-
-### One lane at a time
-
-Ollama also answers one request at a time. Two lanes that use a model side by
-side wait for each other at every step, and neither one's time says how long
-it worked. So lanes on the same model of your own take turns, in all your
-sessions together: one starts when the one before it is done, or waits for you
-([ModelQueue](../src/main/model-queue.ts#export%20class%20ModelQueue)). The
-first is done sooner that way, and the last no later. Lanes that get a message
-together begin in the order in which the session shows them. Until its turn, a
-lane shows *Waiting its turn*, and after whom.
-
-Some servers do answer several requests at once, and share the computer
-between them. That gains little: on a Mac with oMLX, two answers of 350 tokens
-side by side were both there after 16.4 seconds, and one after the other after
-18.6. But each took 1.5 to 1.8 times as long as alone. If the time of the
-whole matters more to you than the time of each lane, turn this off in
-Settings.
-
-## Prompt caching: why re-sending is affordable
-
-Since every request starts with the previous one, providers cache that
-prefix:
-
-- **Claude**: the request asks for caching (`cache_control`); reading the
-  cached prefix costs a small fraction of fresh input. The lane meters show
-  *from cache* tokens.
-- **GLM on Z.ai** caches automatically and reports
-  `prompt_tokens_details.cached_tokens`.
-- **Ollama** keeps the model and the processed prompt in memory
-  (`keep_alive: 30m`), so only new tokens are evaluated. It reports the
-  whole prompt as `prompt_eval_count` and the part it reused as
-  `prompt_eval_cached_count`, which the local lane shows as *from cache*.
-  Changing an early message, as a trim does, leaves little to reuse
-  ([the book on it](../book/the-window-and-the-cache.md)).
-
-Compare the *in* and *from cache* numbers at the end of a turn: most of a
-long turn's input usually comes from the cache.
-
 ## Try it
 
-- Ask a lane to read a large file, and watch the bar grow.
-- Open the Context tab before and after a turn. In a Claude Code lane, note
-  how much is used before the first message.
+- The thin bar under each lane's name is its window. Ask a lane to read a
+  large file, and watch the bar grow.
+- The inspector's **Context** tab breaks the window down. Open it before and
+  after a turn. In a Claude Code lane, note how much is used before the first
+  message.
 - In step mode, look at `messages` in the paused request: it holds the whole
   conversation, every time.
-
-Next: [Wire formats](06-wire-formats.md).

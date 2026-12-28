@@ -19,8 +19,8 @@ The tool card shows which step decided (*Permission: read-only tool*,
 decision.
 
 `OpenPage` counts as reading, though the page it opens runs code that the
-model wrote. The window it opens it in is sealed: that code can change nothing,
-and reaches nothing but the lane's folder ([Opening a page](03-tools.md)).
+model wrote. Its window is sealed: that code can change nothing, and reaches
+nothing but the lane's folder ([Tools](tools.md) has more on it).
 
 ## Modes
 
@@ -58,9 +58,10 @@ exact command. The tests in
 ## Read-only commands
 
 `ls`, `pwd`, `cat`, `git status`, `git diff`, `rg` and similar run without
-asking — but only in their plain form ([bash.ts](../src/main/tools/bash.ts#isReadOnlyCommand)).
-`cat a > b` writes a file, and `find . -delete` deletes, so redirection,
-chaining and the dangerous `find` options disqualify a command.
+asking, but only in their plain form
+([bash.ts](../src/main/tools/bash.ts#isReadOnlyCommand)). `cat a > b` writes a
+file, and `find . -delete` deletes, so redirection, chaining and the dangerous
+`find` options disqualify a command.
 
 ## Secrets stay out of commands
 
@@ -72,15 +73,14 @@ keys to repeat back, or to leak through a tool call to the web.
 
 Claude Code has its own rules engine (settings files, per-tool rules,
 hooks). When its rules say *ask*, it sends a `can_use_tool` request to the
-program driving it — here, CTB Code — which shows the same permission card.
-Open a Claude Code lane's Trace tab and look for
-`control_request / can_use_tool` and the `control_response` CTB Code sends
-back. More in [Inside Claude Code](07-claude-code-inside.md).
+program driving it. Here that is CTB Code, which shows the same permission
+card ([Inside Claude Code](inside-claude-code.md)).
 
 ## Try it
 
-Start a lane in *Ask permissions*, ask it to run the tests, and choose
-**Always allow** on the card. Then ask it to run the tests again: no question
-this time, and the card says which rule allowed it.
-
-Next: [The context window](05-context-window.md).
+- Start a lane in *Ask permissions*, ask it to run the tests, and choose
+  **Always allow** on the card. Then ask it to run the tests again: no question
+  this time, and the card says which rule allowed it.
+- Open a Claude Code lane's Trace tab and look for
+  `control_request / can_use_tool`, and for the `control_response` that CTB Code
+  sends back.

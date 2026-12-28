@@ -3,11 +3,11 @@
 What CTB Code's runs have taught so far, newest first. Each lesson says
 what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
-the [scorecard](../docs/10-scorecard.md).
+the [scorecard](scorecard.md).
 
 ## 2026-12-28 · The addition game, five lanes
 
-[The fifth scored run](../docs/10-scorecard.md): the same sentence as three
+[The fifth scored run](scorecard.md): the same sentence as three
 days before, for Haiku and for two local models, each of them on CTB Code's
 loop and in Claude Code's harness. Haiku built the game. Qwen built one with a
 fault that it had seen, and ornith one that stops as it opens. In Claude Code,
@@ -77,12 +77,11 @@ asks for it. Trying that on the two models taught more than writing it.
   the tool did not wait for it. The answer was `{}`. *"The game works
   functionally"*, said ornith, of a game that does nothing with an answer.
   *Changed:* the tool waits for the steps in functions and timers, and says so
-  when a script came back before it was done. *Explained in* the guide's
-  [Tools](../docs/03-tools.md).
+  when a script came back before it was done. *Explained in* [Tools](tools.md).
 - **A tool's limit becomes the model's work.** A script had 15 seconds, and
   Qwen's quiz had a clock of 60. It spent nine requests on making that clock run
-  faster. *Changed:* a script has 90 seconds. *Explained in* the guide's
-  [Tools](../docs/03-tools.md).
+  faster. *Changed:* a script has 90 seconds. *Explained in*
+  [Tools](tools.md).
 
 ## 2026-12-27 · A model on another computer
 
@@ -132,8 +131,8 @@ network, and was tried on one: a Mac that runs Qwen4-35B-A3B with oMLX. And its
   shorter call. *Explained in* [Tool calls are text too](tool-calls.md).
 - **Two at once is not twice as fast.** Side by side, two answers were done 12%
   sooner than one after the other, and each took at least one and a half times
-  as long as alone. So lanes on one model still take turns. *Explained in* the
-  guide's [Context window](../docs/05-context-window.md).
+  as long as alone. So lanes on one model still take turns. *Explained in*
+  [A model on your own computer](a-model-on-your-computer.md).
 
 ## 2026-12-27 · Seven fixes after the addition game
 
@@ -498,9 +497,9 @@ kids-world as [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe)
   *Explained in* [Checking an agent's work](checking-the-work.md).
 - **Ollama says how much of each prompt it reused.** Reading the run's
   trace again for this book showed `prompt_eval_cached_count` in every
-  Ollama response. CTB Code had ignored it, and the guide said Ollama did
-  not report it. *Changed:* local lanes count those tokens as *from cache*,
-  and the guide says so. *Explained in*
+  Ollama response. CTB Code had ignored it, and its guide, now part of this
+  book, said Ollama did not report it. *Changed:* local lanes count those
+  tokens as *from cache*, and the guide was put right. *Explained in*
   [The window and the cache](the-window-and-the-cache.md).
 
 ## 2026-12-16 · A daily reward

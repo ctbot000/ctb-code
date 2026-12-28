@@ -14,11 +14,11 @@ so what you see in them is what the Code tab does.
       claude  (a child process: the real Claude Code, with its own loop,
         │      tools, permission rules, hooks, compaction…)
         ▼  HTTPS
-      Anthropic API   — or any Anthropic-compatible server (Z.ai, Ollama)
+      Anthropic API, or any Anthropic-compatible server (Z.ai, Ollama)
 ```
 
-The loop has the shape from [chapter 2](02-the-agent-loop.md), with much
-more around it: about 25 tools, subagents, skills, memory files, plan mode,
+The loop has the shape of [CTB Code's own](the-agent-loop.md), with much more
+around it: about 25 tools, subagents, skills, memory files, plan mode,
 background shells. We cannot see inside the process, but we can read every
 message it exchanges with the SDK.
 
@@ -47,8 +47,8 @@ option) and copies every line both ways into the Trace tab, filter
 ```
 
 `stream_event` lines are counted, not listed: there is one per token or so.
-They carry the same Anthropic streaming events you met in
-[Wire formats](06-wire-formats.md), which is how the transcript shows the
+They carry the Anthropic streaming events from
+[Wire formats](wire-formats.md), which is how the transcript shows the
 answer as it is written.
 
 ## Who decides what
@@ -56,7 +56,7 @@ answer as it is written.
 | Concern | Claude Code lanes | CTB Code lanes |
 |---|---|---|
 | The loop | inside the `claude` process | [loop.ts](../src/main/agent/loop.ts) |
-| Tools | Claude Code's ~25 | CTB Code's 7 |
+| Tools | Claude Code's ~25 | CTB Code's 8 |
 | System prompt | Claude Code's (`preset: "claude_code"`) | [system-prompt.ts](../src/main/agent/system-prompt.ts) |
 | Permission rules | Claude Code's settings and rules; it asks CTB Code only when they say *ask* | [permissions.ts](../src/main/agent/permissions.ts) |
 | Step mode | before tools only, through a `PreToolUse` hook | before requests and tools |
@@ -127,7 +127,7 @@ A model on a server of your own needs three things more:
 
 - **Its window.** Claude Code cannot ask Ollama for one, so there the lane
   runs on a copy of the model that has it written in
-  ([The context window](05-context-window.md)).
+  ([What fills the window](what-fills-the-window.md)).
 - **Patience.** Claude Code gives up on an answer after five minutes without
   a byte, and on a subagent after ten. A local model can be silent for longer
   than that and still be at work: reading a long prompt, or writing a long
@@ -160,8 +160,8 @@ separate from Claude Desktop's. If the lane says it is not logged in, run
 
 ## Try it
 
-Send the same task to "Claude Code harness · GLM-5.4" and to "GLM-5.4 · Z.ai"
-(GLM in CTB Code's loop). Same model, different harness: compare the tool
-calls each makes, the tokens, and the context before the first message.
-
-Next: [Comparing models](08-comparing-models.md).
+- Send the same task to *Claude Code harness · GLM-5.4* and to *GLM-5.4 · Z.ai*
+  (GLM in CTB Code's loop). It is one model in two harnesses: compare the tool
+  calls each makes, the tokens, and the context before the first message.
+- In the Trace tab of the Claude Code lane, filter to **protocol**, and find the
+  messages of the turn above.

@@ -35,7 +35,7 @@ export default defineConfig({
     resolve: {
       alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer/src'), '@book': resolve('book') }
     },
-    // The Learn view renders the docs/ folder and real source files (?raw).
+    // The book's reader shows book/ and real source files (?raw), which are outside the renderer's folder.
     server: { fs: { allow: [resolve('.')] } },
     plugins: [react(), tailwindcss()]
   }

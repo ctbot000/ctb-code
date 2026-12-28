@@ -82,7 +82,7 @@ then draw one, or a hundred.
 Because every token is drawn, two runs of the same prompt part ways at the
 first token where the draw goes differently. In an agent, one different
 token early on can mean another file read, and everything after it
-changes. One run is one sample. The [scorecard](../docs/10-scorecard.md)
+changes. One run is one sample. The [scorecard](scorecard.md)
 scores each lane on one run, so a 4 or a 1 there says what happened, not
 what always happens.
 
@@ -121,9 +121,8 @@ The vocabulary has special tokens that are not text. One of them means
 answer is done, and the server stops there. The other way to end is to run
 out. CTB Code asks for at most 16K tokens an answer from ornith and 32K from
 GLM, and an answer that reaches its limit is cut off. The response says
-which happened. Ollama reports `stop` or
-`length`, and the [guide](../docs/06-wire-formats.md) lists what each API
-calls them.
+which happened. Ollama reports `stop` or `length`, and
+[Wire formats](wire-formats.md) lists what each API calls them.
 
 ## Thinking is tokens too
 

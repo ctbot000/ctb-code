@@ -274,5 +274,5 @@ export interface PiecesData {
 /** What becomes of a function that the reads cut in two (scripts/book-pieces.mjs). */
 export const PIECES = pieces as unknown as PiecesData
 
-/** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (docs/10-scorecard.md). */
+/** Prices of GLM-5.4 on Z.ai, in dollars a million tokens (book/scorecard.md). */
 export const GLM_PRICE = { fresh: 1.4, cached: 0.26, output: 4.4 }

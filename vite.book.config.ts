@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // The book on the web (src/renderer/book.html): the app's reader and the
-// book's figures as a static page. The tutorials site publishes it at
-// book/ (scripts/build-pages.mjs); the app never loads it.
+// book's figures as a static page. The site publishes it at book/
+// (scripts/build-pages.mjs); the app never loads it.
 export default defineConfig({
   root: resolve('src/renderer'),
   base: './',

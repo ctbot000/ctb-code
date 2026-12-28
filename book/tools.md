@@ -1,9 +1,12 @@
 # Tools
 
-A tool, as far as the model knows, is three things: a **name**, a
+[The last chapter](tool-calls.md) followed a call from the model's text to its
+result. This one is about the tools themselves: what CTB Code offers a model,
+and what each tool does to keep the work safe and the results true.
+
+As far as the model knows, a tool is three things: a **name**, a
 **description**, and a **JSON Schema** for its input. That is all it ever
-sees. Here is `Read`, exactly as CTB Code sends it (open the Context tab of a
-CTB lane to see all of them):
+sees. Here is `Read`, exactly as CTB Code sends it:
 
 ```json
 {
@@ -21,8 +24,8 @@ CTB lane to see all of them):
 }
 ```
 
-The description is a small piece of prompt engineering: it says *when* to use
-the tool, not just what it does. Models follow these closely.
+The description says *when* to use the tool, not just what it does. It is a
+small piece of prompt engineering, and models follow it closely.
 
 ## CTB Code's tools
 
@@ -94,8 +97,8 @@ what is wrong with its own
 
 In a long task, the loop may take the text of old writes out of the
 conversation and leave a note in its place
-([Context window](05-context-window.md)). A model that copies such a note as
-the text to write gets an error, and the file stays as it was
+([What fills the window](what-fills-the-window.md)). A model that copies such a
+note as the text to write gets an error, and the file stays as it was
 ([requireRealText](../src/main/tools/files.ts#function%20requireRealText)).
 
 ## Paths are confined
@@ -117,15 +120,15 @@ It also has to be true, because the model cannot check it: a result that was
 cut says how much is missing, however many times it was cut on the way
 ([clip](../src/shared/clip.ts#export%20function%20clip)), and a `Read` past
 the end of a file says where the file ends, instead of returning nothing.
-[The book](../book/tool-calls.md) has the run that showed why.
+[Tool calls are text too](tool-calls.md) has the run that showed why.
 
 And it should end where the code does. A `Read` that cannot take the rest of
 a file stops between two functions, and leaves out up to a fifth of its lines
 for that ([endOfRead](../src/main/tools/files.ts#export%20function%20endOfRead)).
 It goes by blank lines and how far each line is indented, so it needs to know
 no language. A model that is shown the first half of a function may make up
-the other half: [the book](../book/context-for-a-long-task.md) has the game
-that broke that way.
+the other half: [Context for a long task](context-for-a-long-task.md) has the
+game that broke that way.
 
 ## Opening a page
 
@@ -144,7 +147,7 @@ no person could do, such as pressing a button that lies behind something
 ([page-user.js](../src/main/page-user.js)). Models like to put a value into
 a field in one go. A page can take that well, and a person's typing badly, so
 the answer to such a script says that typing is still untried.
-[The book](../book/checking-the-work.md) has the pages that showed it.
+[Checking an agent's work](checking-the-work.md) has the pages that showed it.
 
 A script may take 90 seconds, enough to watch a clock of a minute run out. It
 is waited for even where its steps are in a function or a timer. The answer
@@ -164,37 +167,15 @@ A page that needs a build step or a server of its own does not run there, and
 the answer says so. What the build writes does.
 
 The loop knows which pages have changed since they were last opened, and asks
-for them ([The agent loop](02-the-agent-loop.md)).
-
-## When a model writes a tool call as text
-
-Small open models sometimes *write* a call instead of making one:
-
-```
-I'll read the file first.
-
-{"name": "Read", "arguments": {"file_path": "math.js"}}
-```
-
-The server's parser misses it and reports an ordinary answer. Without help,
-the loop would see no tool call and end the turn. CTB Code recognises such
-calls — only for tools that were actually offered, and only when the JSON is
-valid — and runs them, marking the card **from text**
-([text-tool-calls.ts](../src/main/providers/text-tool-calls.ts)). It refuses to
-guess at broken JSON: a half-repaired call could edit the wrong file.
-
-Older and smaller local models do this often. The default local model,
-Ornith 1.5 9B, rarely does, and GLM and Claude practically never do: reliable
-structured tool calls are one of the biggest practical differences between
-models.
+for them ([The agent loop](the-agent-loop.md)).
 
 ## Try it
 
+- In a lane on CTB Code's own loop, open the inspector's **Context** tab. *The
+  tool schemas* there has all of them, as the lane sends them.
 - Expand a tool card: you see the arguments the model sent, the permission
   decision, and the exact result returned to the model.
 - In the Trace tab, filter to `tool` entries: each shows how many characters
   went back into the conversation.
 - Ask a lane for a small web page, and expand its `OpenPage` card: the script
   it used the page with, and what it was told.
-
-Next: [Permissions](04-permissions.md).

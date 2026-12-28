@@ -1,8 +1,9 @@
 # How CTB Code is built
 
 CTB Code uses the same stack as Claude Desktop: **Electron**, with a
-**React** interface written in **TypeScript** and built by **Vite**. This
-chapter is a map of the source, so you can find your way around it.
+**React** interface written in **TypeScript** and built by **Vite**. The
+chapters before this one link into its source. This one is a map of it, so you
+can find your way around.
 
 ## Three processes
 
@@ -120,14 +121,14 @@ folder has newer code by then, the lane says so and asks for a restart
 | [shared/models.ts](../src/shared/models.ts), [shared/profiles.ts](../src/shared/profiles.ts) | the model profiles and their prices, and what the form for a new one fills in |
 | [shared/](../src/shared/types.ts) | types, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
-| [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader that this guide and the book share, and the source beside them |
-| [shared/book.ts](../src/shared/book.ts) | the book's parts and chapters, read from its contents page |
+| [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader of this book, with the source beside a chapter, and the pages it has |
+| [shared/book.ts](../src/shared/book.ts) | this book's parts and chapters, read from its contents page |
 | [renderer/src/book/](../src/renderer/src/book/Widget.tsx) | the book's figures and tools, and the logic they run, such as the replay of a run's trims |
 | [renderer/src/book-web.tsx](../src/renderer/src/book-web.tsx) | the book on the web: the same reader and figures as a page of the site |
 | [renderer/src/viewer.tsx](../src/renderer/src/viewer.tsx) | the session viewer: the same interface on a web page, showing a recorded session read-only |
-| [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, a run's numbers for the book's figures, and the tutorials site |
-| [docs/](01-what-is-a-coding-agent.md) | these chapters |
-| [book/](../book/index.md) | the book, CTB Code Internal |
+| [scripts/](../scripts/export-session.mjs) | publishing: a session as a recording, a run's numbers for the book's figures, and the site |
+| [book/](index.md) | this book |
+| docs/sessions/ | the recorded sessions of the [scored runs](scorecard.md) |
 
 ## Libraries
 
@@ -136,7 +137,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | Desktop shell | Electron |
 | Build | electron-vite (Vite), TypeScript |
 | UI | React, Tailwind CSS, lucide-react icons, zustand for state |
-| Markdown and code | react-markdown, remark-gfm, rehype-highlight (highlight.js) |
+| Markdown and code | react-markdown, remark-gfm, rehype-highlight (highlight.js), rehype-slug |
 | The book's figures | recharts for charts; gpt-tokenizer for the tokenizer |
 | Model APIs | `@anthropic-ai/sdk`, `openai`, `ollama` |
 | Requests to a server of your own | undici, the library inside Node's `fetch`, for its limits on silence |
@@ -160,8 +161,10 @@ folder has newer code by then, the lane says so and asks for a restart
 - `CTB_LIVE=1 npx playwright test e2e/live.spec.ts`: the same with real
   models (costs a little; needs the keys and Ollama).
 
-That is the whole app. Change something, run `npm run dev`, and watch your
-change in the inspector.
+## Try it
 
-Next: [Scorecard](10-scorecard.md), how each model and harness did on real
-tasks.
+- Follow a link into the source. In CTB Code it opens beside the chapter, and
+  shows the code that is running.
+- Open **Settings** to see the commit your app was built from.
+- That is the whole app. Change something, run `npm run dev`, and watch your
+  change in the inspector.

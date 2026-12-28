@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // The session viewer (src/renderer/viewer.html): the renderer's components as
-// a static web page that shows a recorded session read-only. The tutorials
-// site publishes it (scripts/build-pages.mjs); the app never loads it.
+// a static web page that shows a recorded session read-only. The site
+// publishes it (scripts/build-pages.mjs); the app never loads it.
 export default defineConfig({
   root: resolve('src/renderer'),
   base: './',

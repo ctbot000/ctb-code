@@ -12,7 +12,7 @@ request, how long an answer takes, and what it costs.
 
 You can watch tokens arrive. A model streams its answer as it writes it,
 usually one token per chunk, and CTB Code's Trace tab keeps every chunk. In
-the [first run on the scorecard](../docs/10-scorecard.md), GLM-5.4 began the
+the [first run on the scorecard](scorecard.md), GLM-5.4 began the
 reasoning of its last answer with these chunks (`·` marks a space):
 
 `No` `·node` `_modules` `.` `·Install` `·deps` `·(` `npm` `·ci` `)` … `·--`

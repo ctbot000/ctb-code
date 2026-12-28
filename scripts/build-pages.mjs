@@ -1,49 +1,39 @@
-// Stages docs/ as a Jekyll site for GitHub Pages, leaving docs/ untouched
-// (the app's Learn view reads every docs/*.md as a chapter).
-//   - links into the source (../src/…, ../test/…) point at GitHub instead,
-//     since the site serves only the chapters;
-//   - each chapter gets previous / contents / next links;
-//   - an index page lists the chapters by their first heading;
-//   - each recorded session in docs/sessions/ (scripts/export-session.mjs
-//     writes them) becomes a page at sessions/<name>/, shown read-only by
-//     the session viewer: the app's own components, built with Vite;
+// Stages the site for GitHub Pages:
 //   - the book, CTB Code Internal (book/), goes to book/ as the app's own
 //     reader, built with Vite, so its figures and tools work on the web:
 //     one page per chapter (book/<slug>.html), in the order its contents
-//     page lists them (src/shared/book.ts).
+//     page lists them (src/shared/book.ts);
+//   - each recorded session in docs/sessions/ (scripts/export-session.mjs
+//     writes them) becomes a page at sessions/<name>/, shown read-only by
+//     the session viewer: the app's own components, built with Vite;
+//   - the front page lists both. Jekyll draws that one, and copies the rest;
+//   - the addresses that chapters had before they moved into the book
+//     (MOVED) lead to where they are now.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseContents } from '../src/shared/book.ts'
 
+// Ten chapters were a guide of their own, at the top of the site, until they
+// became part of the book. Links to them are out in the world.
+const MOVED = {
+  '01-what-is-a-coding-agent': 'what-is-a-coding-agent',
+  '02-the-agent-loop': 'the-agent-loop',
+  '03-tools': 'tools',
+  '04-permissions': 'permissions',
+  '05-context-window': 'what-fills-the-window',
+  '06-wire-formats': 'wire-formats',
+  '07-claude-code-inside': 'inside-claude-code',
+  '08-comparing-models': 'comparing-models',
+  '09-how-ctb-code-is-built': 'how-ctb-code-is-built',
+  '10-scorecard': 'scorecard'
+}
+
 const out = process.argv[2] ?? '_pages'
 const repo = process.env.GITHUB_REPOSITORY ?? 'ctbot000/ctb-code'
 const ref = process.env.GITHUB_SHA ?? 'main'
-const blob = `https://github.com/${repo}/blob/${ref}/`
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
-
-const files = readdirSync('docs').filter((f) => /^\d+-.*\.md$/.test(f)).sort()
-const titles = files.map((f) => readFileSync(join('docs', f), 'utf8').match(/^# (.+)$/m)?.[1] ?? f)
-
-// Links into the source (../src/…, ../test/…) go to GitHub; links between
-// the guide (docs/) and the book (book/) stay on the site. The app's own
-// "#search text" anchors mean nothing on GitHub: drop them.
-const toSource = (md) => md.replace(/\]\(\.\.\/(?!docs\/|book\/)([^)#\s]+)(#[^)\s]*)?\)/g, (_, path) => `](${blob}${path})`)
-
-files.forEach((f, i) => {
-  let md = readFileSync(join('docs', f), 'utf8')
-  // A link into the book: its chapters are pages at book/<slug>.html.
-  md = toSource(md)
-    .replace(/\]\(\.\.\/book\/index\.md(#[^)\s]*)?\)/g, '](book/$1)')
-    .replace(/\]\(\.\.\/book\/([\w-]+)\.md(#[^)\s]*)?\)/g, '](book/$1.html$2)')
-  const nav = [
-    i > 0 ? `[← ${titles[i - 1]}](${files[i - 1]})` : null,
-    '[Contents](./)',
-    i < files.length - 1 ? `[${titles[i + 1]} →](${files[i + 1]})` : null,
-  ].filter(Boolean).join(' · ')
-  writeFileSync(join(out, f), `${md.trimEnd()}\n\n---\n\n${nav}\n`)
-})
 
 const recordings = existsSync('docs/sessions') ? readdirSync('docs/sessions').filter((f) => f.endsWith('.json')).sort().reverse() : []
 const sessions = []
@@ -88,38 +78,47 @@ const contents = parseContents(readFileSync('book/index.md', 'utf8'))
   }
 }
 
-const list = files.map((f, i) => `${i + 1}. [${titles[i]}](${f})`).join('\n')
+for (const [old, slug] of Object.entries(MOVED)) {
+  const chapter = contents.chapters.find((c) => c.slug === slug)
+  if (!chapter) throw new Error(`${old} moved to book/${slug}.md, which the book's contents do not list`)
+  writeFileSync(join(out, `${old}.html`), movedPage(`book/${slug}.html`, chapter.title))
+}
+
+// The front page: the chapters by part, numbered through the whole book as
+// its contents are, and the sessions.
+const parts = contents.parts.map((part) => {
+  const chapters = part.items.filter((item) => item.kind === 'chapter')
+  return `### ${part.title}\n\n${chapters.map((c) => `${c.number}. [${c.title}](book/${c.slug}.html): ${c.summary}`).join('\n')}`
+})
 writeFileSync(join(out, 'index.md'), `---
-title: CTB Code tutorials
+title: CTB Code
 ---
 
-# How coding agents work
+# CTB Code
 
-${files.length} chapters from [CTB Code](https://github.com/${repo}), an
-educational desktop app that runs a local model, GLM and Claude Code side by
-side and shows what happens inside each agent. Inside the app, the same
-chapters link straight into the source it runs.
-
-${list}
+An [educational desktop app](https://github.com/${repo}) that runs a local
+model, GLM and Claude Code side by side on the same task, and shows what
+happens inside each agent.
 
 ## The book: ${contents.title}
 
 How large language models and AI coding agents work, from the basics up,
-written as CTB Code runs real tasks and learns from them:
-[${contents.chapters.length} chapters so far](book/), from
-[${contents.chapters[0]?.title ?? 'the start'}](book/${contents.chapters[0]?.slug ?? ''}.html) on,
-with figures and tools to try in the page.
+written as CTB Code runs real tasks and learns from them, with figures and
+tools to try in the page. Start at [its contents](book/), or at any of its
+${contents.chapters.length} chapters:
+
+${parts.join('\n\n')}
 ${sessions.length ? `
 ## Recorded sessions
 
 Real runs, shown as CTB Code shows them, read-only: open a lane's inspector
-for its trace and changes. The [Scorecard](10-scorecard.md) rates them.
+for its trace and changes. The [Scorecard](book/scorecard.html) rates them.
 
 ${sessions.join('\n')}
 ` : ''}`)
 
-writeFileSync(join(out, '_config.yml'), `title: CTB Code tutorials
-description: How coding agents work, chapter by chapter
+writeFileSync(join(out, '_config.yml'), `title: CTB Code
+description: How large language models and AI coding agents work, chapter by chapter
 theme: jekyll-theme-primer
 markdown: CommonMarkGhPages
 commonmark:
@@ -127,7 +126,25 @@ commonmark:
   extensions: [strikethrough, autolink, table, tagfilter]
 `)
 
-console.log(`Staged ${files.length} chapters, ${contents.chapters.length} chapters of the book and ${sessions.length} recorded session(s) in ${out}/`)
+console.log(`Staged the book's ${contents.chapters.length} chapters, ${sessions.length} recorded session(s) and ${Object.keys(MOVED).length} moved addresses in ${out}/`)
+
+/** A page that only leads to another one, keeping the heading that its address named. */
+function movedPage(to, title) {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>${escapeHtml(title)}</title>
+    <link rel="canonical" href="${to}" />
+    <script>location.replace(${JSON.stringify(to)} + location.hash)</script>
+    <noscript><meta http-equiv="refresh" content="0; url=${to}" /></noscript>
+  </head>
+  <body>
+    <p>This chapter is now part of the book: <a href="${to}">${escapeHtml(title)}</a>.</p>
+  </body>
+</html>
+`
+}
 
 function escapeHtml(text) {
   return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

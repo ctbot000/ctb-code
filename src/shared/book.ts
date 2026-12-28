@@ -1,8 +1,7 @@
 // The book's contents: book/index.md, read for its parts and their chapters
-// in reading order. index.md is written for readers, on GitHub, the
-// tutorials site and in the app alike; this reads the same page for the
-// app's list of chapters and for the site's previous and next links, so
-// the order is written down once.
+// in reading order. index.md is written for readers, on GitHub, on the site
+// and in the app alike; this reads the same page for the app's list of
+// chapters and for the site's pages, so the order is written down once.
 //
 // Under "## Contents", each "### " heading is a part. In a part, a list item
 // that links to a page of the book ([Title](slug.md)) is a chapter, and the

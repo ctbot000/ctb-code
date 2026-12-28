@@ -1,11 +1,10 @@
 # Tool calls are text too
 
-A model can only write. It cannot open a file, run a command or change a
-line of code. What turns it into an agent is a program around it, the
-**harness**, that offers it tools, reads its requests to use them, carries
-them out, and tells it what happened. Every one of those steps is text
-going in or out of the model. The [guide](../docs/03-tools.md) describes
-CTB Code's tools; this chapter is about how a model uses any tool at all.
+A model can only write. The harness around it offers it tools, reads its
+requests to use them, carries them out, and tells it what happened
+([What a coding agent is](what-is-a-coding-agent.md)). Every one of those steps
+is text going in or out of the model. This chapter is about how a model uses
+any tool at all. The next one, [Tools](tools.md), is about those of CTB Code.
 
 ## Offering a tool
 
@@ -45,19 +44,18 @@ Ollama's API, the same call arrives as JSON:
 ```
 
 A hosted API such as GLM-5.4's streams the call's arguments in pieces as the
-model writes them ([the guide on wire formats](../docs/06-wire-formats.md)).
+model writes them ([Wire formats](wire-formats.md) shows how).
 Either way, the harness sees a request, not an action. Nothing has happened
 yet.
 
 ## Carrying it out
 
 The harness now decides. It checks the call against its schema, asks
-whether it is allowed ([the guide on permissions](../docs/04-permissions.md)),
-runs it, and appends the result to the conversation. The model sees the
-result at the start of its next request: with ornith, inside
-`<tool_response>` tags in a user message. Then it writes again, perhaps
-another call. That cycle is the **agent loop**, and the
-[guide](../docs/02-the-agent-loop.md) takes it one step at a time.
+whether it is allowed ([Permissions](permissions.md)), runs it, and appends
+the result to the conversation. The model sees the result at the start of its
+next request: with ornith, inside `<tool_response>` tags in a user message.
+Then it writes again, perhaps another call. That is one round of
+[the agent loop](the-agent-loop.md).
 
 ```widget tool-call-flow
 One call from the run, step by step: offered, written, parsed, carried out
@@ -75,12 +73,22 @@ the later one could be let through. Now they wait one behind the other
 ## When the text is not quite a call
 
 A call is text the model wrote, so it can be written wrong: a tag left
-open, a parameter misspelled, JSON in place of the expected format. The
-server then finds no call at all and passes the text on as if it were an
-answer. CTB Code looks for calls written in other common formats in such
-answers and recovers them, and says so in the transcript
-([the guide on it](../docs/03-tools.md)). A small model, or a model served
-with the wrong template, needs this more often.
+open, a parameter misspelled, JSON in place of the expected format. A small
+model, or one served with the wrong template, may write this:
+
+```
+I'll read the file first.
+
+{"name": "Read", "arguments": {"file_path": "math.js"}}
+```
+
+The server then finds no call at all and passes the text on as if it were an
+answer. Without help, the loop would see no tool call and end the turn. So CTB
+Code looks for calls written in other common formats in such answers and runs
+them, with **from text** on the card
+([text-tool-calls.ts](../src/main/providers/text-tool-calls.ts)). It takes only
+tools that were offered, and only JSON that is valid. At broken JSON it does
+not guess: a call that is half repaired could edit the wrong file.
 
 ```widget call-parser
 Text in, calls out: a parser for ornith's format, and CTB Code's own
@@ -197,7 +205,7 @@ Three things were still wrong:
 
 - **On ornith's lane, the turn ended.** Ollama answers such a call with an
   error, not with the part it has and the reason `length`
-  ([wire formats](../docs/06-wire-formats.md)). CTB Code took it for a
+  ([wire formats](wire-formats.md)). CTB Code took it for a
   failure of the server. Now it knows that error for what it is
   ([cutOffCall](../src/main/providers/ollama.ts#function%20cutOffCall)).
 - **The window's end went unnoticed.**
@@ -306,6 +314,6 @@ ornith made 73 calls, 47 of them reads, and both of its edits failed.
 - In a lane's Trace tab, a request's body holds the `tools` array, and a
   response holds the call as the API sent it.
 - Turn on **Step mode** to stop before each tool call and see its input
-  before it runs ([the agent loop](../docs/02-the-agent-loop.md)).
+  before it runs ([the agent loop](the-agent-loop.md)).
 - In the transcript, each call shows its result exactly as it went back to
   the model.

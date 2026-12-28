@@ -6,7 +6,7 @@ choice: what to keep, what to cut, and when to sum up instead.
 [The window and the cache](the-window-and-the-cache.md) says what a cut
 costs in time. Here it is about what a cut does to the work.
 
-The fourth scored run on the [scorecard](../docs/10-scorecard.md) makes the
+The fourth scored run on the [scorecard](scorecard.md) makes the
 case. The task was one sentence, *Add a speed game for addition*, for a
 project of 31 small arithmetic games. Two lanes ran ornith-1.5:9b in a window
 of 65,536 tokens, twice that of the runs before. CTB Code's own loop cut old

@@ -6,7 +6,7 @@ import type { BuildInfo } from '@shared/types'
 // however long it stays open and whatever its folder holds by then. So every
 // message records the build that took it, and a lane says when that build is
 // behind its folder. (The second scored run was to test changes that the app,
-// open for six days, did not have: docs/10-scorecard.md.)
+// open for six days, did not have: book/scorecard.md.)
 
 /** Filled in by electron.vite.config.ts; absent when the code runs unbuilt, as in the tests. */
 declare const __CTB_BUILD__: BuildInfo | null | undefined

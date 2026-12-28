@@ -1,6 +1,6 @@
 # Scorecard
 
-[Comparing models](08-comparing-models.md) says what to look at in a race;
+[Comparing models](comparing-models.md) says what to look at in a race;
 this chapter keeps the results. In each run below, every lane got the same
 task from the same commit, and each lane gets two scores: one for its
 **model** and one for its **harness**. A lane is one of each, and a poor run
@@ -222,7 +222,7 @@ request 28 it had the reason in its hands, and took it for impossible:
 *"Actually wait, `nextProblem` doesn't set `elResult.hidden = true`."* It does.
 Two requests later it wrote a script without that check, and got *"ALL CHECKS
 PASSED"*. Of its 40 requests, 14 went into this ([Checking an agent's
-work](../book/checking-the-work.md)).
+work](checking-the-work.md)).
 
 **Checked afterwards:**
 
@@ -301,7 +301,7 @@ opened none of the four. It read what the summary had lost: `js/speed.js` and
 `js/speed-game.js`, again and again. The twelfth said at last to start writing.
 Four requests later the window was full, and the thirteenth was one sentence
 long, and said to read ([Context for a long
-task](../book/context-for-a-long-task.md)).
+task](context-for-a-long-task.md)).
 
 **Model 1/5.** Nothing reached the disk.
 
@@ -490,7 +490,7 @@ it decided the outcome is less clear. Request 25, right after a trim, was sent
 to ornith again afterwards, 32 times: as it was, with that trim undone, with
 its own plan, with notes it had written, and each of these with the reminder
 to start. It read on every time
-([Context for a long task](../book/context-for-a-long-task.md)). What the nine
+([Context for a long task](context-for-a-long-task.md)). What the nine
 trims before had taken stayed gone in all of these: it would not have fit.
 
 ### Claude Code harness · local ornith-1.5: model 1, harness 1
@@ -581,7 +581,7 @@ at the same gate, and only the second could be let through
 
 **Tried by hand, not scored.** The words of the first and the third fix were
 tried on recorded requests, at two moments of this turn
-([Context for a long task](../book/context-for-a-long-task.md)): asked for both
+([Context for a long task](context-for-a-long-task.md)): asked for both
 in one answer, ornith began the game in four tries of eight, where it had not
 begun in any of 32 before. In the app, a profile made with the new form ran
 Haiku in Claude Code with 23 tools in place of 29 and no connectors, and showed
@@ -601,9 +601,9 @@ the function that takes it stops half way. With 20 lines added to a copy, it
 could be played. There are no tests either, which its summary says. That summary
 also says *"Core logic is tested and verified"*, and not that the game itself was
 never tried. What the turn shows is in the
-[chapter](../book/context-for-a-long-task.md). Since 28 December the loop has a
+[chapter](context-for-a-long-task.md). Since 28 December the loop has a
 tool that opens a page, and asks a model to use it on a page it has built
-([Tools](03-tools.md)).
+([Tools](tools.md)).
 
 It showed one more fault of the loop, also fixed. On the last request the loop
 asks for a summary and no more tools. When the model had written it, the loop
@@ -748,7 +748,7 @@ along, the list went through the alphabet round after round: 154 different
 words in 271 lines, and none of them new after line 186. Here the loop did go
 on. It asked for the file in parts, and ornith had begun with the first when
 the 20 minutes set for the try were over
-([Reasoning and effort](../book/reasoning-and-effort.md)).
+([Reasoning and effort](reasoning-and-effort.md)).
 
 Part of the fault is the task's. Four rules for each of 200 lines invite a
 model to check 800 things, and the remark about *snowman* alone led to
@@ -762,7 +762,7 @@ request came back with *"request (13093 tokens) exceeds the available
 context size (4096 tokens)"*. On this laptop Ollama gives a model a window
 of 4,096 tokens unless it is told otherwise, and Claude Code talks to it
 through an endpoint that has no field for the window
-([The context window](05-context-window.md)). The README and the lane's
+([What fills the window](what-fills-the-window.md)). The README and the lane's
 description say to start Ollama with a larger one. This Ollama had not been,
 and CTB Code did not check. The lane's meter showed a window of a million.
 
@@ -773,7 +773,7 @@ ornith's tokenizer, it comes to 24,065 tokens: 9,112 for 13 tools,
 had already dropped the message with the notes and the task. The 13,093 are
 what was left. In a window of 16,384 there would have been no error at all,
 only a model at work without its task
-([One long prompt](../book/one-long-prompt.md)).
+([One long prompt](one-long-prompt.md)).
 
 **Harness 1/5.** The run broke before the model saw the task. Part of that
 is setup, but CTB Code knew what the lane needs and could have checked it
@@ -1027,9 +1027,9 @@ prompt, which replaying the runs had found to be wrong.
 
 Replayed over this run, the new rules trim 8 times instead of 16, read
 prompts for 9.5 minutes instead of 17.4, and never send one longer than 69%
-of the window, where the longest was 146%. The book has the replay, in
-[The window and the cache](../book/the-window-and-the-cache.md), and the
-cuts, in [Tool calls are text too](../book/tool-calls.md).
+of the window, where the longest was 146%.
+[The window and the cache](the-window-and-the-cache.md) has the replay, and
+[Tool calls are text too](tool-calls.md) the cuts.
 
 **Tried by hand, not scored.** The same prompt at the same commit, twice,
 with ornith on the changed loop: outside the app, with kids-world's packages
@@ -1140,7 +1140,7 @@ six-day streak; now the days either of them took it count as one run. All
 1,587 tests of the game passed, and the feature shipped as kids-world
 [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe). The
 book tells the story in
-[Checking an agent's work](../book/checking-the-work.md).
+[Checking an agent's work](checking-the-work.md).
 
 ### Local · ornith-1.5:9b: model 1, harness 2
 
@@ -1164,7 +1164,7 @@ Read of a file that does not exist.
 
 **Harness 2/5.** The wire work was right: Ollama's native API with
 `num_ctx` 32,768 (Ollama alone would have used 4,096; see [The context
-window](05-context-window.md)), and every call parsed. The window was the
+window](what-fills-the-window.md)), and every call parsed. The window was the
 problem. A tool result may take up [15% of the
 window](../src/shared/clip.ts#export%20function%20clip), here about
 17,000 characters, so the prompt and three reads passed the 70% mark, and
@@ -1203,9 +1203,9 @@ that no turn got far enough to need them.
   Replayed over this run, with the smaller reads, that makes 8 trims
   instead of 10, not half as many
   ([trimToolResults](../src/main/agent/loop.ts#export%20function%20trimToolResults));
-  [the book](../book/the-window-and-the-cache.md) has the replay.
+  [The window and the cache](the-window-and-the-cache.md) has the replay.
 
-Found later, reading the run again for the book: Ollama reports how much of
+Found later, reading the run again for this book: Ollama reports how much of
 each prompt it reused (`prompt_eval_cached_count`), and CTB Code had ignored
 it. Local lanes now show those tokens as *from cache*, as hosted lanes do
 ([ollama.ts](../src/main/providers/ollama.ts#prompt_eval_cached_count)).
@@ -1241,13 +1241,12 @@ API keys and cookies taken out. So are the account, plan and limits that Claude
 Code reports about your login, and what your own slash commands are for, and
 thinking that comes sealed. For a model server of your own, its address, its
 name and the variable that holds its key are replaced. Read it before you
-commit it, since tool results hold whatever the commands printed. The tutorials
-site then shows it at `sessions/<date-and-name>/`, drawn by the app's own
+commit it, since tool results hold whatever the commands printed. The site
+then shows it at `sessions/<date-and-name>/`, drawn by the app's own
 components ([viewer.tsx](../src/renderer/src/viewer.tsx)).
 
-Last, write down what the run taught, in the book. Each lesson goes at the
-top of [Lessons from the runs](../book/lessons.md), with what changed
-because of it and the chapter that explains it, and that chapter is
-written or extended to cover it. The rules for writing it are in the
-repository's
+Last, write down what the run taught. Each lesson goes at the top of
+[Lessons from the runs](lessons.md), with what changed because of it and the
+chapter that explains it, and that chapter is written or extended to cover
+it. The rules for writing it are in the repository's
 [CLAUDE.md](https://github.com/ctbot000/ctb-code/blob/main/CLAUDE.md).

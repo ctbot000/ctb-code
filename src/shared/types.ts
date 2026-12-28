@@ -403,10 +403,3 @@ export interface LaneDiff {
   stat: string
   patch: string
 }
-
-/** A documentation chapter for the Learn view. */
-export interface DocChapter {
-  slug: string
-  title: string
-  markdown: string
-}

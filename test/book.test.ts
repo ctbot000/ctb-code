@@ -1,12 +1,18 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
+import rehypeSlug from 'rehype-slug'
 import { describe, expect, it } from 'vitest'
+import { pageLink } from '../src/renderer/src/lib/library'
+import { sourceLink } from '../src/renderer/src/lib/sources'
 import { parseContents } from '../src/shared/book'
 
-// The book (book/) and the guide (docs/) are read in the app, on GitHub and
-// on the tutorials site, and the book grows a run at a time. These keep its
-// contents in step with its pages, and every link in both pointing at a
-// page, a file or a line that is still there.
+// The book (book/) is read in the app, on GitHub and on the web, and it
+// grows a run at a time. These keep its contents in step with its pages,
+// and every link pointing at a page, a heading, a file or a line that is
+// still there, and that the reader can open.
 
 const root = join(__dirname, '..')
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
@@ -29,7 +35,7 @@ Some words, and a [link](elsewhere.md) outside the contents.
 
 ### Part II · Agents
 
-3. [Tools](tools.md): the [loop](../docs/02-the-agent-loop.md) and \`Read\`
+3. [Tools](tools.md): the [loop](the-agent-loop.md) and \`Read\`
 
 ## Afterword
 
@@ -81,40 +87,46 @@ describe('the book', () => {
   })
 })
 
-describe('links in the book and the guide', () => {
-  const files = [
-    ...readdirSync(join(root, 'book')).map((f) => `book/${f}`),
-    ...readdirSync(join(root, 'docs')).map((f) => `docs/${f}`)
-  ].filter((f) => f.endsWith('.md'))
+describe('links in the book', () => {
+  const files = readdirSync(join(root, 'book')).filter((f) => f.endsWith('.md')).map((f) => `book/${f}`)
 
-  // [text](target): every relative link, with the line it is on.
+  // [text](target): every link that stays in the repository.
   const links = files.flatMap((file) =>
     [...read(file).matchAll(/\]\(([^)\s]+)\)/g)]
       .map((m) => m[1]!)
-      .filter((target) => !/^(https?:|mailto:|#)/.test(target))
-      .map((target) => ({ file, target }))
+      .filter((target) => !/^(https?:|mailto:)/.test(target))
+      .map((target) => ({ file, slug: file.slice('book/'.length, -'.md'.length), target }))
+  )
+
+  /** The ids of a page's headings, as the reader gives them. */
+  const headings = new Map(
+    files.map((file) => {
+      const html = renderToStaticMarkup(createElement(ReactMarkdown, { rehypePlugins: [rehypeSlug] }, read(file)))
+      return [file.slice('book/'.length, -'.md'.length), [...html.matchAll(/<h[1-6] id="([^"]+)"/g)].map((m) => m[1]!)]
+    })
   )
 
   it('point at pages and files that exist', () => {
     expect(links.length).toBeGreaterThan(50)
     for (const { file, target } of links) {
+      if (target.startsWith('#')) continue
       const path = normalize(join(dirname(file), decodeURIComponent(target.split('#')[0]!)))
       expect(existsSync(join(root, path)), `${file} → ${target}`).toBe(true)
     }
   })
 
-  it('to a page, name a page of the guide or the book: the app and the site have no others', () => {
-    for (const { file, target } of links) {
-      const path = target.split('#')[0]!
-      if (!path.endsWith('.md')) continue
-      expect(normalize(join(dirname(file), path)), `${file} → ${target}`).toMatch(/^(docs|book)\/[\w-]+\.md$/)
+  it('all open in the reader: a page of the book, at a heading it has, or a source file', () => {
+    for (const { file, slug, target } of links) {
+      const page = pageLink(target, slug)
+      expect(page ?? sourceLink(target), `${file} → ${target}`).not.toBeNull()
+      if (page?.heading) expect(headings.get(page.slug), `${file} → ${target}`).toContain(page.heading)
     }
   })
 
   it('into the source, name a line that is still there', () => {
     for (const { file, target } of links) {
       const [path, anchor] = target.split('#')
-      if (!anchor || !/\.(ts|tsx|mjs)$/.test(path!)) continue
+      if (!anchor || !/\.(ts|tsx|js|mjs)$/.test(path!)) continue
       const text = decodeURIComponent(anchor)
       const source = read(normalize(join(dirname(file), path!)))
       const line = /^L(\d+)$/.exec(text)

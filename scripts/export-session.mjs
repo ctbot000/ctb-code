@@ -1,6 +1,6 @@
 // Publishes a CTB Code session for reading on the web: writes
-// docs/sessions/<slug>.json, which the tutorials site shows with the session
-// viewer (the app's own components, read-only; see scripts/build-pages.mjs).
+// docs/sessions/<slug>.json, which the site shows with the session viewer
+// (the app's own components, read-only; see scripts/build-pages.mjs).
 //
 //   node scripts/export-session.mjs <session id | path to its .json> <slug> [--out <dir>]
 //

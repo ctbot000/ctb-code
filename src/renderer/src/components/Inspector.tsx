@@ -79,7 +79,7 @@ const PHASES: { id: LoopPhase; name: string; what: string }[] = [
 ]
 
 function LoopTab({ sessionId, lane, color }: { sessionId: string; lane: LaneSnapshot; color: string }) {
-  const openLearn = useStore((s) => s.openLearn)
+  const openBook = useStore((s) => s.openBook)
   const readOnly = useStore((s) => s.readOnly)
   const sdk = lane.profile.engine === 'claude-agent-sdk'
   const active = lane.phase
@@ -154,7 +154,7 @@ function LoopTab({ sessionId, lane, color }: { sessionId: string; lane: LaneSnap
         )}
       </div>
 
-      <button onClick={() => openLearn('02-the-agent-loop')} className="flex items-center gap-1.5 text-[12.5px] text-accent hover:underline">
+      <button onClick={() => openBook('the-agent-loop')} className="flex items-center gap-1.5 text-[12.5px] text-accent hover:underline">
         <BookOpen size={13} /> Read: the agent loop, step by step
       </button>
     </div>

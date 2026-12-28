@@ -128,7 +128,7 @@ const SUMMARY_PROMPT =
   'is left. Be specific and concise. Reply with the summary only; do not call any tool.'
 
 // Keeping a turn on track. A model cannot see the loop's limits, so the loop
-// tells it about them before it runs into them (docs/10-scorecard.md has the
+// tells it about them before it runs into them (book/scorecard.md has the
 // run that showed why).
 
 // The numbers themselves are in src/shared/loop-limits.ts, where the book's

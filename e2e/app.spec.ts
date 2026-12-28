@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { parseContents } from '../src/shared/book'
 import { startMockOllama } from '../test/helpers/mock-ollama'
 import { startMockOpenAI, type MockServer } from '../test/helpers/mock-openai'
 
@@ -267,61 +268,73 @@ test('a server of your own needs only its address, and runs a lane', async () =>
   await page.screenshot({ path: 'test-results/02f-server-off.png' })
 })
 
-test('Learn shows every chapter and opens the real source behind a link', async () => {
-  await page.getByText('Learn how it works').click()
-  const nav = page.locator('nav').last()
-  for (const title of ['What a coding agent is', 'The agent loop, step by step', 'Tools', 'Permissions', 'The context window', 'Wire formats', 'Inside Claude Code', 'Comparing models', 'How CTB Code is built', 'Scorecard']) {
-    await expect(nav.getByRole('button', { name: title, exact: false }).first()).toBeVisible()
+/** The book's list of chapters, and a chapter's button in it. */
+const bookNav = () => page.locator('nav').last()
+const chapterButton = (title: string) => bookNav().getByRole('button', { name: new RegExp(`^\\d+\\s*${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
+const chapterTitle = (name: string) => page.getByRole('heading', { name, level: 1, exact: true })
+
+test('the book opens every chapter in its contents', async () => {
+  const contents = parseContents(readFileSync('book/index.md', 'utf8'))
+  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
+  // The contents page first, with the chapters still to come among the others.
+  await expect(chapterTitle('CTB Code Internal')).toBeVisible()
+  await expect(bookNav().getByText('Attention, closer up')).toBeVisible()
+  await page.screenshot({ path: 'test-results/04-book.png' })
+
+  for (const { title } of contents.chapters) {
+    await chapterButton(title).click()
+    await expect(chapterTitle(title)).toBeVisible()
   }
+  await chapterButton('One long prompt').click()
+  await expect(page.locator('article pre').first()).toContainText('<|im_start|>system')
+  await page.screenshot({ path: 'test-results/05-book-chapter.png' })
+})
+
+test("the book's links open the source, other chapters and their headings", async () => {
+  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
 
   // A link into src/ opens the file and highlights the line it names.
-  await nav.getByRole('button', { name: /Wire formats/ }).click()
+  await chapterButton('Wire formats').click()
   await page.getByRole('link', { name: 'ContentSplitter' }).click()
   await expect(page.getByText('src/main/providers/text-tool-calls.ts')).toBeVisible()
   await expect(page.locator('[data-line].bg-accent-soft')).toContainText('export class ContentSplitter')
 
-  // Tests are part of the lesson too.
-  await nav.getByRole('button', { name: /Permissions/ }).click()
+  // Tests are part of the book too, and so are the scripts that run in a page.
+  await chapterButton('Permissions').click()
   await page.getByRole('link', { name: 'permissions.test.ts' }).click()
   await expect(page.getByText('test/permissions.test.ts')).toBeVisible()
   await expect(page.locator('pre').last()).toContainText('PermissionGate')
-  await page.screenshot({ path: 'test-results/04-learn.png' })
-})
+  await page.screenshot({ path: 'test-results/06-book-source.png' })
+  await chapterButton('How CTB Code is built').click()
+  await page.getByRole('link', { name: 'page-user.js' }).click()
+  await expect(page.getByText('src/main/page-user.js')).toBeVisible()
+  await expect(page.locator('[data-line]').first()).toBeVisible()
 
-test('the book lists its contents and follows its links into the source and the guide', async () => {
-  await page.getByRole('button', { name: 'CTB Code Internal' }).click()
-  const nav = page.locator('nav').last()
-  // The contents page first; every chapter written so far, and those still to come.
-  await expect(page.getByRole('heading', { name: 'CTB Code Internal', level: 1 })).toBeVisible()
-  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', 'Reasoning and effort', 'Context for a long task', "Checking an agent's work", 'Lessons from the runs']) {
-    await expect(nav.getByRole('button', { name: title, exact: false }).first()).toBeVisible()
-  }
-  await expect(nav.getByText('Attention, closer up')).toBeVisible()
-  await page.screenshot({ path: 'test-results/05-book.png' })
-
-  // Every chapter opens, its tables and code drawn.
-  for (const title of ['Tokens', 'The next token', 'One long prompt', 'The window and the cache', 'A model on your own computer', 'Tool calls are text too', 'The budget of a turn', 'Reasoning and effort', 'Context for a long task', "Checking an agent's work", 'Lessons from the runs']) {
-    await nav.getByRole('button', { name: title, exact: false }).first().click()
-    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
-  }
-  await nav.getByRole('button', { name: /One long prompt/ }).click()
-  await expect(page.locator('article pre').first()).toContainText('<|im_start|>system')
-  await page.screenshot({ path: 'test-results/06-book-chapter.png' })
-
-  // A chapter, and a link in it into the source it explains.
-  await nav.getByRole('button', { name: /The window and the cache/ }).click()
-  await expect(page.getByRole('heading', { name: 'The window and the cache', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'trimToolResults' }).click()
-  await expect(page.getByText('src/main/agent/loop.ts')).toBeVisible()
-  await expect(page.locator('[data-line].bg-accent-soft')).toContainText('export function trimToolResults')
-
-  // Into the guide, and from the guide back into the book.
-  await page.getByRole('link', { name: 'guide', exact: true }).first().click()
-  await expect(page.getByRole('heading', { name: 'The context window', level: 1 })).toBeVisible()
-  await page.getByRole('link', { name: 'the book on it' }).click()
-  await expect(page.getByRole('heading', { name: 'The window and the cache', level: 1 })).toBeVisible()
+  // To another chapter, and on from there.
+  await chapterButton('The window and the cache').click()
+  await page.getByRole('link', { name: 'What fills the window' }).first().click()
+  await expect(chapterTitle('What fills the window')).toBeVisible()
   await page.getByRole('button', { name: /^Next/ }).click()
-  await expect(page.getByRole('heading', { name: 'A model on your own computer', level: 1 })).toBeVisible()
+  await expect(chapterTitle('Context for a long task')).toBeVisible()
+
+  // To a heading: of another chapter, and of the same one, as often as asked.
+  await chapterButton('The budget of a turn').click()
+  await page.getByRole('link', { name: 'The agent loop, step by step' }).click()
+  await expect(chapterTitle('The agent loop, step by step')).not.toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Safety stops' })).toBeInViewport()
+  await chapterButton('Scorecard').click()
+  await expect(chapterTitle('Scorecard')).toBeInViewport()
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('link', { name: 'Adding a run' }).click()
+    await expect(page.getByRole('heading', { name: 'Adding a run' })).toBeInViewport()
+  }
+
+  // A lane's inspector leads to the chapter on the loop.
+  await page.getByText('E2E session').click()
+  await page.getByTitle(/Inspector/).first().click()
+  await page.getByRole('button', { name: 'Loop', exact: true }).click()
+  await page.getByRole('button', { name: 'Read: the agent loop, step by step' }).click()
+  await expect(chapterTitle('The agent loop, step by step')).toBeInViewport()
 })
 
 test("the book's figures work, and keep their state while the page changes around them", async () => {

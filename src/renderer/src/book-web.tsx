@@ -6,11 +6,11 @@ import { useStore } from './state/store'
 import type { CtbApi } from '@shared/api'
 import './styles.css'
 
-// The book, CTB Code Internal, as a web page on the tutorials site: the
-// app's own reader, figures and all. Each chapter is a page of its own
+// The book, CTB Code Internal, as a web page on the site: the app's own
+// reader, figures and all. Each chapter is a page of its own
 // (book/<slug>.html, written by scripts/build-pages.mjs), and moving
-// between chapters changes the address without loading a page. Links to
-// the guide go to its pages on the same site.
+// between chapters changes the address without loading a page. A heading in
+// the address (scorecard.html#adding-a-run) is where the page opens.
 
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const applyTheme = () => document.documentElement.classList.toggle('dark', media.matches)
@@ -21,6 +21,11 @@ media.addEventListener('change', applyTheme)
 function chapterAt(path: string): string | null {
   const slug = /\/([\w-]+)\.html$/.exec(path)?.[1]
   return slug && bookContents.chapters.some((c) => c.slug === slug) ? slug : null
+}
+
+/** The heading an address names, after its #. */
+function headingAt(hash: string): { id: string } | null {
+  return hash.length > 1 ? { id: decodeURIComponent(hash.slice(1)) } : null
 }
 
 function titleOf(chapter: string | null): string {
@@ -38,18 +43,16 @@ window.ctb = new Proxy({ openExternal: open } as Partial<CtbApi>, {
 useStore.setState({
   view: 'book',
   bookChapter: chapterAt(location.pathname),
-  openBook(chapter) {
-    useStore.setState({ view: 'book', bookChapter: chapter })
-    history.pushState(null, '', chapter ? `${chapter}.html` : './')
+  bookHeading: headingAt(location.hash),
+  openBook(chapter, heading) {
+    useStore.setState({ view: 'book', bookChapter: chapter, bookHeading: heading ? { id: heading } : null })
+    history.pushState(null, '', (chapter ? `${chapter}.html` : './') + (heading ? `#${encodeURIComponent(heading)}` : ''))
     document.title = titleOf(chapter)
-  },
-  openLearn(chapter) {
-    location.href = chapter ? `../${chapter}.html` : '../'
   }
 })
 window.addEventListener('popstate', () => {
   const chapter = chapterAt(location.pathname)
-  useStore.setState({ bookChapter: chapter })
+  useStore.setState({ bookChapter: chapter, bookHeading: headingAt(location.hash) })
   document.title = titleOf(chapter)
 })
 
@@ -59,8 +62,8 @@ createRoot(document.getElementById('root')!).render(
       <Book
         actions={
           <>
-            <a href="../" className="hover:text-ink">
-              The guide
+            <a href="../#recorded-sessions" className="hover:text-ink">
+              Recorded sessions
             </a>
             <a href="https://github.com/ctbot000/ctb-code" className="hover:text-ink">
               GitHub

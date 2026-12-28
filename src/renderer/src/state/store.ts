@@ -7,7 +7,7 @@ import { applyLaneEvent } from '@shared/reduce'
 // session snapshot once, then fold in the lane events it streams, using the
 // same reducer as the main process (src/shared/reduce.ts).
 
-export type View = 'home' | 'session' | 'learn' | 'book' | 'settings'
+export type View = 'home' | 'session' | 'book' | 'settings'
 export type InspectorTab = 'loop' | 'trace' | 'context' | 'changes'
 
 interface State {
@@ -19,9 +19,10 @@ interface State {
   inspector: { laneId: string; tab: InspectorTab } | null
   /** Lanes the composer sends to (all of them when empty). */
   targets: string[]
-  learnChapter: string | null
   /** The book's chapter open (null: its contents). */
   bookChapter: string | null
+  /** The heading to show in it, when a link named one. */
+  bookHeading: { id: string } | null
   error: string | null
   /** A recorded session on the web (the session viewer): look, never run. */
   readOnly: boolean
@@ -36,8 +37,7 @@ interface State {
   closeInspector(): void
   toggleTarget(laneId: string): void
   setSettings(settings: AppSettings): void
-  openLearn(chapter: string | null): void
-  openBook(chapter: string | null): void
+  openBook(chapter: string | null, heading?: string | null): void
   setError(error: string | null): void
 }
 
@@ -53,8 +53,8 @@ export const useStore = create<State>((set, get) => ({
   view: 'home',
   inspector: null,
   targets: [],
-  learnChapter: null,
   bookChapter: null,
+  bookHeading: null,
   error: null,
   readOnly: false,
 
@@ -131,12 +131,8 @@ export const useStore = create<State>((set, get) => ({
     set({ settings })
   },
 
-  openLearn(chapter) {
-    set({ view: 'learn', learnChapter: chapter })
-  },
-
-  openBook(chapter) {
-    set({ view: 'book', bookChapter: chapter })
+  openBook(chapter, heading) {
+    set({ view: 'book', bookChapter: chapter, bookHeading: heading ? { id: heading } : null })
   },
 
   setError(error) {

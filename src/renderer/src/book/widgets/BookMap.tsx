@@ -16,9 +16,9 @@ export default function BookMap() {
       <div className="mb-3 text-[12px] text-muted">
         {written} chapters written, {planned} to come. A chapter is written once a run gives it something real to show.
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="gap-3 sm:columns-3">
         {bookContents.parts.map((part) => (
-          <div key={part.title} className="flex flex-col gap-1.5">
+          <div key={part.title} className="mb-4 flex break-inside-avoid flex-col gap-1.5">
             <div className="text-[11.5px] font-semibold tracking-wide text-muted uppercase">{part.title}</div>
             {part.items.map((item) => {
               if (item.kind === 'planned') {

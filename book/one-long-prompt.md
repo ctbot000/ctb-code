@@ -73,7 +73,7 @@ gives you a model that is confused for no reason you can see.
 
 With a hosted model you never see this string. GLM-5.4 on Z.ai and Claude
 take the messages as JSON and apply their templates on their own servers
-(the [guide's Wire formats](../docs/06-wire-formats.md) shows the JSON).
+([Wire formats](wire-formats.md) shows the JSON).
 The idea is the same: one text, continued.
 
 ```widget chat-template
@@ -112,9 +112,12 @@ provider's cache and what was fresh, or added up as the turn went on.
 Since each request begins with the one before it, providers keep the work
 they did on that beginning, the **prefix**, and reuse it when the next
 request starts the same way ([The window and the cache](the-window-and-the-cache.md)
-says what is kept). Z.ai does this by itself and reports how much was
-reused. In the run, 96% of what GLM sent came from its cache, and cached
-tokens cost $0.26 a million instead of $1.40.
+says what is kept). Z.ai does this by itself. Claude does it when the request
+asks for it, with `cache_control`. Ollama keeps the last prompt for as long as
+the model stays loaded, and CTB Code asks it to stay for 30 minutes
+(`keep_alive`). All three report how much was reused. In the run, 96% of what
+GLM sent came from Z.ai's cache, and cached tokens cost $0.26 a million instead
+of $1.40.
 
 The cache made the run cheap. It did not make sending free. GLM's $0.73
 was:
@@ -207,7 +210,7 @@ The prompt also met a window of 4,096 tokens, which is what Ollama gives a
 model on this laptop unless it is asked for more. Ollama refused it, and
 ornith never saw the task. Claude Code cannot ask for more, so CTB Code now
 gives it a copy of the model with a window of 65,536 tokens written in
-([The context window](../docs/05-context-window.md)).
+([What fills the window](what-fills-the-window.md)).
 
 A larger window can be worse. Unless it is told not to, Ollama shortens a
 prompt that is too long: it keeps the system messages and the last message,
@@ -246,8 +249,8 @@ Everything that follows comes from these facts:
 - **Long results are paid for again and again.** A 5,000-token test log in
   request 3 is sent in every request after it. That is why tools cap their
   results, and why a long turn is worth trimming
-  ([the guide on the context window](../docs/05-context-window.md)), even
-  though trimming rewrites old messages.
+  ([What fills the window](what-fills-the-window.md)), even though trimming
+  rewrites old messages.
 
 ## Try it
 
@@ -256,4 +259,4 @@ Everything that follows comes from these facts:
 - In the Trace tab, open two requests in a row and compare their bodies:
   the second is the first, plus the answer and the results.
 - **Step mode** pauses before each request, with the exact body about to be
-  sent ([the agent loop](../docs/02-the-agent-loop.md)).
+  sent ([the agent loop](the-agent-loop.md)).

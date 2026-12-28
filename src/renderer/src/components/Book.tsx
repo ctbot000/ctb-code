@@ -10,6 +10,7 @@ import { PageButton, Reader } from './Reader'
 
 export function Book({ actions }: { actions?: ReactNode } = {}) {
   const chapterSlug = useStore((s) => s.bookChapter)
+  const heading = useStore((s) => s.bookHeading)
   const openBook = useStore((s) => s.openBook)
   const chapters = bookContents.chapters
   const at = chapters.findIndex((c) => c.slug === chapterSlug)
@@ -19,10 +20,10 @@ export function Book({ actions }: { actions?: ReactNode } = {}) {
 
   return (
     <Reader
-      shelf="book"
       icon={<Library size={16} />}
-      heading={bookContents.title}
+      title={bookContents.title}
       page={page}
+      heading={heading}
       next={next && { title: next.title, open: () => openBook(next.slug) }}
       actions={actions}
       compactNav={

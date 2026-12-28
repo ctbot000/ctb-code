@@ -2,9 +2,10 @@
 
 "Calling a model" is an HTTP POST with a JSON body, answered by a stream of
 small events. Every provider agrees on that much and disagrees on the rest.
-CTB Code speaks three formats; the agent loop sees none of them. It works with
-a provider-neutral conversation ([conversation.ts](../src/main/agent/conversation.ts)),
-and one adapter per format translates.
+CTB Code speaks three formats, and its agent loop sees none of them. It works
+with a conversation in a format of its own
+([conversation.ts](../src/main/agent/conversation.ts)), and one adapter per
+provider's format translates.
 
 To see the real thing, open a lane's **Trace** tab: every request is recorded
 exactly as it left the machine (API keys masked), and every response as the
@@ -17,7 +18,7 @@ inspector.
 
 The model asks to read `math.js`; the agent answers with the file.
 
-**Anthropic Messages** — `POST /v1/messages` ([anthropic.ts](../src/main/providers/anthropic.ts))
+**Anthropic Messages**: `POST /v1/messages` ([anthropic.ts](../src/main/providers/anthropic.ts))
 
 ```json
 { "system": "You are CTB Code…",
@@ -34,7 +35,7 @@ The model asks to read `math.js`; the agent answers with the file.
 Everything is a typed block in a `content` array. The tool call lives in the
 assistant's content; its result goes back in the next *user* message.
 
-**OpenAI Chat Completions** — `POST /chat/completions`, used for GLM on Z.ai
+**OpenAI Chat Completions**: `POST /chat/completions`, used for GLM on Z.ai
 and any OpenAI-compatible server ([openai.ts](../src/main/providers/openai.ts))
 
 ```json
@@ -52,7 +53,7 @@ The system prompt is just the first message. Tool calls sit in a separate
 field, with `arguments` as a JSON *string*, and each result is its own
 `role: "tool"` message.
 
-**Ollama native** — `POST /api/chat` ([ollama.ts](../src/main/providers/ollama.ts))
+**Ollama native**: `POST /api/chat` ([ollama.ts](../src/main/providers/ollama.ts))
 
 ```json
 { "messages": [
@@ -143,7 +144,7 @@ goes to the same provider.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
-  ([The context window](05-context-window.md)).
+  ([What fills the window](what-fills-the-window.md)).
 
 Many servers for models of your own speak two formats, OpenAI's and
 Anthropic's. So the same model can run in both harnesses: CTB Code's loop
@@ -156,8 +157,8 @@ request and remembers which answered
 
 ## Try it
 
-Run the same prompt on a Claude lane and a GLM lane, then compare the first
-request of each in the Trace tab: same conversation, two shapes. Then open the
-response: the SSE events are there exactly as the server sent them.
-
-Next: [Inside Claude Code](07-claude-code-inside.md).
+- Run the same prompt on *Claude Opus 5.5 · API* and on *GLM-5.4 · Z.ai*, then
+  compare the first request of each in the **Trace** tab: one conversation, two
+  shapes.
+- Open the response to one of them. The events are there exactly as the server
+  sent them.

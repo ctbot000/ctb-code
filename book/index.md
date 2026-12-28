@@ -4,16 +4,15 @@ How large language models and AI coding agents work, from the first idea
 to the hard parts, told through what
 [CTB Code](https://github.com/ctbot000/ctb-code) shows when it runs them.
 
-Every chapter starts from something measured in a real run: a token stream,
-a timing, a bill, a bug an agent left behind. Each says where in the app to
-see it for yourself. The [guide](../docs/01-what-is-a-coding-agent.md) tells
-you how CTB Code works. This book tells you why models and agents behave as
-they do.
+Every chapter starts from something you can check: a token stream, a timing,
+a bill, a bug an agent left behind, or the code that does the work. Each says
+where in the app to see it for yourself. CTB Code is the example all the way
+through, so this is also the book on how CTB Code works.
 
 ## How it grows
 
 The book is written as CTB Code is used. Each run on the
-[scorecard](../docs/10-scorecard.md) is read for what it teaches. Every lesson
+[Scorecard](scorecard.md) is read for what it teaches. Every lesson
 goes into [Lessons from the runs](lessons.md) and into the chapter that
 explains it, which is written or extended for it. The chapters below
 without a link are still to come; a run will make the case for each.
@@ -21,12 +20,13 @@ without a link are still to come; a run will make the case for each.
 ## How to read it
 
 If the subject is new to you, read it in order: each chapter builds on the
-ones before. In CTB Code, open **CTB Code Internal** in the sidebar. There,
-links into the source open the code that is running, and links to the guide
-open the guide's chapter. On the web, the book is at
+ones before. If you came for the app, start with
+[What a coding agent is](what-is-a-coding-agent.md). In CTB Code, open
+**CTB Code Internal** in the sidebar. There, links into the source open the
+code that is running. On the web, the book is at
 <https://ctbot000.github.io/ctb-code/book/>.
 
-Most chapters have figures you can work: a tokenizer to type into, the
+Many chapters have figures you can work: a tokenizer to type into, the
 model's real choices to draw from, the run replayed under other rules. Each
 is drawn from the runs' recorded data, and says where its numbers came from.
 
@@ -57,20 +57,41 @@ dashed.
 
 ### Part II · From a model to an agent
 
-6. [Tool calls are text too](tool-calls.md): how a model asks to act, and
+6. [What a coding agent is](what-is-a-coding-agent.md): the program around
+   the model, and what each of the two does
+7. [The agent loop, step by step](the-agent-loop.md): what happens between
+   your message and the final answer, and what stops a turn
+8. [Tool calls are text too](tool-calls.md): how a model asks to act, and
    how a harness turns the asking into action
-7. [The budget of a turn](the-budget-of-a-turn.md): requests, time and
-   money, and why a model should know how much is left
-8. [Reasoning and effort](reasoning-and-effort.md): thinking tokens, what
-   they buy, what they cost, and how a model can spend a whole answer on them
-9. [Context for a long task](context-for-a-long-task.md): what to keep, what
-   to cut, and when to sum up instead
+9. [Tools](tools.md): the eight tools of CTB Code, and what each does to keep
+   the work safe and its results true
+10. [Permissions](permissions.md): who decides whether a call runs, and why
+    a rule for one command can let in another
+11. [The budget of a turn](the-budget-of-a-turn.md): requests, time and
+    money, and why a model should know how much is left
+12. [Reasoning and effort](reasoning-and-effort.md): thinking tokens, what
+    they buy, what they cost, and how a model can spend a whole answer on them
+13. [What fills the window](what-fills-the-window.md): what an agent sends
+    with every request, and what it does when there is no more room
+14. [Context for a long task](context-for-a-long-task.md): what to keep, what
+    to cut, and when to sum up instead
 
 - **Trust**: instructions a model finds in files, and whose it should follow
 
-### Part III · Judging the work
+### Part III · Inside the harnesses
 
-10. [Checking an agent's work](checking-the-work.md): read the diff, run the
+15. [Wire formats](wire-formats.md): one conversation in the formats of three
+    providers, as it leaves the machine
+16. [Inside Claude Code](inside-claude-code.md): how a program runs the real
+    Claude Code, and what it can see of it
+17. [How CTB Code is built](how-ctb-code-is-built.md): its processes, the way
+    of a token to the screen, and a map of the source
+
+### Part IV · Judging the work
+
+18. [Comparing models](comparing-models.md): a fair race, and how to tell what
+    the model did from what the harness did
+19. [Checking an agent's work](checking-the-work.md): read the diff, run the
     tests, have the agent use what it built, and what it took to finish one
     agent's feature
 
@@ -78,7 +99,9 @@ dashed.
   project
 - **Choosing a model**: size, price, speed and the work in front of you
 
-### Lessons
+### The runs
 
-11. [Lessons from the runs](lessons.md): every lesson so far, newest first,
+20. [Scorecard](scorecard.md): every scored run, with the scores of each lane's
+    model and harness and the reasons for them
+21. [Lessons from the runs](lessons.md): every lesson so far, newest first,
     with the run it came from and the chapter that explains it

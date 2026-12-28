@@ -68,11 +68,11 @@ test.js` to check."* (from CTB Code's live test, December 2026):
 | Claude Code harness · GLM-5.4 | Fixed it and ran the test: 3 requests, 4 tool calls, 40k tokens in (29k from cache), 314 out, $0.025, 18 s |
 
 Same model, two harnesses, and the Claude Code harness used more tokens: its
-prompt and tools are larger (see [The context window](05-context-window.md)).
+prompt and tools are larger ([What fills the window](what-fills-the-window.md)).
 On a task this small that is overhead; on large tasks its extra tools and
 skills earn their keep. One run proves little, since models are not
 deterministic: run a task a few times before drawing conclusions. The
-[Scorecard](10-scorecard.md) keeps the runs since, with each lane's model
+[Scorecard](scorecard.md) keeps the runs since, with each lane's model
 and harness scored.
 
 ## A fair race
@@ -83,7 +83,8 @@ and harness scored.
 - Remember what each model was asked to spend: effort levels, and how much
   each model thinks, change both quality and cost.
 - Lanes on the same model of your own work one after the other, so that each
-  one's time is its own ([One lane at a time](05-context-window.md)).
+  one's time is its own ([A model on your own
+  computer](a-model-on-your-computer.md)).
 - Prices are list prices from the date in each profile; the costs shown are
   estimates. Each request is priced on its own, since some models charge more
   for a long prompt: Haiku 5.5 takes five times as much for one of more than
@@ -126,4 +127,12 @@ The form fills in what follows from your choices: the window that goes with
 the engine, and the list price of a model that CTB Code knows. What you type
 yourself stays ([profiles.ts](../src/shared/profiles.ts)).
 
-Next: [How CTB Code is built](09-how-ctb-code-is-built.md).
+## Try it
+
+- Give *GLM-5.4 · Z.ai* and *Claude Code harness · GLM-5.4* the same small bug
+  to fix. It is one model in two harnesses, so what differs is the harness. The
+  line at the end of each turn has the requests, the tool calls, the tokens, the
+  cost and the time.
+- Open **Compare changes** to read the two diffs side by side.
+- If the run is worth keeping, [Scorecard](scorecard.md#adding-a-run) says how to
+  record it, so that it can be compared with the next one.

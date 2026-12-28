@@ -4,8 +4,8 @@ A model's **context window** is the most tokens it can take into account at
 once: the whole prompt plus the answer it writes. This chapter is about why
 there is a limit, what a model keeps for every token in the window, and
 how keeping it makes a long conversation affordable, until something
-changes near its start. The [guide](../docs/05-context-window.md) covers
-what fills CTB Code's window and what the app does when it is full.
+changes near its start. What fills an agent's window, and what CTB Code does
+when it is full, comes later ([What fills the window](what-fills-the-window.md)).
 
 ## What a model keeps for every token
 

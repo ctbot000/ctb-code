@@ -26,7 +26,7 @@ would have cost $0.144. It cost $0.029
 
 The cap is a safety stop: without one, a model that keeps calling tools
 would go on until something else gave out
-([the guide's Safety stops](../docs/02-the-agent-loop.md)). When the turn
+([The agent loop, step by step](the-agent-loop.md#safety-stops)). When the turn
 reaches it, the loop stops and tells you, and you can send *continue*
 ([Stopped after](../src/main/agent/loop.ts#Stopped%20after)).
 
@@ -37,7 +37,7 @@ used it up, all of it on thinking. The turn ended after two requests, with
 
 ## The first run hit the cap twice
 
-In the first run on the [scorecard](../docs/10-scorecard.md), both lanes
+In the first run on the [scorecard](scorecard.md), both lanes
 ended at the cap of 40 requests:
 
 - **GLM-5.4** had built the whole feature by then. Its 40th answer called

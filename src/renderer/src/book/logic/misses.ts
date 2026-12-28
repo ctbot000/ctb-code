@@ -1,6 +1,6 @@
 // The edits that ornith-1.5:9b got wrong on the streak-stickers task: both of
 // its edits in the second scored run, and those of the two tries by hand
-// after it (docs/10-scorecard.md). Each named a text the file does not have
+// after it (book/scorecard.md). Each named a text the file does not have
 // word for word. With each, the part of the file it was meant for, from
 // kids-world at d1c37af.
 
