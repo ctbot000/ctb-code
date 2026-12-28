@@ -12,13 +12,15 @@
 // markers back here, as the app does when it opens one. Node strips the types
 // of the TypeScript it imports (Node 22.18 or later). What stays out:
 // the engines' saved state, and personal details. Your home folder becomes
-// ~, your user name, host name and git email are replaced, and API keys and
+// ~, your user name, host name and git email are replaced, and so are the
+// addresses, names and key variables of servers of your own. API keys and
 // cookies in recorded HTTP headers are removed. So are the account, plan and
 // limits that Claude Code reports, and what your own slash commands are for.
 // A tool result can still hold anything a command printed, so read the file
 // before you publish it.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { homedir, hostname, tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,6 +30,8 @@ import { readTraceLog, savedTrace, traceLogPath } from '../src/main/trace-log.ts
 const SECRET_HEADERS = /^(authorization|proxy-authorization|x-api-key|api-key|cookie|set-cookie)$/i
 /** What Claude Code says of the login it runs under: who it is, its plan, and how much of it is used. */
 const ACCOUNT = /^(account|(stored_login_)?organization_?(uu)?id|account_?(uu)?id|credential_expires_at|rate_limit_info|coldResumeQuota)$/i
+/** Claude's thinking as only Anthropic can read it, in random letters. They mean nothing to a reader, and by chance spell a name. */
+const SEALED = /^(signature|encrypted_content)$/
 /** A command or skill from your own .claude folder or the project's, as Claude Code lists it. */
 const OWN_COMMAND = /\((project|user|local)\)$/
 
@@ -66,12 +70,24 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** The host in an address, without the brackets of an IPv6 one; '' when it is no address. */
+const hostOf = (url) => (URL.canParse(url) ? new URL(url).hostname.replace(/^\[|\]$/g, '') : '')
+const THIS_COMPUTER = /^(localhost|127\..*|::1|0\.0\.0\.0)$/
+/** An address in your own network, as no hosted API has one: a bare IP address, or a name that means nothing elsewhere. */
+const isPrivate = (host) => host !== '' && (isIP(host) > 0 || !host.includes('.') || /\.(local|lan|internal|home\.arpa|ts\.net)$/.test(host))
+
+/** The servers of your own that a session may name: those in Settings, and what else its lanes ran on. */
+export function ownServers(settings, profiles) {
+  const others = profiles.filter(({ baseUrl }) => isPrivate(hostOf(baseUrl ?? ''))).map(({ baseUrl, apiKeyEnv }) => ({ name: '', url: baseUrl, apiKeyEnv }))
+  return [...(settings.servers ?? []), ...others].filter(({ url }) => !THIS_COMPUTER.test(hostOf(url)))
+}
+
 /**
  * What to take out of every string: `replacements` ([text or pattern,
  * replacement], most specific first), and the plain `needles` that must not
  * be left anywhere afterwards.
  */
-export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email } = {}) {
+export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email, servers = [] } = {}) {
   if (email === undefined) {
     try {
       email = execFileSync('git', ['config', '--global', 'user.email'], { encoding: 'utf8' }).trim()
@@ -94,6 +110,15 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
     replacements.push([new RegExp(`\\b${escapeRegExp(user)}\\b`, 'g'), 'user'])
     needles.push(user)
   }
+  for (const { name, url, apiKeyEnv } of servers) {
+    // A lane's folder and branch begin with the start of its name (slug in workspace.ts).
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)
+    for (const [text, replacement] of [[hostOf(url), 'own-server'], [apiKeyEnv, 'OWN_SERVER_KEY'], [name, 'Own server'], [slug, 'own-server']]) {
+      if (!text) continue
+      replacements.push([new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(text)}(?![A-Za-z0-9])`, 'g'), replacement])
+      needles.push(text)
+    }
+  }
   return { replacements, needles }
 }
 
@@ -112,6 +137,7 @@ export function leftover(text, needles) {
 /** A deep copy of `value` with personal details replaced, and secret headers and account details removed. */
 export function scrub(value, replacements, key = '') {
   if (ACCOUNT.test(key) && value != null) return '[removed]'
+  if (SEALED.test(key) && value) return '[removed]'
   if (typeof value === 'string') {
     if (SECRET_HEADERS.test(key)) return /^bearer /i.test(value) ? 'Bearer [removed]' : '[removed]'
     let text = value
@@ -157,15 +183,17 @@ function main() {
     diffs[lane.snapshot.id] = diff ?? { stat: "(This lane's workspace was gone when the session was recorded, so its changes are not included.)", patch: '' }
   }
 
-  let maxStepsPerTurn = 40 // the app's default (settings.ts)
+  let settings = {}
   try {
-    maxStepsPerTurn = JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')).maxStepsPerTurn ?? maxStepsPerTurn
+    settings = JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'))
   } catch {
     /* no settings saved: defaults */
   }
+  const maxStepsPerTurn = settings.maxStepsPerTurn ?? 40 // the app's default (settings.ts)
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
-  const { replacements, needles } = personalDetails()
+  const servers = ownServers(settings, saved.lanes.map((lane) => lane.snapshot.profile))
+  const { replacements, needles } = personalDetails({ servers })
   const log = readTraceLog(traceLogPath(file))
   const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }, log), replacements))
   // Belt and braces: nothing personal may survive, not even inside a word.

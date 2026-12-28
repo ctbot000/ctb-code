@@ -97,7 +97,9 @@ describe('export-session.mjs', () => {
                   ]
                 }
               },
-              { id: 't4', seq: 4, at: 4, kind: 'protocol', title: 'rate_limit_event', data: { rate_limit_info: { utilization: 0.36 } } }
+              { id: 't4', seq: 4, at: 4, kind: 'protocol', title: 'rate_limit_event', data: { rate_limit_info: { utilization: 0.36 } } },
+              // Random letters, which spell the user name by chance: that is no reason to stop.
+              { id: 't5', seq: 5, at: 5, kind: 'protocol', title: 'assistant', data: { content: [{ type: 'thinking', thinking: 'Hm.', signature: `Eq${user.toUpperCase()}x9` }] } }
             ]
           }),
           workdir: { path: laneDir, isolation: 'worktree', isGitRepo: true, branch: 'ctb/lane', baseCommit: base },
@@ -140,10 +142,41 @@ describe('export-session.mjs', () => {
         { name: 'compact', description: 'Clear the history (keeps a summary)' }
       ]
     })
+    expect(recording.session.lanes[0]!.trace[4]!.data).toEqual({ content: [{ type: 'thinking', thinking: 'Hm.', signature: '[removed]' }] })
     expect(recording.diffs['l1']!.stat).toContain('2 files changed')
     expect(recording.diffs['l1']!.patch).toContain('+two')
     expect(recording.diffs['l1']!.patch).toContain('new.txt')
     expect(recording.diffs['l2']!.stat).toContain('workspace was gone')
+  })
+
+  it('names no server of your own: not its address, its name, or the variable of its key', () => {
+    const settings = { servers: [{ id: 'a', name: 'Office Mac 2', url: 'http://192.168.7.7:8000', apiKeyEnv: 'OFFICE_KEY' }] }
+    const own = { ...DEFAULT_PROFILES[1]!, label: 'Office Mac 2 · qwen', baseUrl: 'http://192.168.7.7:8000/v1', apiKeyEnv: 'OFFICE_KEY' }
+    const typed = { ...DEFAULT_PROFILES[1]!, label: 'Another', baseUrl: 'http://den.local:1234/v1', apiKeyEnv: 'DEN_KEY' }
+    const here = { ...DEFAULT_PROFILES[1]!, label: 'Local', baseUrl: 'http://127.0.0.1:11434' }
+    const trace = ['POST 192.168.7.7:8000/v1', 'POST den.local:1234/v1', 'POST 127.0.0.1:11434/api/chat'].map((title, i) => ({ id: `t${i}`, seq: i + 1, at: 1, kind: 'request' as const, title }))
+    const saved = {
+      ...{ version: 1, id: 's2', title: 'Servers', folder: '/p', createdAt: 1, updatedAt: 2 },
+      lanes: [
+        { snapshot: lane('l1', '/w/office-mac-2-qwen-l1', { profile: own, trace }), workdir: {}, engineState: null },
+        { snapshot: lane('l2', '/w/another-l2', { profile: typed, items: [{ kind: 'notice', id: 'i1', level: 'info', text: 'This lane takes its turn after Office Mac 2 · qwen.' }] }), workdir: {}, engineState: null },
+        { snapshot: lane('l3', '/w/local-l3', { profile: here }), workdir: {}, engineState: null }
+      ]
+    }
+    const data = join(root, 'data')
+    mkdirSync(data)
+    writeFileSync(join(data, 'settings.json'), JSON.stringify(settings))
+    writeFileSync(join(root, 's2.json'), JSON.stringify(saved))
+    execFileSync('node', ['scripts/export-session.mjs', join(root, 's2.json'), 'servers', '--out', data], { env: { ...process.env, CTB_CODE_USER_DATA: data }, stdio: 'pipe' })
+
+    const text = readFileSync(join(data, 'servers.json'), 'utf8')
+    expect(text).not.toMatch(/office|192\.168|den\.local|DEN_KEY/i)
+    const [first, second, third] = (JSON.parse(text) as Recording).session.lanes
+    expect(first!.profile).toMatchObject({ label: 'Own server · qwen', baseUrl: 'http://own-server:8000/v1', apiKeyEnv: 'OWN_SERVER_KEY' })
+    expect(first!.workdir).toBe('/w/own-server-qwen-l1')
+    expect(first!.trace.map((e) => e.title)).toEqual(['POST own-server:8000/v1', 'POST own-server:1234/v1', 'POST 127.0.0.1:11434/api/chat'])
+    expect(second!.items).toEqual([expect.objectContaining({ text: 'This lane takes its turn after Own server · qwen.' })])
+    expect(third!.profile.baseUrl).toBe('http://127.0.0.1:11434')
   })
 })
 
