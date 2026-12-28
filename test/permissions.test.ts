@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PermissionResponse } from '@shared/types'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { bashTool } from '../src/main/tools/bash'
-import { editTool, readTool } from '../src/main/tools/files'
+import { editTool, readTool, writeTool } from '../src/main/tools/files'
 import { plainWords } from '../src/main/tools/read-only'
 import { grepTool } from '../src/main/tools/search'
-import type { ToolContext } from '../src/main/tools/types'
+import { FileState, type ToolContext } from '../src/main/tools/types'
 
 const answer = (decision: PermissionResponse['decision']) => async () => ({ requestId: 'r', decision })
 const never = async (): Promise<PermissionResponse> => {
@@ -52,6 +52,72 @@ describe('PermissionGate', () => {
     const accept = new PermissionGate('acceptEdits')
     expect((await accept.check(editTool, { file_path: 'a', old_string: 'x', new_string: 'y' }, never)).allow).toBe(true)
     expect((await accept.check(bashTool, { command: 'make' }, answer('deny'))).allow).toBe(false)
+  })
+})
+
+describe('an edit to one of git’s own files', () => {
+  const edit = (file_path: string) => ({ file_path, old_string: 'x', new_string: 'y' })
+  const lane = () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'ctb-git-'))
+    const env = { PATH: process.env['PATH'], GIT_CONFIG_GLOBAL: '/dev/null' }
+    return { cwd, signal: new AbortController().signal, fileState: new FileState(), maxResultChars: 5000, readChars: 5000, env, setTodos: () => {} } satisfies ToolContext
+  }
+
+  it('asks in “Auto-accept edits”, too', async () => {
+    const runs = async (path: string) => (await new PermissionGate('acceptEdits').check(editTool, edit(path), answer('deny'))).allow
+    for (const path of ['.git/config', '.git', './.git/hooks/pre-commit', 'src/../.git/config', '/lane/.git/config', '.GIT/config', 'sub/.git/config', 'HEAD', 'sub/head']) {
+      expect(await runs(path), path).toBe(false)
+    }
+    for (const path of ['src/app.ts', '.gitignore', '.github/workflows/test.yml', 'git/config', 'config', 'HEAD.md', 'src/Head/index.tsx', 'src/overhead']) {
+      expect(await runs(path), path).toBe(true)
+    }
+  })
+  it('takes an “always allow” of its own, for that file', async () => {
+    const gate = new PermissionGate('default')
+    await gate.check(editTool, edit('src/app.ts'), answer('allow_always'))
+    expect([...gate.rules]).toEqual(['Edit'])
+    expect((await gate.check(editTool, edit('src/other.ts'), never)).allow).toBe(true)
+    expect((await gate.check(editTool, edit('.git/config'), answer('deny'))).allow).toBe(false)
+    await gate.check(editTool, edit('.git/config'), answer('allow_always'))
+    expect([...gate.rules]).toEqual(['Edit', 'Edit(.git/config)'])
+    expect((await gate.check(editTool, edit('.git/config'), never)).allow).toBe(true)
+    expect((await gate.check(editTool, edit('.git/hooks/pre-commit'), answer('deny'))).allow).toBe(false)
+  })
+  it('is refused where the path hides it, since the gate goes by the path', async () => {
+    const ctx = lane()
+    mkdirSync(join(ctx.cwd, '.git'))
+    symlinkSync('.git', join(ctx.cwd, 'link'))
+    for (const file_path of ['link/config', 'HEAD/', 'HEAD/.']) {
+      expect((await new PermissionGate('acceptEdits').check(writeTool, { file_path, content: 'x' }, never)).allow, file_path).toBe(true)
+      await expect(writeTool.run({ file_path, content: 'x' }, ctx), file_path).rejects.toThrow("one of git's own files")
+    }
+    // A link to a file that is not there yet would make it.
+    symlinkSync('HEAD', join(ctx.cwd, 'notes'))
+    symlinkSync('../outside.txt', join(ctx.cwd, 'out'))
+    for (const file_path of ['notes', 'out']) await expect(writeTool.run({ file_path, content: 'x' }, ctx), file_path).rejects.toThrow('is a link to a file that does not exist')
+    expect(readdirSync(ctx.cwd).sort()).toEqual(['.git', 'link', 'notes', 'out'])
+    expect(readdirSync(join(ctx.cwd, '.git'))).toEqual([])
+    expect(existsSync(join(ctx.cwd, '../outside.txt'))).toBe(false)
+  })
+  it('could make the next git status run a program, with a .git or without', async () => {
+    const config = '[core]\n\trepositoryformatversion = 0\n\tworktree = WORKTREE\n\tfsmonitor = "touch ran; false"\n'
+    /** Writes a repository that names a program, as far as the answer lets it, and looks at its status. */
+    const ran = async (at: string, decision: PermissionResponse['decision']) => {
+      const ctx = lane()
+      const gate = new PermissionGate('acceptEdits')
+      const files = { HEAD: 'ref: refs/heads/main\n', config: config.replace('WORKTREE', at ? '..' : '.'), 'objects/x': '', 'refs/x': '' }
+      for (const [name, content] of Object.entries(files)) {
+        const input = { file_path: at + name, content }
+        if ((await gate.check(writeTool, input, answer(decision))).allow) await writeTool.run(input, ctx)
+      }
+      expect((await gate.check(bashTool, { command: 'git status' }, never)).allow).toBe(true)
+      await bashTool.run({ command: 'git status' }, ctx)
+      return existsSync(join(ctx.cwd, 'ran'))
+    }
+    for (const at of ['.git/', '']) {
+      expect(await ran(at, 'allow'), `allowed, at "${at}"`).toBe(true)
+      expect(await ran(at, 'deny'), `denied, at "${at}"`).toBe(false)
+    }
   })
 })
 

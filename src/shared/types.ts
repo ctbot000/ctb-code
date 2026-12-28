@@ -68,7 +68,7 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermiss
 
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
   { id: 'default', label: 'Ask permissions', hint: 'Reads run freely; edits and commands ask first.' },
-  { id: 'acceptEdits', label: 'Auto-accept edits', hint: 'File edits inside the workspace run without asking.' },
+  { id: 'acceptEdits', label: 'Auto-accept edits', hint: 'File edits inside the workspace run without asking, except to git’s own files.' },
   { id: 'plan', label: 'Plan mode', hint: 'Read-only: the agent may look, then must propose a plan.' },
   { id: 'bypassPermissions', label: 'Bypass permissions', hint: 'Everything runs without asking. Use with care.' }
 ]

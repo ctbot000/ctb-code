@@ -16,6 +16,7 @@ const CALLS: Array<{ label: string; call: Call }> = [
   { label: 'find -delete', call: { tool: 'Bash', target: 'find . -name "*.log" -delete' } },
   { label: 'Read a file', call: { tool: 'Read', target: 'src/app.ts' } },
   { label: 'Edit a file', call: { tool: 'Edit', target: 'src/app.ts' } },
+  { label: 'Edit git’s settings', call: { tool: 'Edit', target: '.git/config' } },
   { label: 'Open a page', call: { tool: 'OpenPage', target: 'index.html' } }
 ]
 

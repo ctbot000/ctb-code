@@ -4,7 +4,7 @@ import { createTwoFilesPatch } from 'diff'
 import { z } from 'zod'
 import { editMiss, strayNote, withoutStraySpaces } from '@shared/closest-text'
 import type { ToolDisplay } from '@shared/types'
-import { displayPath, resolveInside } from './paths'
+import { displayPath, resolveForEdit, resolveInside } from './paths'
 import { clip, ToolError, type Tool, type ToolContext } from './types'
 
 // Read, Write and Edit: the three file tools, modelled on Claude Code's.
@@ -209,7 +209,7 @@ export const writeTool: Tool<z.infer<typeof WriteInput>> = {
   permissionTarget: (input) => input.file_path,
   fileText: ['content'],
   async run(input, ctx) {
-    const path = resolveInside(ctx.cwd, input.file_path)
+    const path = resolveForEdit(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
     await requireFreshRead(ctx, path, shown)
     let before = ''
@@ -248,7 +248,7 @@ export const editTool: Tool<z.infer<typeof EditInput>> = {
   permissionTarget: (input) => input.file_path,
   fileText: ['old_string', 'new_string'],
   async run(input, ctx) {
-    const path = resolveInside(ctx.cwd, input.file_path)
+    const path = resolveForEdit(ctx.cwd, input.file_path)
     const shown = displayPath(ctx.cwd, path)
     if ((await mtimeOf(path)) === null) throw new ToolError(`${shown} does not exist. Use Write to create it.`)
     await requireFreshRead(ctx, path, shown)

@@ -411,6 +411,12 @@ test("the book's figures run the app's own code, within the page's content polic
   await expect(gate.getByText('It runs: read-only command')).toBeVisible()
   await gate.getByRole('button', { name: 'Delete one' }).click()
   await expect(gate.getByText('It waits for you: Run this command?')).toBeVisible()
+  // Where edits run, one to git's own files waits all the same.
+  await gate.getByRole('radio', { name: 'Auto-accept edits' }).click()
+  await gate.getByRole('button', { name: 'Edit a file' }).click()
+  await expect(gate.getByText('It runs: auto-accept edits')).toBeVisible()
+  await gate.getByRole('button', { name: 'Edit git’s settings' }).click()
+  await expect(gate.getByText('It waits for you: Edit .git/config? It can make git run a program.')).toBeVisible()
   await gate.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/10-book-permission-gate.png' })
   expect(await refused.jsonValue()).toEqual([])

@@ -107,7 +107,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | [shared/prompt-size.ts](../src/shared/prompt-size.ts) | how many tokens the next prompt will be, from the server's count of the last one |
 | [shared/clip.ts](../src/shared/clip.ts) | how a tool result too long for the window is cut, with a note of how much is missing |
 | [shared/closest-text.ts](../src/shared/closest-text.ts) | an Edit that is not quite right: put right where only the spaces around the text are wrong, else answered with the closest text in the file |
-| [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate |
+| [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate; [read-only.ts](../src/main/tools/read-only.ts) and [git-files.ts](../src/main/tools/git-files.ts) tell it which commands only look, and which edits are not like others |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
 | [main/agent/pages.ts](../src/main/agent/pages.ts) | the web pages a lane changed, and nobody has opened since |

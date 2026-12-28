@@ -13,7 +13,7 @@ export const QUESTIONS = [
   'Is it in “Plan mode”?',
   'Does an “always allow” rule match?',
   'Is it a read-only shell command?',
-  '“Auto-accept edits”, and this is an edit?',
+  '“Auto-accept edits”, and an edit, but not to git’s own files?',
   'None of these: ask you'
 ] as const
 

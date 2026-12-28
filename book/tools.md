@@ -115,7 +115,9 @@ note as the text to write gets an error, and the file stays as it was
 Every path is resolved against the lane's working directory, following
 symlinks, and refused if it ends up outside
 ([paths.ts](../src/main/tools/paths.ts)). `../../etc/passwd` does not work, and
-neither does a symlink inside the project that points elsewhere.
+neither does a symlink inside the project that points elsewhere. A symlink to a
+file that is not there yet is refused as well, since writing to it would make
+that file, wherever it is.
 
 ## Results are for the model
 

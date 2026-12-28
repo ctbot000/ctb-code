@@ -10,7 +10,7 @@ CTB Code's gate asks the same questions as Claude Code, in this order:
  3. Is the lane in "Plan mode"?                    → deny anything that changes things
  4. Does an "always allow" rule match?             → allow
  5. Is it a read-only shell command (ls, git log)? → allow
- 6. "Auto-accept edits", and this is an edit?      → allow
+ 6. "Auto-accept edits", and this is an edit?      → allow, except to git's own files
  7. Otherwise                                      → ask you, and wait
 ```
 
@@ -27,7 +27,7 @@ nothing but the lane's folder ([Tools](tools.md) has more on it).
 | Mode | Reads | Edits | Commands |
 |---|---|---|---|
 | Ask permissions | run | ask | ask (read-only ones run) |
-| Auto-accept edits | run | run | ask (read-only ones run) |
+| Auto-accept edits | run | run (ask for git's own files) | ask (read-only ones run) |
 | Plan mode | run | refused | refused |
 | Bypass permissions | run | run | run |
 
@@ -89,6 +89,24 @@ an option, and ran each file it searched as a script, even in *Plan mode*. Now a
 `--` comes before the path, which says that no more options follow
 ([search.ts](../src/main/tools/search.ts#After%20%60--%60%20it%20is%20a%20path)).
 
+## Git's own files
+
+An edit can end in a command. git's settings may name programs: with the line
+`fsmonitor = ./x.sh` in `.git/config`, the next `git status` runs `x.sh`. And
+`git status` only looks, so nobody would be asked, neither about the edit nor
+about the command.
+
+So *Auto-accept edits* still asks about every file in a `.git`, and about every
+file called `HEAD` ([git-files.ts](../src/main/tools/git-files.ts#isGitFile)).
+That second rule is for folders without a `.git`. A `HEAD`, an `objects` and a
+`refs` are enough for git to take a folder for a repository, and then it reads
+the `config` next to them.
+
+"Always allow" for all edits leaves these files out. On their own card it stands
+for that one file. The gate knows them by the path that the model wrote, so a
+path that leads to one by another name, such as a link to `.git`, is refused
+([paths.ts](../src/main/tools/paths.ts#resolveForEdit)).
+
 ## Secrets stay out of commands
 
 Commands the model runs get an environment with API keys and tokens removed
@@ -100,7 +118,10 @@ keys to repeat back, or to leak through a tool call to the web.
 Claude Code has its own rules engine (settings files, per-tool rules,
 hooks). When its rules say *ask*, it sends a `can_use_tool` request to the
 program driving it. Here that is CTB Code, which shows the same permission
-card ([Inside Claude Code](inside-claude-code.md)).
+card ([Inside Claude Code](inside-claude-code.md)). Its *Auto-accept edits*
+leaves out git's files, too, and more: the [protected
+paths](https://code.claude.com/docs/en/permission-modes#protected-paths) include
+`.vscode`, `.husky` and the shell's startup files.
 
 ## Try it
 
