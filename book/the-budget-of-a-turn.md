@@ -132,10 +132,40 @@ have learned, and take the first step in the same answer
 A budget can say when to stop. To make a model start, ask for a step that it
 can take now.
 
+## A stop that holds everywhere
+
+The cap was a rule of CTB Code's own loop. In the fifth run ornith was also at
+work in Claude Code's harness, and there it was at its 60th request, after 142
+minutes, when the lane was stopped by hand. It had not written a line ([Context
+for a long task](context-for-a-long-task.md) tells why). On the loop its turn
+had ended at 40, with a summary.
+
+Nobody had told Claude Code of a cap. It has a setting for one, `maxTurns`, and
+a lane now hands it the number from Settings. Does it count what it should? We
+tried it with the real Claude Code, on a server that only plays a model:
+
+| Tried | What happened |
+|---|---|
+| A limit of 8, and a window so small that it had to sum up on the way | It stopped after 8 requests. The two summaries were not counted |
+| A limit of 4, then *continue* | It stopped after 4, and after 4 more |
+| A limit of 4, and a subagent that never finishes | The subagent made 67 requests, and went on |
+
+A **subagent** is a second conversation that Claude Code starts for a part of
+the work. The limit does not reach it, though its requests take the same time
+and money. So the lane counts its requests itself. At the limit it stops the
+subagent alone, and the main conversation goes on with what it has
+([onSubagent](../src/main/engines/claude-agent-sdk.ts#private%20onSubagent)).
+
+One thing is still different. CTB Code's loop tells the model how many requests
+are left. In Claude Code the turn just stops, and the model has no say in how
+it ends.
+
 ## Try it
 
 - In Settings, *Max model requests per message* sets the cap. Try a low
   one on a big task and read the last answer.
+- Give a Claude Code lane the same low number. It stops there, and *continue*
+  gives it as many again.
 - Search the Trace tab for *Reminder* to see each one as the model read it.
 - Compare a lane's last answer with its diff. Does the summary say
   everything the diff does?

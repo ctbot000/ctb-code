@@ -167,6 +167,37 @@ If that fails, too, it waits: 15 seconds, then 30
 prompt of 28,000 tokens failed. The lane shortened it, waited 5 seconds, and the
 33 requests from there on all went through.
 
+How much room there is changes from day to day, with whatever else runs on that
+computer. In the turn above it was 28,000 tokens. In the fifth run, a day
+later, the lane was down to 22,658 at its seventh request. It made do with
+that. Claude Code cannot. With 16,384 tokens set aside for an answer, it needs
+a window of 53,248 to get any work done
+([smallestWindow](../src/main/engines/claude-code-lane.ts#export%20function%20smallestWindow)).
+
+## An error that looks like an answer
+
+That run also had Qwen in Claude Code's harness, on the same server. The lane
+ended after five minutes, and was shown as done. Its last answer is a long
+thought on what a speed game might be, and it ends like this:
+
+```text
+Actually, OK — there's one more angle I haven't considered: maybe the user is a
+Korean speaker and "speed game" is
+
+[Error: Request aborted during generation: process memory limit exceeded …]
+```
+
+The server had run out of memory in the middle of the answer. By then it had
+sent the first part, and could no longer refuse the request. So it wrote the
+error into the answer, as text, and closed the answer as if it were complete.
+Claude Code took it for the model's last word: no tool call, so the turn is
+over, and all went well.
+
+CTB Code's own loop knows how this server words it, and takes it for an error.
+Its Claude Code lanes do not yet. So when a lane on a server of your own ends
+early, read the last lines of its last answer. An answer that stops in the
+middle of a sentence was not the model's idea.
+
 ## Local or hosted
 
 From that one run:

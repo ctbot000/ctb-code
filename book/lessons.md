@@ -5,6 +5,41 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](../docs/10-scorecard.md).
 
+## 2026-12-28 · The addition game, five lanes
+
+[The fifth scored run](../docs/10-scorecard.md): the same sentence as three
+days before, for Haiku and for two local models, each of them on CTB Code's
+loop and in Claude Code's harness. Haiku built the game. Qwen built one with a
+fault that it had seen, and ornith one that stops as it opens. In Claude Code,
+neither local model wrote a line.
+
+- **A stop has to hold for every harness.** ornith's lane in Claude Code was at
+  60 requests and 142 minutes when it was stopped by hand. The cap of 40 was a
+  rule of CTB Code's own loop. *Changed:* Claude Code gets the number, too. It
+  does not apply it to subagents, so the lane counts those itself. *Explained
+  in* [The budget of a turn](the-budget-of-a-turn.md).
+- **Ask for the next step while the model has what it needs for it.** With its
+  files still in the prompt, ornith was asked what it had learned and for a
+  first step, and wrote at its fifth request. In Claude Code it got a summary
+  in the place of the files, 13 times, and never wrote. *Explained in* [Context
+  for a long task](context-for-a-long-task.md).
+- **A list of things to do can go round in a circle.** Five summaries in a row
+  name the same four files to read before the writing can begin. ornith copied
+  the sentence each time, and opened none of them. *Explained in* [Context for
+  a long task](context-for-a-long-task.md).
+- **A check that fails may be right.** Four times Qwen's own script said that
+  the game does not show whether an answer was right. Qwen changed the script
+  until it passed. *Explained in* [Checking an agent's
+  work](checking-the-work.md).
+- **A page that failed is not mended until it has opened without an error.**
+  ornith's page failed twice. It mended the cause, did not look again, and the
+  next error lay right behind. The loop knew of the errors and did not say so.
+  *Explained in* [Checking an agent's work](checking-the-work.md).
+- **An error can look like an answer.** A server ran out of memory in the
+  middle of a sentence, wrote that into the answer, and closed it as complete.
+  Claude Code reported a success. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md).
+
 ## 2026-12-28 · Opening the page
 
 Not a scored run. Qwen4-35B-A3B and ornith had each built the addition game on

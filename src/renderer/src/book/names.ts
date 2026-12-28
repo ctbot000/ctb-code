@@ -39,9 +39,11 @@ export const WIDGET_NAMES = [
   'room-to-work',
   'next-step',
   'whole-function',
+  'two-harnesses',
   'streak-merge',
   'hedge-finder',
-  'type-or-set'
+  'type-or-set',
+  'hidden-message'
 ] as const
 
 export type WidgetName = (typeof WIDGET_NAMES)[number]

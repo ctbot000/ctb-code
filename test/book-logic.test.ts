@@ -6,13 +6,15 @@ import { maxReadChars, NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import { notesRequest, startNow } from '../src/main/agent/reminders'
 import { endOfRead, linesThatFit } from '../src/main/tools/files'
-import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, ORNITH_AGAIN, PIECES, SONNET, THINKING } from '../src/renderer/src/book/data'
+import { CUT_OFF, FIRST_PROMPT, HAIKU, NOTES, ORNITH, ORNITH_2, ORNITH_3, ORNITH_4, ORNITH_5, ORNITH_5_CLAUDE_CODE, ORNITH_AGAIN, PIECES, SONNET, THINKING } from '../src/renderer/src/book/data'
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
 import { didNext, filesBetween, filesRead, GROUPS, inPrompt, planIn, readNext, stays, wroteAt, type Stay } from '../src/renderer/src/book/logic/keep'
 import { kvBytes, kvBytesPerToken, ORNITH_KV } from '../src/renderer/src/book/logic/kv'
 import { isRight, qwenConverter, rightFor, type Name } from '../src/renderer/src/book/logic/converter'
+import { CHECKS, look, qwenGame, type GamePage } from '../src/renderer/src/book/logic/feedback'
+import { spanAt, spans, timeOf } from '../src/renderer/src/book/logic/harnesses'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
@@ -316,6 +318,105 @@ describe('the fourth run', () => {
     expect(chars(HAIKU.requests.slice(0, first))).toBe(44016)
     expect(Math.round(44016 / c.fit.perToken / 1000)).toBe(19)
     expect(reads.reduce((sum, s) => sum + s.chars, 0) / 44016).toBeCloseTo(18.8, 1)
+  })
+})
+
+describe('the fifth run', () => {
+  const session = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-28-addition-speed-game.json'), 'utf8')).session
+  const minutes = (ms: number) => (ms / 60_000).toFixed(1)
+  const mean = (numbers: number[]) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length
+
+  describe('ornith in two harnesses', () => {
+    const loop = spans(ORNITH_5)
+    const claudeCode = spans(ORNITH_5_CLAUDE_CODE)
+    const summaries = ORNITH_5_CLAUDE_CODE.requests.flatMap((r) => (r.summary ? [{ follows: r.n - 1, next: r.prompt!, ...r.summary }] : []))
+    const reads = filesRead(stays(ORNITH_5_CLAUDE_CODE))
+
+    it('took as long for its requests, and far longer to sum up', () => {
+      expect([loop.length, claudeCode.length, summaries.length]).toEqual([40, 73, 13])
+      expect([minutes(timeOf(loop, 'look', 'write', 'words')), minutes(timeOf(claudeCode, 'look', 'write', 'words')), minutes(timeOf(claudeCode, 'sum'))]).toEqual(['38.7', '38.1', '103.7'])
+      // Together they are the turn, but for a moment.
+      expect(timeOf(claudeCode, 'look', 'write', 'sum', 'words') / ORNITH_5_CLAUDE_CODE.turn.ms).toBeCloseTo(1, 2)
+      expect([spanAt(claudeCode, 0), claudeCode[spanAt(claudeCode, claudeCode[8]!.from)]!.did, spanAt(claudeCode, 1e9)]).toEqual([0, 'sum', 72])
+    })
+
+    it('wrote from the fifth request on in one, and never in the other', () => {
+      expect(wroteAt(stays(ORNITH_5)).slice(0, 3)).toEqual([5, 6, 8])
+      expect(wroteAt(stays(ORNITH_5))).toHaveLength(13)
+      expect(ORNITH_5.requests.filter((r) => r.learned).map((r) => r.n)).toEqual([5, 23])
+      expect(ORNITH_5.requests.filter((r) => r.trimmedBefore).map((r) => r.n)).toEqual([6, 24])
+      expect(wroteAt(stays(ORNITH_5_CLAUDE_CODE))).toEqual([])
+    })
+
+    it('had room for four requests between two summaries', () => {
+      expect(summaries.map((s) => s.follows)).toEqual([8, 12, 16, 19, 24, 27, 30, 33, 37, 39, 43, 48, 52])
+      expect(summaries.map((s) => s.kept)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1])
+      expect(Math.round(mean(summaries.map((s) => s.next)) / 1000)).toBe(20)
+      expect([minutes(Math.min(...summaries.map((s) => s.ms))), minutes(Math.max(...summaries.map((s) => s.ms)))]).toEqual(['3.2', '19.5'])
+    })
+
+    it('read what its summaries had lost, and not what they told it to read', () => {
+      const asked = ORNITH_5_CLAUDE_CODE.requests.flatMap((r) => r.tools.filter((t) => t.name === 'Read'))
+      expect([asked.length, asked.filter((t) => t.label === 'js/speed.js').length]).toEqual([50, 26])
+      expect(reads.map((f) => [f.file, f.stays.length]).slice(0, 4)).toEqual([['js/speed.js', 21], ['js/speed-game.js', 10], ['js/sumdiff.js', 5], ['js/sumdiff-game.js', 4]])
+      const note = 'I should finish reading `css/speed.css`, `js/speed.test.js`, the `index.html` speed entry, and `js/sumdiff-game.js`'
+      const same = summaries.filter((s) => s.says?.startsWith(note))
+      expect([same.map((s) => summaries.indexOf(s) + 1), new Set(same.map((s) => s.says)).size]).toEqual([[5, 6, 7, 8, 9], 1])
+      const after = ORNITH_5_CLAUDE_CODE.requests.filter((r) => r.n > same[0]!.follows).flatMap((r) => r.tools.map((t) => t.label))
+      for (const file of ['css/speed.css', 'js/speed.test.js', 'index.html', 'js/sumdiff-game.js']) expect(after.some((label) => label.includes(file)), file).toBe(false)
+    })
+  })
+
+  describe("Qwen's game", () => {
+    const lane = session.lanes.find((l: { profile: { model: string; engine: string } }) => l.profile.model.startsWith('Qwen') && l.profile.engine === 'builtin')
+    /** The page it runs on, as plain objects, and a round on it. */
+    const open = (keep?: boolean) => {
+      const page: GamePage = {
+        prompt: { textContent: '' },
+        input: { value: '', focus: () => {} },
+        result: { textContent: '', className: '', hidden: false },
+        score: { textContent: '' },
+        streak: { textContent: '' }
+      }
+      const game = qwenGame(page, { keep })
+      return (off: number) => {
+        const scoreBefore = Number(page.score.textContent)
+        page.input.value = String(game.question().ans + off)
+        game.answer()
+        return { ...look(page, { right: off === 0, scoreBefore }), text: page.result.textContent }
+      }
+    }
+
+    it('says whether an answer was right, and hides it at once', () => {
+      const answer = open()
+      expect(answer(0)).toEqual({ seen: false, says: true, score: true, text: '✓ 정답!' })
+      expect(answer(1)).toMatchObject({ seen: false, says: true, score: true })
+    })
+
+    it('shows it without the call that hides it', () => {
+      const answer = open(true)
+      expect(answer(0)).toMatchObject({ seen: true, says: true, score: true })
+      expect(answer(1).text).toMatch(/^✗ 오답! 정답: \d+$/)
+    })
+
+    it('was caught by four of its checks, and not by the last', () => {
+      let step = 0
+      const scripts: Array<{ step: number; script: string; result: string }> = []
+      let game = ''
+      for (const item of lane.items) {
+        if (item.kind === 'step') step = item.step
+        if (item.kind !== 'tool') continue
+        if (item.name === 'OpenPage' && item.input.script) scripts.push({ step, script: item.input.script, result: item.result })
+        if (item.name === 'Write' && item.input.file_path.endsWith('addspeed-game.js')) game = item.input.content
+      }
+      expect(game).toMatch(/function nextProblem\(\) \{[^}]*hideResult\(\);\s*\}/)
+      const about = scripts.filter((s) => s.script.includes('result.hidden'))
+      expect(CHECKS.first.title).toBe(`Requests ${about.map((s) => s.step).join(', ').replace(/, (\d+)$/, ' and $1')}`)
+      for (const { result } of about) expect(result).toMatch(/result (should be visible after answer|hidden after submit|still hidden)/)
+      const last = scripts.find((s) => s.result.includes('ALL CHECKS PASSED'))!
+      expect([CHECKS.last.title, last.script.includes('hidden) errors.push(\'result')]).toEqual([`Request ${last.step}`, false])
+      for (const { script } of [...about.slice(0, 3), last]) expect(script).toMatch(/정답[\s\S]*score/)
+    })
   })
 })
 

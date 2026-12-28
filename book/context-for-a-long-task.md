@@ -337,7 +337,10 @@ local model the third:
   rest. CTB Code's `Read` did that until this run. The next part tells how it
   stopped.
 - **Take out what can be looked up**, the files that the model wrote included.
-  In a small window they can be most of the prompt, as the last part shows.
+  In a small window they can be most of the prompt, as a later part shows.
+- **Ask for the next step while the model has what it needs for it.** A summary
+  says what comes next, and takes away what it takes to do it. The last part
+  shows both ways side by side.
 - **Try a cure on the moments that need it**, and on more than one. Send the
   recorded request again with the cure in it, and look at the next step.
 
@@ -436,6 +439,67 @@ has none. That was not the trim's doing: the script was the newest file, so all 
 it was in the prompt when Qwen wrote the page. With that one name added, the game
 plays. It is one turn against one, so some of the difference may be chance.
 
+## One model, two harnesses
+
+On 28 December ornith got the addition game twice more: on CTB Code's loop as
+it is now, and in Claude Code. The task, the commit and the window of 65,536
+tokens were the same. One turn came after the other, so each had the model to
+itself.
+
+```widget two-harnesses
+ornith's two turns on one clock. Pick a stretch to see what it did, or what a
+summary said to do next.
+```
+
+On the loop it began to write with its fifth request, and changed files 13
+times. In Claude Code it made 60 requests and wrote nothing, until the lane was
+stopped by hand. The requests took 38 minutes, as long as on the loop. Another
+104 went on 13 summaries.
+
+Both harnesses had the same thing to deal with: the window is full, and
+something has to go. They ask the model in different ways.
+
+**The loop asks in the middle of the work.** With everything still in the
+prompt, it wants two things in one answer: what the model has learned, and its
+first step. ornith wrote 599 characters on how a game is built in this project.
+In the same answer came the core of its own game, a file of the kind it had
+just read. Only then did the old results go.
+
+**Claude Code asks for a summary**, an answer of its own. The summary takes the
+place of the whole conversation, except for the newest result. So the next
+request has a text that says what to do, and not the files to do it with. In
+eleven of the first twelve summaries, what to do was to read on.
+
+The fifth of them says it like this:
+
+> I should finish reading `css/speed.css`, `js/speed.test.js`, the `index.html`
+> speed entry, and `js/sumdiff-game.js`'s
+> `tipFor`/`renderFeedback`/`submitAnswer` details before writing, to match
+> conventions precisely.
+
+So do the sixth, the seventh, the eighth and the ninth, word for word. Each
+took the sentence over from the one before. From the fifth summary to the end
+of the turn, ornith opened none of these four files. 27 of its last 29 reads
+went to `js/speed.js` and `js/speed-game.js` once more, because a summary has
+the names of their functions and not their text. The list of what was left to
+read never got shorter, so the reading never came to an end.
+
+There was not much room to break out of it. After a summary the next prompt
+held 20,000 tokens, on average, and Claude Code sums up at 36,152. Four
+requests fit between. The twelfth summary said at last: *"Start writing the new
+addition speed game."* ornith looked at three files once more, to write after
+their pattern, and the window was full. The thirteenth summary was a single
+sentence: *"I'll read the remaining critical utility functions from speed.js …,
+then write the summary."*
+
+This is one turn of each, and ornith answers differently each time. But three
+days before, its lane in Claude Code had gone the same way for as long as it
+lasted: 8 requests, 3 summaries, nothing written.
+
+A list of things to do that comes back unchanged is a sign that the work goes
+round in a circle. Neither harness looks for it. You can: read two summaries of
+a lane one after the other.
+
 ## Try it
 
 - In a local lane's Trace tab, open the request after a *Trimmed* entry and
@@ -449,5 +513,8 @@ plays. It is one turn against one, so some of the difference may be chance.
 - Read ornith's second turn as it ran, in
   [the recorded session](https://ctbot000.github.io/ctb-code/sessions/2026-12-27-addition-speed-game/).
   What it says at request 14 is still in the prompt of request 40.
+- Compare ornith's two lanes in
+  [the fifth run](https://ctbot000.github.io/ctb-code/sessions/2026-12-28-addition-speed-game/).
+  In the second, look for *compacted* and see what it reads after each one.
 - Type `/compact` in a lane of CTB Code's own loop between two pieces of
   work, and compare the Context tab before and after.

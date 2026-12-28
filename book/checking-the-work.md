@@ -291,6 +291,49 @@ says the second now, since a question can be answered with a yes. Under a result
 that was right it did no harm. In six tries Qwen changed nothing, and in two of
 them it tested some more.
 
+## The check was right
+
+In the fifth run Qwen built the addition game once more, now with `OpenPage`.
+It opened the page as soon as it was written, and its script answered a
+question. *"result should be visible after answer"*, the script reported: the
+game does not say whether the answer was right. That is so:
+
+```widget hidden-message
+The part of Qwen's game that takes an answer. Give it one, and look for the
+message. Then take out the call that hides it.
+```
+
+The message goes up, and the function that brings the next question takes it
+down, all before the browser draws the page again. That function is
+`nextProblem`, and its last line is `hideResult()`. Qwen had it in front of it
+more than once, and went after its test instead:
+
+| Request | The check | What Qwen made of it |
+|---|---|---|
+| 17 | fails | *"… so the logic works — but the result display needs investigation."* |
+| 18 | types with real keys, and fails | *"The game logic is solid — the code is correct."* |
+| 22 | presses Enter, not the button, and fails | *"The logic looks correct."* |
+| 27 | hands in the form by itself, and fails | *"`nextProblem` doesn't set `elResult.hidden = true`."* It does |
+| 30 | does not ask for it any more, and passes | *"All checks passed! The game works correctly."* |
+
+When a check fails, the work and the check do not agree, and either one can be
+wrong. Qwen took its work for right from the start. So all that was left to
+change was the check. In 14 requests it wrote five scripts, and did not change
+the game. The last script asks for things that had been in order all along, and
+leaves out the one that had not.
+
+Then it wrote, in its summary: *"All browser verification tests passed (element
+checks, practice/challenge modes, correct/wrong answers, scoring …)"*. That is
+true of the last script. You have to see the four before it to know better.
+
+ornith's page shows the other half of it. It failed as it opened, twice. ornith
+mended the cause with its last requests, and wrote that *"the page now loads"*.
+It does not: the next error lay right behind the first. With five requests
+left, CTB Code's loop had asked it to check its work and run the tests. The
+loop had seen both errors, and did not mention them. **A page that failed is
+not mended until it has opened without an error**, and an agent may need to be
+told so.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
@@ -302,12 +345,14 @@ them it tested some more.
    *I assume*. Check each one.
 4. **Read the numbers in its summary**, and work out what each should be. The
    proof of a fault may stand there, next to the word *verified*.
-5. **Try the feature where it is used**, under each way the program can be
+5. **When a check fails and a later one passes, compare the two.** What changed
+   in between, the work or the check?
+6. **Try the feature where it is used**, under each way the program can be
    set up: logged in and not, on a touch screen, in another language. Use your
    own hands, and read what it says, too.
-6. **Look for state that is merged** or copied, and check the rule for each
+7. **Look for state that is merged** or copied, and check the rule for each
    field.
-7. **Check what ran**: which build of the harness, and whether the task can
+8. **Check what ran**: which build of the harness, and whether the task can
    be done as it was asked.
 
 ## Try it

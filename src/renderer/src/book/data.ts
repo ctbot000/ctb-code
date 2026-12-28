@@ -1,13 +1,14 @@
 // The recorded runs the book's figures are drawn from, extracted by
 // scripts/book-data.mjs from docs/sessions/: the daily-reward task of
 // 2026-12-16, the streak-stickers task of 2026-12-22, the spelling words of
-// 2026-12-24, the addition game of 2026-12-25, and the same task once more on
-// 2026-12-27, not scored.
+// 2026-12-24, the addition game of 2026-12-25, the same task once more on
+// 2026-12-27, not scored, and with five lanes on 2026-12-28.
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
 import spelling from '@book/data/2026-12-24-spelling-words.json'
 import addition from '@book/data/2026-12-25-addition-speed-game.json'
 import again from '@book/data/2026-12-27-addition-speed-game.json'
+import fiveLanes from '@book/data/2026-12-28-addition-speed-game.json'
 import nextToken from '@book/data/next-token.json'
 import cutOff from '@book/data/cut-off.json'
 import thinking from '@book/data/thinking.json'
@@ -23,12 +24,28 @@ export interface RunTool {
   error: boolean
 }
 
+export interface RunSummary {
+  ms: number
+  /** Tokens before and after it, by Claude Code's count. */
+  before: number
+  after: number
+  /** The tool results there had been so far in the turn, and how many of them it kept as they were. */
+  results: number
+  kept: number
+  /** What it says to read or write next (null: in none of the parts that the recording has). */
+  says: string | null
+}
+
 export interface RunRequest {
   n: number
   /** Prompt tokens, as the server counted them (null: not recorded). */
   prompt: number | null
   output: number | null
   ms: number | null
+  /** In a Claude Code lane that summed up: from what was sent to the end of the answer, reading the prompt included. `ms` begins with the answer. */
+  fullMs?: number
+  /** Claude Code's summary of the conversation just before this request. */
+  summary?: RunSummary
   /** Prompt tokens the server reused from the request before. */
   cached: number | null
   firstByteMs: number | null
@@ -89,6 +106,10 @@ export const ORNITH_4 = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith
 export const ORNITH_4_CLAUDE_CODE = RUN_4.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
 /** ornith alone with the same task, after the fixes that the fourth run led to. Not scored. */
 export const ORNITH_AGAIN = (again as unknown as { note: string; lanes: RunLane[] }).lanes[0]!
+/** The fifth scored run: ornith on CTB Code's loop, and the same model in Claude Code. */
+export const RUN_5 = fiveLanes as unknown as { note: string; lanes: RunLane[] }
+export const ORNITH_5 = RUN_5.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed !== null)!
+export const ORNITH_5_CLAUDE_CODE = RUN_5.lanes.find((lane) => lane.model.startsWith('ornith') && lane.fixed === null)!
 export const HAIKU = RUN_4.lanes.find((lane) => lane.model.startsWith('claude-haiku') && lane.requests.length)!
 
 /** ornith's lane in the scored runs long enough to need trims, oldest first. */

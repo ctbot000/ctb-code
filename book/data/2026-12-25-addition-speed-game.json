@@ -1600,7 +1600,8 @@
        "chars": 3343,
        "error": false
       }
-     ]
+     ],
+     "fullMs": 42656
     },
     {
      "n": 2,
@@ -1625,7 +1626,8 @@
        "chars": 125,
        "error": true
       }
-     ]
+     ],
+     "fullMs": 19604
     },
     {
      "n": 3,
@@ -1650,7 +1652,8 @@
        "chars": 188,
        "error": false
       }
-     ]
+     ],
+     "fullMs": 47697
     },
     {
      "n": 4,
@@ -1675,7 +1678,8 @@
        "chars": 66476,
        "error": false
       }
-     ]
+     ],
+     "fullMs": 79501
     },
     {
      "n": 5,
@@ -1706,7 +1710,16 @@
        "chars": 8712,
        "error": false
       }
-     ]
+     ],
+     "summary": {
+      "ms": 191350,
+      "before": 29503,
+      "after": 20816,
+      "results": 4,
+      "kept": 1,
+      "says": null
+     },
+     "fullMs": 190415
     },
     {
      "n": 6,
@@ -1737,7 +1750,16 @@
        "chars": 1918,
        "error": false
       }
-     ]
+     ],
+     "summary": {
+      "ms": 282106,
+      "before": 51681,
+      "after": 13156,
+      "results": 6,
+      "kept": 2,
+      "says": null
+     },
+     "fullMs": 144932
     },
     {
      "n": 7,
@@ -1762,7 +1784,8 @@
        "chars": 13354,
        "error": false
       }
-     ]
+     ],
+     "fullMs": 159513
     },
     {
      "n": 8,
@@ -1787,7 +1810,16 @@
        "chars": 66476,
        "error": false
       }
-     ]
+     ],
+     "summary": {
+      "ms": 483327,
+      "before": 33514,
+      "after": 5130,
+      "results": 9,
+      "kept": 0,
+      "says": null
+     },
+     "fullMs": 270184
     }
    ]
   },

@@ -38,9 +38,11 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'room-to-work': lazy(() => import('./widgets/RoomToWork')),
   'next-step': lazy(() => import('./widgets/NextStep')),
   'whole-function': lazy(() => import('./widgets/WholeFunction')),
+  'two-harnesses': lazy(() => import('./widgets/TwoHarnesses')),
   'streak-merge': lazy(() => import('./widgets/StreakMerge')),
   'hedge-finder': lazy(() => import('./widgets/HedgeFinder')),
-  'type-or-set': lazy(() => import('./widgets/TypeOrSet'))
+  'type-or-set': lazy(() => import('./widgets/TypeOrSet')),
+  'hidden-message': lazy(() => import('./widgets/HiddenMessage'))
 }
 
 export function Widget({ name, caption }: { name: string; caption: string }) {

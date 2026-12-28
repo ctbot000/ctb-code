@@ -5,7 +5,9 @@
 // trims between them. The trims are replayed in the book's own figures
 // (src/renderer/src/book/logic/trim.ts), so each lane also keeps what CTB
 // Code's estimate counted: the answers' characters, the task, and the system
-// prompt with the tool schemas.
+// prompt with the tool schemas. A Claude Code lane that summed up its
+// conversation also has each summary: how long it took, and what it says to do
+// next.
 //
 //   node scripts/book-data.mjs 2026-12-16-daily-reward
 //
@@ -94,6 +96,8 @@ function extractLane(lane) {
     }
   }
 
+  addSummaries(bySeq, requests)
+
   const turn = lane.items.find((item) => item.kind === 'turn')?.stats ?? {}
   // Claude Code says in its result how much of the output was thinking.
   const result = bySeq.findLast((entry) => entry.data?.type === 'result')?.data
@@ -119,6 +123,57 @@ function extractLane(lane) {
     },
     requests
   }
+}
+
+/**
+ * Claude Code's summaries of the conversation, each on the request after it.
+ * Its requests then also get the time from what was sent to the end of the
+ * answer, reading the prompt included: `ms` begins with the answer.
+ */
+function addSummaries(entries, requests) {
+  if (!entries.some((entry) => entry.data?.subtype === 'compact_boundary')) return
+  const answers = []
+  const results = new Map()
+  let pending = null
+  let sent = null
+  let read = 0
+  for (const entry of entries) {
+    const { data } = entry
+    if (entry.title.startsWith('▶') && data?.type === 'user') sent = entry.at
+    if (!entry.title.startsWith('◀') || data?.parent_tool_use_id) continue
+    if (data?.type === 'assistant') {
+      if (answers.at(-1) !== data.message.id) {
+        answers.push(data.message.id)
+        const request = requests[answers.length - 1]
+        if (request && pending) request.summary = pending
+        pending = null
+      }
+      const request = requests[answers.length - 1]
+      if (request) request.fullMs = Math.round(entry.at - sent)
+    } else if (data?.type === 'user') {
+      const parts = Array.isArray(data.message.content) ? data.message.content : [{ type: 'text', text: String(data.message.content ?? '') }]
+      const count = parts.filter((part) => part.type === 'tool_result').length
+      if (count) results.set(data.uuid, count)
+      read += count
+      const text = parts.map((part) => part.text ?? '').join('')
+      if (pending && text.startsWith('This session is being continued')) pending.says = saysNext(text)
+      sent = entry.at
+    } else if (data?.subtype === 'compact_boundary') {
+      const meta = data.compact_metadata
+      const kept = (meta.preserved_messages?.all_uuids ?? []).reduce((sum, uuid) => sum + (results.get(uuid) ?? 0), 0)
+      pending = { ms: Math.round(meta.duration_ms), before: meta.pre_tokens, after: meta.post_tokens, results: read, kept, says: null }
+      sent = entry.at
+    }
+  }
+}
+
+/** The sentence of a summary that says what to read or write next (null: none, or in the middle, which the trace leaves out of a long text). */
+function saysNext(text) {
+  const lines = text.split('If you need specific details from before')[0].split('\n')
+  const line = lines.findLast((l) => /\b(continue reading|finish reading|read the remaining|start writing)\b/i.test(l))
+  if (!line) return null
+  const said = line.replace(/^[\s-]*(\*\*)?(Note: )?/, '').split(/(?<=\.)\s(?=[A-Z])/)[0]
+  return said.length > 260 ? `${said.slice(0, 259).replace(/\s+\S*$/, '')}…` : said
 }
 
 /**
@@ -191,7 +246,7 @@ function usageOf(body) {
   return {}
 }
 
-/** A call in a few words: the file (from the lane's folder on), the pattern or the command. */
+/** A call in a few words: the file (from the lane's folder on; one outside it, by its name), the pattern or the command. */
 function toolLabel(name, input, workdir) {
   let args = input
   if (typeof input === 'string') {
@@ -201,7 +256,7 @@ function toolLabel(name, input, workdir) {
       args = {}
     }
   }
-  const own = (path) => (workdir && path?.startsWith(`${workdir}/`) ? path.slice(workdir.length + 1) : path)
+  const own = (path) => (workdir && path?.startsWith(`${workdir}/`) ? path.slice(workdir.length + 1) : path?.replace(/^\/.*\//, '…/'))
   const pick = own(args?.file_path) ?? args?.pattern ?? args?.command ?? args?.path ?? ''
   const text = name === 'TodoWrite' ? 'the plan' : String(pick).replace(/\s+/g, ' ')
   return text.length > 90 ? `${text.slice(0, 89)}…` : text
