@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { glob, stat } from 'node:fs/promises'
-import { relative, resolve } from 'node:path'
+import { posix, relative, resolve } from 'node:path'
 import { rgPath } from '@vscode/ripgrep'
 import { z } from 'zod'
 import { displayPath, resolveInside } from './paths'
-import { clip, ToolError, type Tool } from './types'
+import { clip, ToolError, type Tool, type ToolContext } from './types'
 
 // Glob finds files by name; Grep finds text inside them (with ripgrep, the
 // same engine Claude Code bundles). Both are read-only, so the gate lets them
@@ -70,13 +70,13 @@ interface RgResult {
   stderr: string
 }
 
-function runRipgrep(args: string[], cwd: string, signal: AbortSignal): Promise<RgResult> {
+function runRipgrep(args: string[], cwd: string, signal: AbortSignal, most = 2_000_000): Promise<RgResult> {
   return new Promise((resolvePromise) => {
     const child = spawn(rgPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], signal })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (d: Buffer) => {
-      if (stdout.length < 2_000_000) stdout += d.toString('utf8')
+      if (stdout.length < most) stdout += d.toString('utf8')
     })
     child.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
     child.on('error', (error) => resolvePromise({ code: 2, stdout, stderr: stderr + error.message }))
@@ -84,15 +84,49 @@ function runRipgrep(args: string[], cwd: string, signal: AbortSignal): Promise<R
   })
 }
 
+const globs = (patterns: Iterable<string>): string[] => [...patterns].flatMap((pattern) => ['--glob', pattern])
+/** Globs that only leave out, on top of what ripgrep leaves out by itself: hidden files, and those that git ignores. */
+const SKIP = globs(SKIP_DIRS.map((dir) => `!${dir}`))
+
+/** The files that ripgrep would search with these arguments. */
+async function listFiles(args: string[], cwd: string, signal: AbortSignal): Promise<string[]> {
+  const { code, stdout, stderr } = await runRipgrep(['--files', ...args], cwd, signal, Infinity)
+  // One that it may not read is no reason to do without the others.
+  if (code === 2 && (!stdout || signal.aborted)) throw new ToolError(`ripgrep failed: ${stderr.trim().slice(0, 500)}`)
+  return stdout.split('\n').filter(Boolean)
+}
+
+/** The files of a project that Grep looks at. None, if that takes too long. */
+export const projectFiles = (cwd: string): Promise<string[]> => listFiles(SKIP, cwd, AbortSignal.timeout(5000)).catch(() => [])
+
+const escaped = (path: string): string => path.replace(/[\\*?[\]{}]/g, '\\$&')
+/** The folders on the way to a file: src and src/js for src/js/game.js. */
+const foldersOf = (file: string): string[] => [...file.matchAll(/\//g)].map(({ index }) => file.slice(0, index))
+
 /**
- * The files of a project that Grep looks at. None, if that takes too long. The
- * globs here only leave out: one that names what to list would let in hidden
- * files and those that git ignores, such as copies of the project in
- * .claude/worktrees.
+ * The options for a search in the files that match a glob, or null where none
+ * of those that Grep looks at do.
+ *
+ * To ripgrep, a glob that names files outweighs every reason to leave one out:
+ * `**\/*` lets in .env, node_modules and the copies of the project in
+ * .claude/worktrees. So what a glob lets in is left out again, by name, whole
+ * folders at once.
  */
-export async function projectFiles(cwd: string): Promise<string[]> {
-  const { code, stdout } = await runRipgrep(['--files', ...SKIP_DIRS.flatMap((dir) => ['--glob', `!${dir}`])], cwd, AbortSignal.timeout(5000))
-  return code === 0 ? stdout.trimEnd().split('\n') : []
+async function matching(glob: string, path: string, { cwd, signal }: ToolContext): Promise<string[] | null> {
+  // One like this only leaves out.
+  if (glob.startsWith('!')) return [...globs([glob]), ...SKIP]
+  // The one way to a hidden file is to name it with its dot.
+  const hidden = /(^|[/{,])\.[^./]/.test(glob) ? ['--hidden'] : []
+  // A glob with folders in it counts from the working directory, or from the path that the model gave.
+  const only = [...hidden, ...globs([glob, posix.join(escaped(path), glob)]), ...SKIP]
+  const list = (options: string[]) => listFiles(path ? [...options, '--', path] : options, cwd, signal)
+  const [usual, named] = await Promise.all([list([...hidden, ...SKIP]), list(only)])
+
+  const files = new Set(usual)
+  if (!named.some((file) => files.has(file))) return null
+  const folders = new Set(usual.flatMap(foldersOf))
+  const strays = named.filter((file) => !files.has(file)).map((file) => [...foldersOf(file), file].find((part) => !folders.has(part))!)
+  return [...only, ...globs(new Set(strays.map((stray) => `!/${escaped(stray)}`)))]
 }
 
 export const grepTool: Tool<z.infer<typeof GrepInput>> = {
@@ -108,6 +142,16 @@ export const grepTool: Tool<z.infer<typeof GrepInput>> = {
     // Who asks for the lines around a match wants to see it.
     const mode = input.output_mode ?? (input.context ? 'content' : 'files_with_matches')
     const limit = input.head_limit ?? 100
+    // Relative to the working directory (or none), so that ripgrep prints
+    // relative paths, which are shorter and what the model expects.
+    const path = relative(ctx.cwd, target)
+    const nothing = {
+      content:
+        `There is no file to search${path && ` in ${path}`}${input.glob ? ` that matches the glob ${input.glob}` : ''}. ` +
+        `Grep skips hidden files, what git ignores, and ${SKIP_DIRS.join(', ')}. To search one of those all the same, give it as the path.`
+    }
+    const which = input.glob ? await matching(input.glob, path, ctx) : SKIP
+    if (!which) return nothing
 
     const build = (literal: boolean) => {
       const args = ['--color', 'never', '--no-heading', '--with-filename', '--max-columns', '400', '--max-columns-preview']
@@ -119,15 +163,10 @@ export const grepTool: Tool<z.infer<typeof GrepInput>> = {
       }
       if (input.ignore_case) args.push('--ignore-case')
       if (literal) args.push('--fixed-strings')
-      for (const dir of SKIP_DIRS) args.push('--glob', `!${dir}`)
-      if (input.glob) args.push('--glob', input.glob)
-      // Pass a path relative to the working directory (or none) so ripgrep
-      // prints relative paths, which are shorter and what the model expects.
-      args.push('--regexp', input.pattern)
-      const rel = relative(ctx.cwd, target)
+      args.push(...which, '--regexp', input.pattern)
       // The model wrote it, and `--pre=sh` would be an option: ripgrep would run
       // every file as a script. After `--` it is a path.
-      if (rel) args.push('--', rel)
+      if (path) args.push('--', path)
       return args
     }
 
@@ -149,6 +188,7 @@ export const grepTool: Tool<z.infer<typeof GrepInput>> = {
         }
       }
     }
+    if (/^rg: No files were searched/m.test(result.stderr)) return nothing
     if (result.code === 2) throw new ToolError(`ripgrep failed: ${result.stderr.trim().slice(0, 500)}`)
     if (result.code === 1 || !result.stdout.trim()) return { content: `${note}No matches for ${input.pattern}.` }
 

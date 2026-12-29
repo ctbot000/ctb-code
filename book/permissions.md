@@ -88,6 +88,7 @@ the model's path on to ripgrep. Given `--pre=sh` for a path, ripgrep took it for
 an option, and ran each file it searched as a script, even in *Plan mode*. Now a
 `--` comes before the path, which says that no more options follow
 ([search.ts](../src/main/tools/search.ts#After%20%60--%60%20it%20is%20a%20path)).
+The model's globs had a trap of their own ([Tools](tools.md#a-glob-only-narrows-a-search)).
 
 ## Git's own files
 

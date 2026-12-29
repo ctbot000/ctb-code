@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { editTool, readTool, writeTool } from '../src/main/tools/files'
 import { grepTool } from '../src/main/tools/search'
@@ -61,5 +61,49 @@ describe('Grep', () => {
     expect(await search({ context: 1, output_mode: 'content' })).toBe(around)
     expect(await search({})).toBe('style.css')
     expect(await search({ context: 1, output_mode: 'count' })).toBe('style.css:1')
+  })
+})
+
+describe('a glob for Grep', () => {
+  const IGNORED = ['src/gen/g.js', 'src/run.log', 'src/[old].js', '.env', 'dist/app.js', 'node_modules/x/i.js']
+  const HIDDEN = ['.hidden.js', '.env.example', '.github/workflows/ci.yml', '.claude/worktrees/try/a.js']
+  const SEEN = ['a.js', 'src/[new].js', 'src/b.js', 'src/js/c.js']
+  beforeEach(() => {
+    mkdirSync(join(ctx.cwd, '.git'))
+    for (const file of [...IGNORED, ...HIDDEN, ...SEEN]) {
+      mkdirSync(dirname(join(ctx.cwd, file)), { recursive: true })
+      writeFileSync(join(ctx.cwd, file), 'key = 1\n')
+    }
+    writeFileSync(join(ctx.cwd, '.gitignore'), 'src/gen/\n*.log\nsrc/\\[old\\].js\n.env\n')
+  })
+  const search = async (glob?: string, path?: string) => (await grepTool.run({ pattern: 'key', glob, path }, ctx)).content.split('\n').sort()
+
+  it('leaves files out, and lets none in', async () => {
+    expect(await search()).toEqual(SEEN)
+    for (const glob of ['*', '**', '**/*', '*.js', './**/*.js', '!*.css', '!.github/**']) expect(await search(glob), glob).toEqual(SEEN)
+    for (const glob of ['src/**', './src/**', 'src/**/*.js']) expect(await search(glob), glob).toEqual(SEEN.slice(1))
+    expect(await search('{src,test}/*.js')).toEqual(['src/[new].js', 'src/b.js'])
+  })
+
+  it('counts from the path, too', async () => {
+    expect(await search('js/*.js', 'src')).toEqual(['src/js/c.js'])
+    expect(await search('src/js/*.js', 'src')).toEqual(['src/js/c.js'])
+    expect(await search('**/*', 'src')).toEqual(SEEN.slice(1))
+  })
+
+  it('lets in a hidden file that it names with its dot, unless git ignores it', async () => {
+    expect(await search('.github/**/*.yml')).toEqual(['.github/workflows/ci.yml'])
+    expect(await search('**/.env*')).toEqual(['.env.example'])
+  })
+
+  it('that no file matches is said, with where Grep does not look, and it does when that is the path', async () => {
+    expect(await search('dist/**')).toEqual([
+      'There is no file to search that matches the glob dist/**. Grep skips hidden files, what git ignores, and node_modules, .git, out, dist, build, .next, .venv, __pycache__. To search one of those all the same, give it as the path.'
+    ])
+    expect((await search('*.log', 'src'))[0]).toMatch(/^There is no file to search in src that matches the glob \*\.log\. Grep skips/)
+    expect(await search('*.js', 'dist')).toEqual(['dist/app.js'])
+    expect(await search(undefined, 'src/gen')).toEqual(['src/gen/g.js'])
+    mkdirSync(join(ctx.cwd, 'empty'))
+    expect((await grepTool.run({ pattern: 'key' }, { ...ctx, cwd: join(ctx.cwd, 'empty') })).content).toMatch(/^There is no file to search\. Grep skips/)
   })
 })

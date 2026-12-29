@@ -58,6 +58,12 @@ with a page that shows no question. Qwen's server had no memory for it.
   folder, does not count, and in doubt a test has passed. Now it is one in 26, and
   mostly right. *Explained in* [Checking an agent's
   work](checking-the-work.md#an-alarm-can-be-false).
+- **A filter can let in more than it leaves out.** To ripgrep, a glob that names files
+  outweighs every reason to skip one. A `Grep` with the glob `**/*` would have searched
+  `node_modules`, `.env` and every copy of the project. No recorded lane has asked for
+  it, but it takes only one. *Changed:* a glob narrows down what `Grep` looks at, and
+  lets in nothing that git ignores. *Explained in*
+  [Tools](tools.md#a-glob-only-narrows-a-search).
 - **An alarm can be false, too.** The last word on Muse's game was that its page may
   not work. It works: a script had followed the link to the game, and ended there.
   *Changed:* where a link leads is no fault of the page it is on. *Explained in*

@@ -326,6 +326,9 @@ task, so neither lane gets a score.
   still fails after the turn is said under its answer, in both harnesses. A `| tail` that
   hides the exit code does not hide it from CTB Code ([Checking an agent's
   work](checking-the-work.md#run-is-not-passed)).
+- **A glob only narrows a search.** Given `**/*`, `Grep` keeps out of `node_modules`,
+  hidden files and what git ignores, as it does without a glob. When that leaves nothing
+  to search, it says so ([Tools](tools.md#a-glob-only-narrows-a-search)).
 - **A link is no failure.** A page is not blamed any more for a script that led on to
   the next one, and each page answers for its own errors ([Checking an agent's
   work](checking-the-work.md#an-alarm-can-be-false)).

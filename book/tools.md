@@ -153,6 +153,39 @@ no language. A model that is shown the first half of a function may make up
 the other half: [Context for a long task](context-for-a-long-task.md) has the
 game that broke that way.
 
+## A glob only narrows a search
+
+`Grep` leaves out what is seldom worth a search: hidden files, what git ignores, and
+folders such as `node_modules`. A model can narrow the rest down with a **glob**, a
+pattern for the names of files, such as `*.js`.
+
+CTB Code used to pass the glob on to ripgrep, the program that does the searching. But
+ripgrep takes a glob for an order. A file that it names is searched, whatever speaks
+against it, and `**/*` names every file there is. That brings in `.env`, where many
+projects keep their keys, and the copies of the project that agents work on in
+`.claude/worktrees`.
+
+A search with a glob should find what the same search finds without one, less the files
+that do not match. We tried that with 18 globs in 117 projects on our computer, which
+makes 2,106 searches. The old `Grep` got 469 of them wrong, the new one none:
+
+| Glob | What the old `Grep` searched |
+|---|---|
+| `*`, `**` and `**/*` | the 4,249 files it should have, and more than 129,000 others, each time |
+| `src/**` and `{src,js,public}/**` | six and seven files too many, which git ignores |
+| `./**/*.md` | nothing in any of the 115 projects with such files, because of the `./` |
+
+Now `Grep` makes two lists first: the files that it looks at anyway, and those that the
+glob names. What is only on the second list is left out again
+([matching](../src/main/tools/search.ts#async%20function%20matching)). That takes about a
+hundredth of a second. A hidden file comes in only when the glob names it with its dot, as
+`.github/**` does. And if there is nothing left to search, the answer says so, and says
+where `Grep` does not look. Before, the model got ripgrep's advice to its own users:
+*"Running with --debug will show why files are being skipped."*
+
+No recorded lane has met this. Of their 53 searches nine had a glob, and it was `*.js`
+each time. But one lane has asked `Glob`, which finds files by their names, for `**/*`.
+
 ## Opening a page
 
 A model that has built a web page can read its code and test its parts, and
@@ -200,6 +233,8 @@ failed then, and asks for both ([The agent loop](the-agent-loop.md)).
   tool schemas* there has all of them, as the lane sends them.
 - Expand a tool card: you see the arguments the model sent, the permission
   decision, and the exact result returned to the model.
+- Ask a lane to `Grep` for a word with the glob `**/*`, and then with
+  `node_modules/**`. What does it get back?
 - In the Trace tab, filter to `tool` entries: each shows how many characters
   went back into the conversation.
 - Ask a lane for a small web page, and expand its `OpenPage` card: the script
