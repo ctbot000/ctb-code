@@ -540,7 +540,7 @@ Is three the right number? Of our recorded lanes, only three with such a model e
 filled their window in Claude Code, so it is little more than a guess. None of them
 had changed a file by the third time, and two never did. This rule would have
 stopped the one of the fifth run after 15 of its 142 minutes, and this one after 31.
-More than three hours after it began, it was still at work.
+It was stopped by hand after 207.
 
 What would have helped more is room. Claude Code sums up when it has less left than
 an answer and 13,000 tokens take

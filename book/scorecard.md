@@ -150,9 +150,9 @@ the layout.
 **In short:** The same sentence once more, with a new model in the place of
 ornith: Muse-Glimmer-1.5-30B, on a computer of our own. On CTB Code's loop it built
 a game in 29 minutes that plays from start to end, and left one of the project's
-tests failing without a word. In Claude Code's harness the same model was still at
-work after three hours, with a page that opens and shows no question. Most of that
-time went on summaries, and for two hours its computer was slow. Claude Haiku 5.5 built its game in two and a
+tests failing without a word. In Claude Code's harness the same model was stopped by
+hand after three and a half hours, with a page that opens and shows no question. Most
+of that time went on summaries, and for two hours its computer was slow. Claude Haiku 5.5 built its game in two and a
 half minutes for $0.05. Both lanes with Qwen4-35B-A3B ended before they began, since
 the server had no memory for the model.
 
@@ -177,14 +177,14 @@ same model took turns, and their time counts from when they began.
 
 | | Claude Code / Haiku 5.5 | Own server · Muse-Glimmer-1.5-30B | Claude Code harness · Muse-Glimmer-1.5-30B | Own server · Qwen4-35B-A3B | Claude Code harness · Qwen4-35B-A3B |
 |---|---|---|---|---|---|
-| Ended | finished | at the cap of 40 requests, with a summary | not yet | with the server's error, after 3 tries | with the server's error, after 11 tries |
+| Ended | finished | at the cap of 40 requests, with a summary | stopped by hand after 207 minutes | with the server's error, after 3 tries | with the server's error, after 11 tries |
 | Requests | 23 | 40 | 24 | none answered | none answered |
 | Tool calls | 28: 16 Bash, 9 Edit, 3 Write | 52: 27 Read, 7 Edit, 5 Write, 4 Grep, 3 Bash, 3 Glob, 3 OpenPage | 40: 25 Read, 10 Bash, 4 Write, 1 Edit | – | – |
 | Changed | 5 files added, 5 edited, +1,057 lines | 5 files added, 3 edited, +1,334 lines | 4 files added, +799 lines | nothing | nothing |
 | Tokens in | 1.47M, 94% of them from the cache | 615k, 84% from the cache | 672k, 74% from the cache, and its summaries | – | – |
 | Tokens out | 36.9k, 10.5k of them thinking | 28.0k | 15.7k, and its summaries | – | – |
 | Cost | $0.05 | free (runs on a computer of one's own) | free | free | free |
-| Time | 2 min 27 s | 28 min 49 s | 3 h 12 min so far | 19 s | 3 min 11 s |
+| Time | 2 min 27 s | 28 min 49 s | 3 h 26 min 39 s | 19 s | 3 min 11 s |
 | Context at the end | 96k of 400k | 20k of 33k, after 4 trims | after nine summaries | – | – |
 
 ### Claude Code · Haiku 5.5: model 4, harness 5
@@ -257,26 +257,26 @@ test was never run.
 
 ### Claude Code harness · Muse-Glimmer-1.5-30B: model 2, harness 2
 
-**It was still at work when this was written.** The same model had built its whole
-game on CTB Code's loop in 29 minutes, with half the window. Here, after 3 h 12 min,
-four files were on disk: the sums, the game, its page and its style, 799 lines.
-There was no test and no card on the home page yet.
+It was stopped by hand after 207 minutes, in the middle of its ninth summary. The
+same model had built its whole game on CTB Code's loop in 29, with half the window.
+Here, four files were on disk: the sums, the game, its page and its style, 799 lines.
+There was no test, and no card on the home page.
 
 **The window was too small for this harness.** Claude Code's own instructions and
 tools take 9,832 tokens of it, and at 36,152 it asks for a summary. There were nine,
-and they took 143 of the 193 minutes. Five of them came before the first file.
+and they took 157 of the 207 minutes. Five of them came before the first file.
 Each was longer than the last, since it took the last one along. After the sixth and
 the seventh, a single request was enough to fill the window again: one request in a
 quarter of an hour ([Context for a long
 task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
 
 **And the computer was slow, or asleep.** For two hours it read and wrote at about a
-quarter of its speed, and a summary took up to 39 minutes. Twice it did not answer for
-some minutes, by all signs asleep. The lane tried again until it was back, and went on,
-but both times a summary was lost ([A model on your own
+quarter of its speed, and a summary took up to 39 minutes. Three times it did not
+answer for some minutes, by all signs asleep. The lane tried again until it was back,
+and went on, but the first two times a summary was lost ([A model on your own
 computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
 
-**Checked so far:**
+**Checked afterwards:**
 
 - **The page opens, and there is no question on it.** Its script looks for a part of
   the page named `form`, which is named `answer-form`, and stops. The script and the

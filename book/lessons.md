@@ -9,7 +9,7 @@ the [scorecard](scorecard.md).
 
 [The sixth scored run](scorecard.md): the same sentence for Haiku, for Qwen, and for
 Muse-Glimmer-1.5-30B in the place of ornith. Haiku built the game, and so did Muse on
-CTB Code's loop. In Claude Code's harness Muse was still at work after three hours,
+CTB Code's loop. In Claude Code's harness Muse was stopped by hand after 207 minutes,
 with a page that shows no question. Qwen's server had no memory for it.
 
 - **What a program fills in, it has to keep up to date.** Two profiles were older than
@@ -27,8 +27,8 @@ with a page that shows no question. Qwen's server had no memory for it.
   computer. *Changed:* a lane on a server of your own says so when its model has
   become slow. *Explained in* [A model on your own
   computer](a-model-on-your-computer.md#when-the-computer-slows-down).
-- **A server at work does not keep its computer awake.** Twice nothing answered for some
-  minutes, and Claude Code lost a summary each time. The second time we asked the
+- **A server at work does not keep its computer awake.** Three times nothing answered for
+  some minutes, and twice Claude Code lost a summary to that. The second time we asked the
   computer itself, and by all signs it was asleep. *Explained in* [A model on your own
   computer](a-model-on-your-computer.md#when-the-computer-slows-down).
 - **What a summary says is taken for true.** One said that the names in a script match

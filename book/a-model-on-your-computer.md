@@ -347,8 +347,8 @@ half as large that takes half as long, but comes twice as often.
 ## When the computer slows down
 
 In the sixth scored run this model had two lanes, one after the other. The one on CTB
-Code's loop was done after 29 minutes. The one in Claude Code's harness was still at work
-after three hours. For the most part that was its window's fault ([Context for a long
+Code's loop was done after 29 minutes. The one in Claude Code's harness was stopped by hand
+after 207. For the most part that was its window's fault ([Context for a long
 task](context-for-a-long-task.md#a-lane-that-only-sums-up)). But for two hours the
 computer was also a slow one:
 
@@ -367,7 +367,7 @@ work more slowly, which is what a Mac's [Low Power
 Mode](https://support.apple.com/en-us/101613) is for. One that is too hot does so,
 too, and one that is short of memory, or busy with something else.
 
-And twice the server was gone, for seven minutes and for six. The second time we
+And three times the server was gone, for five to seven minutes. The second time we
 could look while it lasted. The computer still answered when we asked it ten times a
 second whether it was there, but only in bunches, one about every 300 milliseconds.
 That is a Wi-Fi card saving power: it listens now and then. Then, from one moment to

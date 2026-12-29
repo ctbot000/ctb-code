@@ -2468,7 +2468,17 @@
    "task": 30,
    "fixed": null,
    "stream": null,
-   "turn": {},
+   "turn": {
+    "requests": 24,
+    "toolCalls": 40,
+    "input": 177600,
+    "cacheRead": 494538,
+    "output": 15701,
+    "reasoning": 0,
+    "costUsd": 0,
+    "ms": 12399350,
+    "stop": "interrupted"
+   },
    "requests": [
     {
      "n": 1,
