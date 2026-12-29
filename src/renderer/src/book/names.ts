@@ -23,6 +23,7 @@ export const WIDGET_NAMES = [
   'memory-fit',
   'speed-limit',
   'slow-computer',
+  'who-waits',
   'time-split',
   'who-does-what',
   'loop-round',
@@ -54,6 +55,7 @@ export const WIDGET_NAMES = [
   'hedge-finder',
   'type-or-set',
   'hidden-message',
+  'bent-test',
   'test-verdict'
 ] as const
 

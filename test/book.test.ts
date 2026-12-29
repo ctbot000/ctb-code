@@ -87,6 +87,20 @@ describe('the book', () => {
   })
 })
 
+describe('the tables in the book', () => {
+  it('have as many cells in every row as in their head', () => {
+    for (const file of readdirSync(join(root, 'book')).filter((f) => f.endsWith('.md'))) {
+      let head = 0
+      for (const [i, line] of read(`book/${file}`).replace(/^```[\s\S]*?^```/gm, (block) => block.replace(/[^\n]/g, '')).split('\n').entries()) {
+        // A bar in code, or after a backslash, ends no cell.
+        const cells = line.startsWith('|') ? line.replace(/`[^`]*`|\\\|/g, '').split('|').length - 2 : 0
+        if (head && cells) expect(cells, `${file}:${i + 1}`).toBe(head)
+        head = cells && (head || cells)
+      }
+    }
+  })
+})
+
 describe('links in the book', () => {
   const files = readdirSync(join(root, 'book')).filter((f) => f.endsWith('.md')).map((f) => `book/${f}`)
 

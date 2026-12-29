@@ -5,6 +5,45 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](scorecard.md).
 
+## 2026-12-30 · The addition game, and two computers asleep
+
+[The seventh scored run](scorecard.md): the same sentence for Haiku, Qwen and Muse, on the
+newest build. Haiku's game plays well, and never shows its result. Qwen wrote the sums and
+their tests, and no page. The other three lanes ended when the computers with their models
+went away. Nothing in CTB Code is changed yet; [the
+scorecard](scorecard.md#known-and-still-open) lists what the run asks for.
+
+- **A computer of your own can be asleep.** Muse's went away in the middle of an answer.
+  CTB Code's loop gave up after 56 seconds, and the computer was back three minutes later.
+  Of five such times in two days, a lane that asks for ten minutes would have got through
+  at least four. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-falls-asleep).
+- **An error should say what the app already knows.** The start page can tell a computer
+  that is off or asleep from one whose server is off. The lanes spoke of the URL, of Ollama
+  and of a firewall. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-falls-asleep).
+- **A test that passes only agrees with the code.** Qwen broke a function that had passed
+  its test, and then had the test expect the wrong numbers. The two agreed, and both were
+  wrong. Other checks brought it back to them. *Explained in* [Checking an agent's
+  work](checking-the-work.md#the-test-was-right-too).
+- **Play it to the end.** Haiku's code shows the result of a round inside a card that it has
+  just hidden. Its 37 tests pass, and everything works for 90 seconds. *Explained in*
+  [Checking an agent's work](checking-the-work.md#play-it-to-the-end).
+- **An honest gap is a clue.** Haiku named the one check that it could not make, and that
+  check finds the fault. Its reason was wrong, though: Chrome was installed, and `which`
+  does not know the apps of a Mac. *Explained in* [Checking an agent's
+  work](checking-the-work.md#play-it-to-the-end).
+- **Naming a test that failed helps, even when it is not mended.** The loop does so since the
+  last run. Qwen did not find the cause, but its summary says which test fails, and that
+  there is no game yet. *Explained in* [Checking an agent's
+  work](checking-the-work.md#run-is-not-passed).
+- **More room is more to read.** With four times the window Muse read twice as many files as
+  the day before, and had written nothing after ten minutes. *Explained in* [Context for a
+  long task](context-for-a-long-task.md#room-to-work).
+- **One run is one draw.** Haiku has built four games from this sentence, with four
+  different faults, and got 4, 4, 4 and 3. *Explained in* [Comparing
+  models](comparing-models.md#one-model-four-runs).
+
 ## 2026-12-29 · The addition game, five lanes again
 
 [The sixth scored run](scorecard.md): the same sentence for Haiku, for Qwen, and for

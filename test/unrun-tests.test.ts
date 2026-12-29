@@ -276,8 +276,8 @@ describe('the tests that failed', () => {
         mkdirSync(cwd)
       }
     }
-    // GLM's needed a package that was missing. Haiku said of its own that it had failed before, too.
-    expect(left).toEqual(['2026-12-16 test/e2e.test.js', '2026-12-28 js/korean-number.test.js'])
+    // GLM's needed a package that was missing. Haiku said of its own that it had failed before, too. Qwen was out of requests.
+    expect(left).toEqual(['2026-12-16 test/e2e.test.js', '2026-12-28 js/korean-number.test.js', '2026-12-30 js/fastadd.test.js'])
   })
 })
 

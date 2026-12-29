@@ -332,6 +332,72 @@ It does not: the next error lay right behind the first. **A page that failed is
 not mended until it has opened without an error**, and an agent may need to be
 told so.
 
+## The test was right, too
+
+Two days later Qwen built the game again. This time it broke a function of its own, and then
+the test. The function works out what somebody writes who forgets the carry. For 47 + 38 that
+is 75: 7 + 8 makes 15, and the 1 is lost. The game needs it to tell this mistake from others.
+Qwen's test asked for two such sums, and got the right answers. Then five other checks
+failed, and Qwen rewrote the function while it was at it:
+
+```widget bent-test
+The function and its test, as they stood after four of Qwen's requests. Go through them, and
+put in a sum of your own.
+```
+
+From request 25 on, the function gave 85. That is the sum itself, so nobody who forgets the
+carry would ever have been told. The test said so, in two runs. Then Qwen changed the numbers
+that the test expects. Now the two agreed, and both were wrong.
+
+**A test that passes says that it agrees with the code.** It does not say that either of them
+is right. For that, somebody has to know the answer from somewhere else, and here a pencil is
+enough. Nor does it say anything of the sums that are not in it. Try 58 + 67 with the function
+as it was first written: somebody who forgets the carry writes 115, and the function says 15.
+
+What put it right were the other checks. Three that need the function went on failing, so
+Qwen went on looking. At request 36 it took almost six minutes for one answer, added the
+numbers up by hand, and put both back. All of it, it wrote, came from *"one bug I
+introduced"*. Had those two lines been all that failed, a wrong function would have stayed,
+with a test to guard it.
+
+It can be the test that is wrong, of course. In the same turn one asked for more than 900
+sums of a kind, where only 333 were made, and Qwen was right to change that. So when an agent
+changes what a test expects, ask where the new number comes from.
+
+## Play it to the end
+
+In the same run Haiku's game stood every try, until the 90 seconds of its challenge were
+over. Then the question went away, and nothing came in its place. This is the end, in its
+code:
+
+```js
+el.card.hidden = true;
+el.result.hidden = false;
+```
+
+Each line is right by itself: take the card away, and show the result. But this is the page:
+
+```html
+<main class="card" id="card">
+  …
+  <div class="result" id="result" hidden>
+```
+
+The result is a part of the card. What stands in a hidden part of a page is not drawn,
+whatever it says of itself. So the points, the word on a new record and the button for
+another round are all there, and nobody sees them. The project's other games hide the form
+instead, which stands beside the result.
+
+Its 37 tests are about sums, and could not see it. Nor would opening the page have shown it.
+One has to play until the time is up, or to turn the clock forward, as we did.
+
+Haiku could do neither, and it said so: *"Opening `addition.html` and playing a few rounds in
+each mode is the check that matters."* That is worth a lot. It tells you where to look, and
+that is where the fault was. But the reason it gave was wrong: *"none is installed here"*, it
+said of a browser. It had asked `which chromium google-chrome`. That finds commands, and on a
+Mac, Chrome is not a command but an app. Haiku had made the same mistake on 25 December. CTB
+Code's loop has a tool that opens a page, and its Claude Code lanes do not have it yet.
+
 ## Name what is not checked
 
 CTB Code's loop could have told it. It had seen both errors. With five requests
@@ -394,10 +460,10 @@ track of which tests had run. How a test came out seems easy to tell. A program 
 with a number, its **exit code**: 0 means that all went well. A test runner ends with
 another number when a test fails.
 
-But a model seldom runs just the tests. It writes `npm test 2>&1 | tail -20`, to get the
+But a model often runs more than the tests. It writes `npm test 2>&1 | tail -20`, to get the
 end of a long output and no more. That saves room in the window, and it hides the exit
 code. Programs joined by a pipe end with the code of the last one, and `tail` has nothing
-to complain of. In the lanes we have recorded, tests failed in ten commands. Eight of
+to complain of. In the lanes we have recorded, tests failed in 17 commands. Nine of
 those ended with 0, and carry a green *done* in the transcript.
 
 ```widget test-verdict
@@ -482,10 +548,11 @@ passed: **an alarm that is often wrong is soon not read any more.**
 4. **Read the numbers in its summary**, and work out what each should be. The
    proof of a fault may stand there, next to the word *verified*.
 5. **When a check fails and a later one passes, compare the two.** What changed
-   in between, the work or the check?
+   in between, the work or the check? If it is what the check expects, work that
+   out yourself.
 6. **Try the feature where it is used**, under each way the program can be
    set up: logged in and not, on a touch screen, in another language. Use your
-   own hands, and read what it says, too.
+   own hands, read what it says, and go on to the end.
 7. **Look for state that is merged** or copied, and check the rule for each
    field.
 8. **Check what ran**: which build of the harness, and whether the task can
@@ -503,6 +570,9 @@ passed: **an alarm that is often wrong is soon not read any more.**
   run the test by itself, or only when the loop names it?
 - Ask a lane to run a test that fails, through `| tail -5`. The card of the command has a
   green *done*. What does the line under the answer say?
+- In [the seventh run](https://ctbot000.github.io/ctb-code/sessions/2026-12-30-addition-speed-game/),
+  look for what Qwen changed in `fastadd.test.js` after the tests had failed. Which of these
+  changes would you have made?
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
 - Rest the pointer on a message you sent, to see when it went out and

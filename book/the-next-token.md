@@ -84,7 +84,8 @@ first token where the draw goes differently. In an agent, one different
 token early on can mean another file read, and everything after it
 changes. One run is one sample. The [scorecard](scorecard.md)
 scores each lane on one run, so a 4 or a 1 there says what happened, not
-what always happens.
+what always happens. [Four runs of one
+model](comparing-models.md#one-model-four-runs) show how far apart they can be.
 
 On a hosted service, even a temperature of 0 does not make a run
 repeatable. Your request is computed together with other people's, and the

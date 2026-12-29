@@ -81,6 +81,24 @@ The larger window did not help, because the reads grew with it. A `Read` may
 return a tenth of the window, whatever its size, so twice the window is full
 after about as many of them.
 
+Five days later the same thing showed with another model. Muse-Glimmer-1.5-30B got the
+same sentence on two days in a row, the second time with four times the window:
+
+| | 29 December | 30 December |
+|---|---|---|
+| Window | 32,768 tokens | 131,072 tokens |
+| Read with the first files it opened | 15,600 tokens, of four files | 31,200 tokens, of three |
+| Files read by the first `Write` | 6 | 12, and there was none |
+| The prompt by then | 25,384 tokens | 73,143 tokens |
+| The time by then | 2 min 38 s | 10 min 26 s |
+
+In the small window it had to begin, and in the large one there was always room for one
+more file. It was one turn each, and with a little less thinking the second time, so this
+proves nothing. But on a computer of your own, reading takes time: this one reads 100 to
+150 tokens a second, and nine of the ten minutes went into that. Then the [computer fell
+asleep](a-model-on-your-computer.md#when-the-computer-falls-asleep), and there was no file
+yet.
+
 The turn can be replayed under other rules, with the model's answers as they
 were. With the rules of the run, the replay makes the run's 15 trims, at the
 same requests and of the same sizes. With others:

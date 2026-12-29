@@ -36,8 +36,10 @@ import {
   WIRE
 } from '../src/renderer/src/book/data'
 import type { NextStepTaken, RunLane } from '../src/renderer/src/book/data'
+import { ABSENCES, ASKED, inWords, outcome, spanOf } from '../src/renderer/src/book/logic/away'
 import { FLUSH_MS, messagesOf, writingSpeed } from '../src/renderer/src/book/logic/batches'
 import { CALLS, checkCall, trialOf, type Trial } from '../src/renderer/src/book/logic/calls'
+import { byHand, STANDS, TESTED, testLines } from '../src/renderer/src/book/logic/carry'
 import { ENTRIES, grouped } from '../src/renderer/src/book/logic/compare'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { judge, QUESTIONS } from '../src/renderer/src/book/logic/gate'
@@ -993,10 +995,99 @@ describe('the test runs of the recorded lanes', () => {
     expect(read(RUNS[3]!)!.signs).toEqual(['ℹ fail 1', '✖ failing tests:', '✖ test/ranking.test.js (131.112125ms)'])
     expect(read({ command: 'ls js | tail -5', exitCode: 0, output: '' })).toBeNull()
   })
-  it('failed ten times, and eight of those commands ended with 0', () => {
+  it('failed 17 times, and nine of those commands ended with 0', () => {
     const failed = commands.filter((run) => read(run)?.result === 'failed')
-    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(8)
-    // In one of the other three it was sed that failed, before the tests.
-    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, false, false])
+    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(9)
+    // In one of the other nine it was sed that failed, before the tests. Six are Qwen's, of 30 December: it ran its test bare.
+    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, ...Array(8).fill(false)])
+    expect(failed.filter(({ command }) => command === 'node js/fastadd.test.js')).toHaveLength(6)
+  })
+})
+
+describe('the computers that were gone', () => {
+  const kst = (at: number) => new Date(at + 9 * 3_600_000).toISOString().slice(11, 19)
+  const laneOf = ({ session, lane }: { session: string; lane: number }) =>
+    (JSON.parse(readFileSync(join(__dirname, `../docs/sessions/${session}.json`), 'utf8')) as { session: SessionSnapshot }).session.lanes[lane]!
+
+  it('were gone when the recorded lanes say so', () => {
+    for (const absence of ABSENCES) {
+      const lane = laneOf(absence)
+      expect(lane.profile.label).toContain(absence.model)
+      const times = new Set(lane.trace.map(({ at }) => kst(at)))
+      // When the fourth came back is not in the recording: its lane had given up by then.
+      const known = absence.lane === 3 ? [absence.lost] : [absence.lost, absence.gone, absence.back ?? absence.gone]
+      for (const time of known) expect(times.has(time), `${absence.day}, ${time}`).toBe(true)
+    }
+  })
+  it('were asked for as long as the figure says', () => {
+    const until = (lane: number, title: RegExp) => laneOf({ session: '2026-12-30-addition-speed-game', lane }).trace.findLast((entry) => title.test(entry.title))!.at / 1000
+    const lost = (lane: number) => laneOf({ session: '2026-12-30-addition-speed-game', lane }).trace.find(({ at }) => ABSENCES.some((a) => a.lane === lane && a.lost === kst(at)))!.at / 1000
+    expect(Math.round(until(3, /^Turn failed/) - lost(3))).toBe(ASKED.loop)
+    expect(Math.round(until(2, /^Result: /) - lost(2))).toBe(ASKED.claudeCode)
+    // The last lane began when the one before it had given up.
+    expect(Math.round(until(4, /^Lane error/) - until(3, /^Turn failed/))).toBe(ASKED.begin)
+  })
+  it('would have found a lane that asks for ten minutes still there, but for one that nobody asked for that long', () => {
+    const at = (asks: number) => ABSENCES.map((absence) => outcome(absence, asks))
+    expect(at(ASKED.begin)).toEqual(Array(5).fill('gives up'))
+    expect(at(ASKED.loop)).toEqual(Array(5).fill('gives up'))
+    expect(at(ASKED.claudeCode)).toEqual(['cannot tell', 'goes on', 'goes on', 'goes on', 'gives up'])
+    expect(at(600)).toEqual(['goes on', 'goes on', 'goes on', 'goes on', 'cannot tell'])
+    expect(ABSENCES.map((absence) => inWords(spanOf(absence).back ?? 0))).toEqual(['7 min 57 s', '6 min 25 s', '4 min 19 s', '3 min 50 s', '0 s'])
+  })
+})
+
+describe('the test that was changed to fit', () => {
+  /** What stood in the two files after each of its requests, from its Writes and Edits. */
+  const files = (() => {
+    const { session } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-30-addition-speed-game.json'), 'utf8')) as { session: SessionSnapshot }
+    const after = new Map<number, Record<string, string>>()
+    const now: Record<string, string> = {}
+    let request = 0
+    for (const item of session.lanes[1]!.items) {
+      if (item.kind === 'step') request = item.step
+      if (item.kind === 'tool' && !item.isError && (item.name === 'Write' || item.name === 'Edit')) {
+        const { file_path, content, old_string, new_string } = item.input as Record<string, string>
+        const name = file_path!.split('/').at(-1)!
+        now[name] = item.name === 'Write' ? content! : now[name]!.replace(old_string!, () => new_string!)
+      }
+      after.set(request, { ...now })
+    }
+    return after
+  })()
+  const plain = (text: string) => text.replace(/^ +/gm, (indent) => indent.slice(2))
+
+  it('stood as the figure has it, word for word', () => {
+    for (const stand of STANDS) {
+      const at = files.get(stand.request)!
+      expect(plain(at['fastadd.js']!), stand.title).toContain(stand.code)
+      expect(plain(at['fastadd.test.js']!), stand.title).toContain(testLines(stand))
+    }
+  })
+  it('is run in the figure as Qwen wrote it', () => {
+    const digits = (n: number) => [Math.floor(n / 100) % 10, Math.floor(n / 10) % 10, n % 10]
+    for (const stand of STANDS) {
+      const written = new Function('digits', 'carries', `${stand.code}; return missCarry`)(digits, () => [0, 0, 0]) as (a: number, b: number) => number
+      for (let a = 0; a < 500; a += 7) for (let b = 0; b < 500; b += 11) expect(stand.missCarry(a, b)).toBe(written(a, b))
+    }
+  })
+  it('passed at one request with a function that was wrong', () => {
+    const verdicts = STANDS.map(({ request, missCarry, expects }) => [
+      request,
+      TESTED.every(([a, b], i) => missCarry(a, b) === expects[i]),
+      TESTED.every(([a, b]) => missCarry(a, b) === byHand(a, b).written)
+    ])
+    expect(verdicts).toEqual([
+      [20, true, true],
+      [25, false, false],
+      [31, true, false],
+      [36, true, true]
+    ])
+    expect(byHand(148, 275).columns.map(({ sum, write }) => [sum, write])).toEqual([[13, 3], [11, 1], [3, 3]])
+    expect(byHand(5, 70).written).toBe(75)
+  })
+  it('is not right for every sum, even as first written: with a full last column, somebody writes 115 for 58 + 67', () => {
+    expect(byHand(58, 67).columns.map(({ sum, write }) => [sum, write])).toEqual([[15, 5], [11, 11]])
+    expect([byHand(58, 67).written, STANDS[0]!.missCarry(58, 67)]).toEqual([115, 15])
   })
 })

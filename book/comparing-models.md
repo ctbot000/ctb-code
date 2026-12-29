@@ -80,6 +80,27 @@ deterministic: run a task a few times before drawing conclusions. The
 [Scorecard](scorecard.md) keeps the runs since, with each lane's model
 and harness scored.
 
+## One model, four runs
+
+Claude Haiku 5.5 has had the same sentence on four days, *Add a speed game for addition*, in
+the same harness and at the same level of thinking:
+
+| | 25 December | 28 December | 29 December | 30 December |
+|---|---|---|---|---|
+| Time | 1 min 26 s | 1 min 43 s | 2 min 27 s | 2 min 47 s |
+| Cost | $0.03 | $0.03 | $0.05 | $0.05 |
+| Lines added | 637 | 588 | 1,057 | 916 |
+| Its own tests, all passed | 19 | 24 | 24 | 37 |
+| The worst fault | the help teaches carrying the wrong way round | a note gives the answer away | a note speaks of a carry where there is none | nobody sees the result of a round |
+| Score of the model | 4 | 4 | 4 | 3 |
+
+These are four whole games, and no two are alike. Each passes its own tests, and each has its
+fault somewhere else. The project had hardly changed in between, by three small commits after
+the first day. What differs is the draw ([The next
+token](the-next-token.md#why-the-same-task-gives-different-runs)). So one point more, in one
+run, does not make a lane the better one. Qwen4-35B-A3B on CTB Code's loop got a 3 for this
+sentence, and two days later, with three times the window, a 2.
+
 ## A fair race
 
 - Give every lane the same permission mode. *Auto-accept edits* keeps lanes

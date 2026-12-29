@@ -400,7 +400,7 @@ work more slowly, which is what a Mac's [Low Power
 Mode](https://support.apple.com/en-us/101613) is for. One that is too hot does so,
 too, and one that is short of memory, or busy with something else.
 
-And three times the server was gone, for five to seven minutes. The second time we
+And three times the server was gone, for four to eight minutes. The second time we
 could look while it lasted. The computer still answered when we asked it ten times a
 second whether it was there, but only in bunches, one about every 300 milliseconds.
 That is a Wi-Fi card saving power: it listens now and then. Then, from one moment to
@@ -438,6 +438,51 @@ Move the limit, and see which warnings would come, and how many of them for
 nothing.
 ```
 
+## When the computer falls asleep
+
+The day after, both computers went away, and this time it ended their lanes. On CTB Code's
+loop Muse was four minutes into its ninth answer when the connection broke. Twenty minutes
+later Qwen's server was gone, too, in the middle of a summary for Claude Code. When a server
+fails, a program asks again, waits a little longer each time, and at some point gives up:
+
+| Who was asking | For how long | Its last words |
+|---|---|---|
+| A lane that was about to begin | 8 seconds | *"Nothing answers at …. Start the server there."* |
+| CTB Code's loop | 56 seconds | *"Could not reach …. Check the URL and your network connection."* |
+| Claude Code | 7 and a half minutes | *"Connection refused — a firewall or proxy may be blocking it"* |
+
+Yet the address was right, there was no firewall, and both servers were running. Rules like
+these are made for a service that many people share. Either it is back in a moment, or it is
+down and somebody is at work on it. A computer of your own knows a third way to be gone.
+
+How do we know that Muse's computer slept? Its server told us, hours later. llama.cpp's server
+counts what it does. It had written 2,481 tokens of that ninth answer, and the lane had got
+some 2,460 of them, so next to nothing was written after the break. But it also keeps the time
+that it takes to write, from the end of the prompt to the last token, by a clock that goes on
+while a Mac sleeps
+([ggml_time_us](https://github.com/ggml-org/llama.cpp/blob/b13368/ggml/src/ggml.c); `man
+clock_gettime` says so of `CLOCK_MONOTONIC`). By that clock the answer took 472 seconds, and
+the lane had seen 241 of them. So the computer stood still for almost four minutes. Then its
+server wrote a few more words, and found that nobody was listening any more. The lane had
+given up three minutes before.
+
+So how long should a lane ask?
+
+```widget who-waits
+Five times in two days that a computer with a model was gone, from the moment its lane lost
+it. Choose how long a lane keeps asking, and see which lanes would have gone on.
+```
+
+After the 56 seconds of CTB Code's loop, none of the five was back. Ten minutes would have
+been enough for all four that we know of. The fifth was gone for longer than anybody asked.
+
+Waiting costs next to nothing here. Whoever else wants this model needs the same computer,
+and when it wakes up, its server still has all that it had read. So a lane on a computer of
+your own could wait until it is back, or until you stop it, and say what it is waiting for.
+CTB Code does not do that yet. Until then, keep the computer awake, with `caffeinate -i` as
+above. And if a lane has ended like this, send it *continue*: it still has the whole
+conversation.
+
 ## Local or hosted
 
 From the first run:
@@ -473,3 +518,5 @@ is done. Whether it can is what the next runs on the scorecard are for.
   (`lowpowermode 1`). `pmset -g therm` says whether heat has slowed it down, where
   the Mac keeps track of that. `pmset -g log` has a line for each time it went to sleep
   or woke up.
+- Turn the Wi-Fi of that Mac off for two minutes while a lane is at work. How long does the
+  lane ask, and what does it think is wrong?

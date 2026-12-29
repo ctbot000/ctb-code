@@ -22,6 +22,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'memory-fit': lazy(() => import('./widgets/MemoryFit')),
   'speed-limit': lazy(() => import('./widgets/SpeedLimit')),
   'slow-computer': lazy(() => import('./widgets/SlowComputer')),
+  'who-waits': lazy(() => import('./widgets/WhoWaits')),
   'time-split': lazy(() => import('./widgets/TimeSplit')),
   'who-does-what': lazy(() => import('./widgets/WhoDoesWhat')),
   'loop-round': lazy(() => import('./widgets/LoopRound')),
@@ -53,6 +54,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'hedge-finder': lazy(() => import('./widgets/HedgeFinder')),
   'type-or-set': lazy(() => import('./widgets/TypeOrSet')),
   'hidden-message': lazy(() => import('./widgets/HiddenMessage')),
+  'bent-test': lazy(() => import('./widgets/BentTest')),
   'test-verdict': lazy(() => import('./widgets/TestVerdict'))
 }
 
