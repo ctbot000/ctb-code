@@ -28,6 +28,23 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     return Object.assign(says(interrupted), { interrupt: async () => stop(), stopTask, close() {} })
   }
 }))
+/** Each time that the lane asked git what has changed. The answer takes as long as the computer is busy. */
+const looks: Promise<unknown>[] = []
+vi.mock('../src/main/workspace', async (original) => {
+  const real = await original<typeof import('../src/main/workspace')>()
+  const workdirDiff: typeof real.workdirDiff = (...args) => {
+    const look = real.workdirDiff(...args)
+    looks.push(look)
+    return look
+  }
+  return { ...real, workdirDiff }
+})
+/** The lane has asked, git has answered, and the lane has made up its mind. */
+const looked = async () => {
+  await sleep(0)
+  await Promise.allSettled(looks)
+  await sleep(0)
+}
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -186,14 +203,14 @@ it('stops when the window is full for the third time in a row and no file has ch
     const { notices, stopReason } = await turn(async function* (interrupted) {
       let stopped = false
       void interrupted.then(() => (stopped = true))
-      // A first answer takes a moment, too.
-      await sleep(150)
+      // A first answer takes longer than git, and so does a summary.
+      await looked()
       for (const step of steps) {
         step()
         filled++
         // As Claude Code says it: again every half minute.
         yield* [0, 900, 1800].map((compact_output_chars) => ({ type: 'system', subtype: 'status', status: 'compacting', compact_output_chars }))
-        await sleep(150)
+        await looked()
         if (stopped) return yield result({ subtype: 'error_during_execution', is_error: true, errors: ['[ede_diagnostic] …'] })
         yield { type: 'system', subtype: 'status', status: null, compact_result: 'success' }
       }
