@@ -363,13 +363,56 @@ The slip in the function was a small one. It turns seconds into minutes and
 seconds, and made `0:60` of 59.7. The test for that was there from the start.
 It only had to be run.
 
-One kind of test is not on the list yet. In the sixth run the same model built a
-whole game. It ran its own 23 tests until they passed, and opened its page until it
-worked. It also put the game on the project's list of games, in `js/progress.js`,
-under a name that the game itself does not use. The project has a test for that list,
+A project has tests of its own, too. In the sixth run the same model built a whole
+game. It ran its own 23 tests until they passed, and opened its page until it worked.
+It also put the game on the project's list of games, in `js/progress.js`, under a name
+that the game itself does not use. The project has a test for that list,
 `js/progress.test.js`, and it has failed ever since. The model never ran it, and the
-loop did not name it: it goes by the tests that the model has written or changed, and
+loop did not name it: it went by the tests that the model had written or changed, and
 this was neither.
+
+So a change to a file now puts that file's test on the list as well. The loop finds it
+by its name: a `progress.test.js` or a `test_progress.py`, beside the file or where
+the project keeps its tests
+([testsOf](../src/main/agent/tests.ts#export%20function%20testsOf)). That is a guess
+once more, and a good one. In the other projects on our computer it finds a test for
+365 files, and all but 7 of those tests name the file they were found for. In the
+lanes we have recorded it adds one test to the list, and it is the one that failed.
+
+We played that slip again, in small: a list with a wrong name in it, and beside it the
+test that knows better. The first answers were ours, up to *"The speed game is on the
+list now"*. Then the loop named the test, and a small model went on from there, Gemma 4
+E4B in Ollama. Three times out of three it ran the test and found the wrong name.
+Twice it put it right. The third time it tried `npm test` and `jest` first, which that
+folder does not have, and its 12 requests were over before it had changed the file. Its
+summary says: *"I updated `js/progress.js` to use the expected key"*. **A test that was
+run is not yet a test that passes**, and CTB Code does not tell you the difference. Look
+for the last run of it in the transcript.
+
+## An alarm can be false
+
+Under the same game stood a warning: *"When the model last opened index.html, its
+script failed, so it may not work."* The page worked. The script had pressed the card
+of the new game, as a visitor would, and the window had gone on to the game.
+
+A script lives in the page it began in. When that page goes, the rest of the script
+goes with it, and CTB Code had taken that for a failure. Mending it, we met a second
+way to the same alarm. A page lives on for a moment after its link was pressed. A
+script that goes on at once looks for the next page in the old one, and fails: *"#a is
+not in the page"*.
+
+Now each page answers for itself, with its own files and its own errors
+([Shown](../src/main/open-page.ts#class%20Shown)). The model is told where its script
+ended, and that the next page needs a script of its own. Chromium says when a link is
+about to take a page away, and says it before the script can fail. What the script
+runs into after that is no fault of the page
+([failedScript](../src/main/tools/page.ts#function%20failedScript)).
+
+One way of leaving still counts as a failure: when the page loads itself anew under the
+script. A form does that when it is sent, unless the page stops it, and then all that
+you did in the page is gone. ornith's page did that twice in the fifth run. All that ornith heard was
+that the window *"went on to addition.html?"*. The answer now says what has happened,
+and what prevents it.
 
 ## How to check
 
@@ -400,6 +443,8 @@ this was neither.
   script use the page, or only look at it? What came back, and what did the
   model make of that? If the last opening went wrong, a line under its answer
   says so.
+- Ask a lane on CTB Code's loop to change a file that has a test beside it. Does it
+  run the test by itself, or only when the loop names it?
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
 - Rest the pointer on a message you sent, to see when it went out and

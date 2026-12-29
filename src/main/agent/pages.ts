@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ToolDisplay } from '@shared/types'
+import type { OpenedPage, ToolDisplay } from '@shared/types'
 import { fateOf, inProject, Waiting } from './waiting'
 
 // Pages that the model has written or changed, and that nobody has opened since.
@@ -33,16 +33,21 @@ export class UnopenedPages {
     if (display?.kind === 'diff') return this.changed(display.path)
     if (display?.kind === 'command') return this.afterCommand(String(input['command']), started)
     if (display?.kind === 'page') {
-      const { path, files, errors, scriptFailed, wantsMore } = display
-      this.loaded.set(path, files)
-      this.waiting.delete(path)
-      this.mended(path)
-      const what = [errors && `it had ${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'its script failed'].filter(Boolean).join(' and ')
-      if (what) this.wrong.set(path, { what, wantsMore })
-      // Without the internet, a page that is right can have errors, too.
-      if (what && !wantsMore) this.broken.add(path)
+      this.opened(display, display)
+      // A script may follow a link. Then the window has shown that page, too.
+      for (const page of display.then ?? []) this.opened(page, { ...display, scriptFailed: false })
     }
     return []
+  }
+
+  private opened({ path, files, errors }: OpenedPage, { scriptFailed, wantsMore }: { scriptFailed: boolean; wantsMore: boolean }): void {
+    this.loaded.set(path, files)
+    this.waiting.delete(path)
+    this.mended(path)
+    const what = [errors && `it had ${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'its script failed'].filter(Boolean).join(' and ')
+    if (what) this.wrong.set(path, { what, wantsMore })
+    // Without the internet, a page that is right can have errors, too.
+    if (what && !wantsMore) this.broken.add(path)
   }
 
   private mended(page: string): void {

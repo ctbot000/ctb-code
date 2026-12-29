@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHANNELS, type AppInfo } from '@shared/api'
 import type { AppSettings, NewSessionRequest, PermissionMode, PermissionResponse } from '@shared/types'
-import { BUILD, isBehind } from './build'
+import { BUILD, isBehind, restartNotice } from './build'
 import { SessionManager } from './sessions'
 import { providerStatus, SettingsStore } from './settings'
 import { folderInfo, workspacesRoot } from './workspace'
@@ -15,6 +15,8 @@ import { folderInfo, workspacesRoot } from './workspace'
 // complete list of what it can ask for.
 
 const here = dirname(fileURLToPath(import.meta.url))
+/** The folder the app was started from is the repository it was built in. */
+const build = BUILD ? { info: BUILD, isBehind: () => isBehind(BUILD!, app.getAppPath()) } : undefined
 let window: BrowserWindow | null = null
 let sessions: SessionManager
 let settings: SettingsStore
@@ -76,6 +78,7 @@ function registerIpc(): void {
     node: process.versions.node,
     claudeCodeVersion: claudeCodeVersion()
   }))
+  handle(CHANNELS.newerCode, async () => (build && (await build.isBehind()) ? restartNotice(build.info) : null))
   handle(CHANNELS.getSettings, () => settings.get())
   handle(CHANNELS.setSettings, (next: AppSettings) => settings.set(next))
   handle(CHANNELS.resetProfiles, () => settings.resetProfiles())
@@ -127,8 +130,6 @@ if (process.env['CTB_CODE_USER_DATA']) app.setPath('userData', process.env['CTB_
 
 void app.whenReady().then(() => {
   settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'))
-  // The folder the app was started from is the repository it was built in.
-  const build = BUILD ? { info: BUILD, isBehind: () => isBehind(BUILD!, app.getAppPath()) } : undefined
   sessions = new SessionManager(join(app.getPath('userData'), 'sessions'), settings, send, build)
   registerIpc()
   createWindow()

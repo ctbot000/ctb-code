@@ -176,7 +176,7 @@ export class AgentLoop {
   private hasNotes = false
   /** The pages the model has changed and not opened since. */
   private readonly pages: UnopenedPages
-  /** The tests it has written or changed, and that nobody has run since. */
+  /** The tests that nobody has run since it changed them, or what they test. */
   private readonly tests: UnrunTests
 
   constructor(
@@ -776,8 +776,8 @@ export class AgentLoop {
 
   /**
    * Before a model may call its work done: have it open the pages it changed,
-   * mend those that failed, and run the tests it wrote. Says whether it was
-   * asked to.
+   * mend those that failed, and run the tests of what it changed. Says whether
+   * it was asked to.
    */
   private askToCheck(step: number): boolean {
     const { unopened, failed, unrun } = this.unchecked

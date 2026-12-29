@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { z } from 'zod'
+import type { OpenedPage } from '@shared/types'
 import { displayPath, resolveInside } from './paths'
 import { clip, ToolError, type Tool } from './types'
 
@@ -21,11 +22,15 @@ export interface PageReport {
   missing: string[]
   /** Addresses outside the project, which it cannot reach. */
   outside: string[]
-  /** The project's files it loaded, itself included. */
+  /** The project's files it asked for, itself included. */
   files: string[]
-  /** What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, and whether it added to the text of a field. Or the error that ended it. */
-  script?: { returned: string | undefined; late?: boolean; added?: boolean } | { failed: string }
-  /** The page the window ended on: the script may have followed a link. */
+  /** The pages that the window went on to from there, since a script may follow a link. Each with its share of the errors. */
+  then: OpenedPage[]
+  /** What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, and whether it added to the text of a field. Or the error that ended it, and whether the window was leaving the page by then. Or that it ended with its page, when the window had left that. */
+  script?: { returned: string | undefined; late?: boolean; added?: boolean } | { failed: string; leaving?: boolean } | { left: true }
+  /** Where the script led, if anywhere: on to another page, or to the same one, loaded anew. */
+  led?: 'on' | 'anew'
+  /** The page the window ended on. */
   at: string
   /** What it shows, as text. */
   shown: string
@@ -63,26 +68,38 @@ export function openPageTool(open: OpenPage): Tool<z.infer<typeof PageInput>> {
       if (!/\.html?$/i.test(path)) throw new ToolError(`${shown} is not an HTML page. Open the page that loads it.`)
       if (!(await stat(path).catch(() => null))?.isFile()) throw new ToolError(`${shown} does not exist. Use Glob to find files.`)
       const report = await open(ctx.cwd, shown, { script: input.script, signal: ctx.signal })
+      const { then } = report
       return {
         content: describePage(shown, report, ctx.maxResultChars, input.script),
         display: {
           kind: 'page',
           path: shown,
-          files: [...report.files, ...report.missing],
-          errors: report.errors.length + report.missing.length,
-          scriptFailed: Boolean(report.script && 'failed' in report.script),
-          wantsMore: report.outside.length > 0
+          files: report.files,
+          errors: report.errors.length + report.missing.length - then.reduce((sum, { errors }) => sum + errors, 0),
+          scriptFailed: failedScript(report),
+          wantsMore: report.outside.length > 0,
+          ...(then.length ? { then } : {})
         }
       }
     }
   }
 }
 
+/**
+ * Whether the script failed in the page that it used. It did not when a link
+ * that it followed ended it, or left it to look for the next page in the old
+ * one. A page that loads itself anew has lost what the script did in it.
+ */
+function failedScript({ script, led }: PageReport): boolean {
+  if (!script || 'returned' in script) return false
+  return 'left' in script ? led === 'anew' : !(script.leaving && led === 'on')
+}
+
 export function describePage(page: string, report: PageReport, maxChars: number, code = ''): string {
   const { errors, missing, outside, messages, script } = report
   const problems = [...missing.map((file) => `Not found: ${file}`), ...errors]
   // Chromium's own words for this name neither the file nor the reason.
-  const unbuilt = errors.some((error) => error.startsWith('Failed to load module script')) ? report.files.filter((file) => /\.(tsx?|mts|jsx|vue|svelte)$/i.test(file)) : []
+  const unbuilt = errors.some((error) => error.startsWith('Failed to load module script')) ? [report, ...report.then].flatMap(({ files }) => files).filter((file) => /\.(tsx?|mts|jsx|vue|svelte)$/i.test(file)) : []
   const parts = [
     `Opened ${page}. ${problems.length ? `${problems.length} ${problems.length === 1 ? 'error' : 'errors'}:\n${list(problems)}` : 'No errors.'}`,
     unbuilt.length
@@ -90,14 +107,14 @@ export function describePage(page: string, report: PageReport, maxChars: number,
       : '',
     outside.length ? `Not loaded, since this window reaches nothing outside the project, which may be behind an error above:\n${list(outside)}` : '',
     messages.length ? `Console:\n${list(messages)}` : '',
-    script ? describeScript(script, code) : ''
+    script ? describeScript(script, report, code) : ''
   ].filter(Boolean)
   // A page can start well and do nothing with what a user does. Small models look at it, and call it done.
   const usable = /\[(?!link|picture)/.test(report.shown)
   const used = /userEvent|\.click\(|dispatchEvent|\.value\s*=[^=]|[sS]ubmit\(/.test(code)
-  const failed = script && 'failed' in script
+  const ended = script && !('returned' in script)
   const next =
-    usable && !used && !failed && !errors.length
+    usable && !used && !ended && !errors.length
       ? '\n\nThis opened the page and did not use it. To see whether it works, use it: in a script, type into its fields and press its buttons the way its user will, with userEvent.'
       : ''
   const head = `${parts.join('\n\n')}\n\n${report.at === page ? 'The page' : `The window went on to ${report.at}. It`} ${script ? 'now shows' : 'shows'}:\n`
@@ -124,10 +141,21 @@ export function quoteLine(error: string, line: string, number: number, column: n
   return `${error}\n  ${number + 1}: ${quoted}${what ? `\n  Here ${what} is ${nothing}.` : ''}`
 }
 
-function describeScript(script: NonNullable<PageReport['script']>, code: string): string {
+/** ornith was only told that the window "went on to addition.html?", and did not see what that means. */
+const ANEW = 'A form does that when it is sent, unless its submit handler calls event.preventDefault().'
+
+function describeScript(script: NonNullable<PageReport['script']>, { led, at, then }: PageReport, code: string): string {
+  const use = then.some(({ path }) => path === at) ? ` To use ${at}, open it with OpenPage and a script of its own.` : ''
+  if ('left' in script) {
+    if (led === 'anew') return `The script ended early, because the page loaded itself anew. ${ANEW}`
+    return `The script ended when the window went on to ${at}, so any steps after that did not run.${use}`
+  }
   if ('failed' in script) {
-    const imports = /import statement|module specifier/.test(script.failed)
-    return `The script failed: ${script.failed}${imports ? '\nTake the import out: userEvent is there without one.' : ''}`
+    const why = [`The script failed: ${script.failed}`]
+    if (/import statement|module specifier/.test(script.failed)) why.push('Take the import out: userEvent is there without one.')
+    if (script.leaving && led === 'on') why.push(`By then the window was on its way to ${at}, and a script stays behind with the page it began in.${use}`)
+    if (led === 'anew') why.push(`Then the page loaded itself anew. ${ANEW}`)
+    return why.join('\n')
   }
   const said = [script.returned === undefined ? 'The script returned nothing.' : `The script returned: ${clip(script.returned, 2000)}`]
   if (script.added) said.push('It typed into a field that held text already, and type adds to that text, as a user does. To replace it, clear the field first: await userEvent.clear(field).')
@@ -144,6 +172,7 @@ function describeScript(script: NonNullable<PageReport['script']>, code: string)
   if (/\.value\s*=[^=]/.test(code) && !code.includes('userEvent')) {
     said.push('It set the value of a field itself, which no user can do. Whether typing works is still open: use await userEvent.type(field, text), which is there already, and types key by key.')
   }
+  if (led === 'anew') said.push(`Then the page loaded itself anew. ${ANEW}`)
   return said.join('\n')
 }
 

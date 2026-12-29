@@ -5,8 +5,9 @@ import type { Connections } from '@shared/api'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
 import { isModel, serverAt } from '@shared/servers'
 import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode } from '@shared/types'
+import { isBusy } from '../lib/format'
 import { useStore } from '../state/store'
-import { Badge, Button, Spinner } from './ui'
+import { Badge, Button, Notice, Spinner } from './ui'
 
 // The start page: pick a folder, the models to compare, and how their
 // workspaces are kept apart.
@@ -25,6 +26,7 @@ export function NewSession() {
   const setSession = useStore((s) => s.setSession)
   const setView = useStore((s) => s.setView)
   const checkConnections = useStore((s) => s.checkConnections)
+  const atWork = useStore((s) => s.sessions.some(({ lanes }) => lanes.some((lane) => isBusy(lane.status))))
 
   const [folder, setFolder] = useState<FolderInfo | null>(null)
   const [selected, setSelected] = useState<string[]>(DEFAULT_SESSION_PROFILES)
@@ -32,10 +34,19 @@ export function NewSession() {
   const [mode, setMode] = useState<PermissionMode>('default')
   const [found, setFound] = useState<Connections | null>(null)
   const [creating, setCreating] = useState(false)
+  const [newerCode, setNewerCode] = useState<string | null>(null)
 
   useEffect(() => {
     void checkConnections().then(setFound)
   }, [checkConnections])
+
+  // The folder can move on while this page is open, so ask again when you come back to it.
+  useEffect(() => {
+    const ask = () => void window.ctb.newerCode().then(setNewerCode)
+    ask()
+    window.addEventListener('focus', ask)
+    return () => window.removeEventListener('focus', ask)
+  }, [])
 
   useEffect(() => {
     if (folder) setIsolation(folder.isGitRepo ? 'worktree' : 'copy')
@@ -99,6 +110,11 @@ export function NewSession() {
             Give the same task to GLM, Claude Code and models of your own at once, watch each one work, and open the inspector to see what really
             happens inside an agent: every request, every tool call, every permission check.
           </p>
+          {newerCode && (
+            <div role="status" className="mt-5">
+              <Notice level="warn" text={newerCode + (atWork ? ' That stops the lanes that are at work.' : '')} />
+            </div>
+          )}
 
           <Section number={1} title="Project folder">
             <div className="flex items-center gap-3">

@@ -161,7 +161,9 @@ nobody sees. Back come the errors, each with the line of code it happened on
 and, where it can be told, with what was null there
 ([quoteLine](../src/main/tools/page.ts#export%20function%20quoteLine)). Then
 comes the page as text, with the ids of what can be used. A `script` can use the
-page, and the answer says what came of it.
+page, and the answer says what came of it. When the script follows a link, the
+answer shows the page that it led to, and the rest of the script stays behind
+([Checking an agent's work](checking-the-work.md#an-alarm-can-be-false)).
 
 The script has `userEvent`, from
 [Testing Library](https://testing-library.com/docs/user-event/intro), which

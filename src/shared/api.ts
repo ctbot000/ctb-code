@@ -39,6 +39,8 @@ export interface Connections {
 
 export interface CtbApi {
   appInfo(): Promise<AppInfo>
+  /** What to tell the user when the app's folder has newer code than the app that runs. */
+  newerCode(): Promise<string | null>
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   resetProfiles(): Promise<AppSettings>
@@ -74,6 +76,7 @@ export interface CtbApi {
 /** Method name → IPC channel. Events are not in this map. */
 export const CHANNELS = {
   appInfo: 'app:info',
+  newerCode: 'app:newer-code',
   getSettings: 'settings:get',
   setSettings: 'settings:set',
   resetProfiles: 'settings:reset-profiles',

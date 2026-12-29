@@ -2,6 +2,7 @@ import type { Session, WebContents } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { OpenedPage } from '@shared/types'
 import { quoteLine, type OpenPage, type PageReport } from './tools/page'
 import { displayPath, resolveInside } from './tools/paths'
 import outline from './page-outline.js?raw'
@@ -46,14 +47,27 @@ export const openPage: OpenPage = (root, page, options) => {
   return next
 }
 
-/** What the page that is open in each folder asked for. */
+/** What the window that is open in each folder asked for. */
 const served = new Map<string, Served>()
 
+/** A page that the window has shown. */
+class Shown {
+  /** The addresses it asked for, its own included. */
+  readonly asked = new Set<string>()
+  readonly errors: Problem[] = []
+  constructor(readonly file: string) {}
+}
+
 class Served {
-  /** The project's file for each address that it asked for. */
+  /** The project's file for each address that was asked for. */
   readonly files = new Map<string, string>()
   readonly missing = new Set<string>()
   readonly outside = new Set<string>()
+  /** The pages, one after the other: a script may follow a link, and a form that is sent loads its page anew. */
+  readonly shown: Shown[]
+  /** A link was followed, or a form sent, so the page is about to go. It lives on for a moment, and a script in it does, too. */
+  leaving = false
+  private begun = false
   /**
    * Where a file may be. A site often has a folder of its own in the project,
    * such as dist/ or public/. Its "/app.js" is then in that folder, or in one
@@ -62,7 +76,39 @@ class Served {
   readonly folders: string[]
 
   constructor(page: string) {
+    this.shown = [new Shown(page)]
     this.folders = page.split('/').map((_, i, parts) => parts.slice(0, i).join('/'))
+  }
+
+  /** The page that the window shows now. */
+  get page(): Shown {
+    return this.shown.at(-1)!
+  }
+
+  /** The window has loaded a page: the first one, or the next. A link to a page that is not there is a fault of the page it is on. */
+  went(url: string): void {
+    const file = this.files.get(pathOf(url))
+    if (this.begun && file) {
+      // The page before only led here. It does not need this file.
+      this.page.asked.delete(pathOf(url))
+      this.shown.push(new Shown(file))
+      this.page.asked.add(pathOf(url))
+    }
+    this.begun = true
+    this.leaving = false
+  }
+
+  /** Each page once, with the files it asked for and how much went wrong in it. */
+  opened(): OpenedPage[] {
+    const known = new Set(this.shown.flatMap(({ asked }) => [...asked]))
+    // Chromium does not say which page a worker loads something for.
+    const others = [...this.files.keys(), ...this.missing].filter((address) => !known.has(address))
+    return [...Map.groupBy(this.shown, ({ file }) => file)].map(([path, times], i) => {
+      const asked = [...new Set([...times.flatMap((page) => [...page.asked]), ...(i ? [] : others)])]
+      const missing = asked.filter((address) => this.missing.has(address))
+      const files = asked.flatMap((address) => this.files.get(address) ?? [])
+      return { path, files: [...new Set([...files, ...missing])], errors: missing.length + times.flatMap((page) => page.errors).length }
+    })
   }
 }
 
@@ -87,7 +133,6 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
     }
   })
   const { webContents } = window
-  const errors: Problem[] = []
   const messages: string[] = []
   const pause = () => within(SETTLE_MS, signal, new Promise(() => {}))
   try {
@@ -102,31 +147,37 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
       messages.push(`(goes to ${url})`)
       event.preventDefault()
     })
-    webContents.on('render-process-gone', (_event, { reason }) => errors.push({ text: `The page crashed (${reason}).` }))
+    webContents.on('render-process-gone', (_event, { reason }) => asked.page.errors.push({ text: `The page crashed (${reason}).` }))
     // Before a window has a page, Chromium's debugger does not answer.
     await webContents.loadURL('about:blank')
-    await watch(webContents, asked, errors, messages)
+    await watch(webContents, asked, messages)
 
     // A page that failed to load has said why in its errors.
     const loaded = await within(LOAD_MS, signal, webContents.loadURL(`${ORIGIN}/${page.split('/').map(encodeURIComponent).join('/')}`).catch(() => {}))
-    if (!loaded) await stopScripts(webContents, errors, `The page did not finish loading in ${LOAD_MS / 1000} seconds`)
+    if (!loaded) await stopScripts(webContents, asked, `The page did not finish loading in ${LOAD_MS / 1000} seconds`)
     await pause()
-    const ran = script === undefined ? undefined : await run(webContents, script, signal, (details) => withItsLine(root, describeError(details, asked)))
+    const before = asked.shown.length
+    const ran = script === undefined ? undefined : await run(webContents, script, signal, asked, (details) => withItsLine(root, describeError(details, asked)))
     if (ran) await pause()
     const read = async () => (webContents.isDestroyed() ? null : within(READ_MS, signal, webContents.executeJavaScriptInIsolatedWorld(1, [{ code: `(${outline.trim()})(${MOST_CHARS})` }])))
     let shown = await read()
     if (!shown) {
-      await stopScripts(webContents, errors, `The page did not respond for ${READ_MS / 1000} seconds`)
+      await stopScripts(webContents, asked, `The page did not respond for ${READ_MS / 1000} seconds`)
       shown = await read()
     }
+    const url = webContents.getURL()
+    const [own, ...then] = asked.opened()
+    const next = asked.shown[before]
     return {
-      errors: await Promise.all(errors.map((error) => withItsLine(root, error))),
+      errors: await Promise.all(asked.shown.flatMap(({ errors }) => errors).map((error) => withItsLine(root, error))),
       messages,
       missing: [...asked.missing],
       outside: [...asked.outside],
-      files: [...new Set(asked.files.values())],
+      files: own!.files,
+      then,
       script: ran,
-      at: decoded(shorten(webContents.getURL())),
+      led: next && (next.file === asked.shown[before - 1]!.file ? 'anew' : 'on'),
+      at: (url.startsWith(`${ORIGIN}/`) && asked.files.get(pathOf(url))) || decoded(shorten(url)),
       shown: String(shown?.value ?? '')
     }
   } finally {
@@ -135,8 +186,8 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
 }
 
 /** Ends whatever script the page is busy with, so that it can still be read. */
-async function stopScripts({ debugger: chromium }: WebContents, errors: Problem[], what: string): Promise<void> {
-  errors.push({ text: `${what}: one of its scripts may be running without end.` })
+async function stopScripts({ debugger: chromium }: WebContents, asked: Served, what: string): Promise<void> {
+  asked.page.errors.push({ text: `${what}: one of its scripts may be running without end.` })
   await within(1000, NEVER, chromium.sendCommand('Runtime.terminateExecution').catch(() => {}))
 }
 
@@ -180,34 +231,48 @@ async function sealedSession(root: string): Promise<Session> {
 }
 
 /** Notes what goes wrong in the page, and what it writes to the console. */
-async function watch({ debugger: chromium }: WebContents, asked: Served, errors: Problem[], messages: string[]): Promise<void> {
+async function watch({ debugger: chromium }: WebContents, asked: Served, messages: string[]): Promise<void> {
   const thrown = new Map<number, Problem>()
+  /** The frame that is the page itself. */
+  let whole = ''
   chromium.attach('1.3')
   chromium.on('message', (_event, method, params) => {
     if (method === 'Runtime.exceptionThrown') {
       const error = describeError(params.exceptionDetails, asked)
       thrown.set(params.exceptionDetails.exceptionId, error)
-      errors.push(error)
+      asked.page.errors.push(error)
     } else if (method === 'Runtime.exceptionRevoked') {
       // Somebody took care of it, only later.
+      const { errors } = asked.page
       const at = errors.findIndex((error) => error === thrown.get(params.exceptionId))
       if (at >= 0) errors.splice(at, 1)
+    } else if (method === 'Page.frameNavigated') {
+      // One with a parent is a frame in the page.
+      if (params.frame.parentId) return
+      whole = params.frame.id
+      asked.went(params.frame.url)
+    } else if (method === 'Page.frameRequestedNavigation') {
+      // Said at once, before the script that did it can go on.
+      if (params.frameId === whole && params.disposition === 'currentTab') asked.leaving = true
+    } else if (method === 'Network.requestWillBeSent') {
+      // Also what the next page gets from memory, which nobody is asked for again.
+      if (params.request.url.startsWith(`${ORIGIN}/`)) asked.page.asked.add(pathOf(params.request.url))
     } else if (method === 'Runtime.consoleAPICalled') {
       const text = params.args.map((arg: RemoteObject) => valueOf(arg)).join(' ')
-      if (params.type === 'error' || params.type === 'assert') errors.push({ text: `console.error: ${text}${placeOf(params.stackTrace?.callFrames, asked)}` })
+      if (params.type === 'error' || params.type === 'assert') asked.page.errors.push({ text: `console.error: ${text}${placeOf(params.stackTrace?.callFrames, asked)}` })
       else messages.push(text)
     } else if (method === 'Log.entryAdded' && params.entry.level === 'error' && params.entry.source !== 'network') {
-      errors.push({ text: shorten(params.entry.text) })
+      asked.page.errors.push({ text: shorten(params.entry.text) })
     }
   })
-  for (const domain of ['Runtime', 'Log', 'Page']) await chromium.sendCommand(`${domain}.enable`)
+  for (const domain of ['Runtime', 'Log', 'Page', 'Network']) await chromium.sendCommand(`${domain}.enable`)
   // Nobody looks at this window. Its page should not know, or a field would never hear that it has the focus.
   await chromium.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   await chromium.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: `{${start}}` })
 }
 
 /** Runs the model's script as the browser's console would, or, if it has a return, as a function. */
-async function run(webContents: WebContents, script: string, signal: AbortSignal, describe: (details: ExceptionDetails) => Promise<string>): Promise<PageReport['script']> {
+async function run(webContents: WebContents, script: string, signal: AbortSignal, asked: Served, describe: (details: ExceptionDetails) => Promise<string>): Promise<PageReport['script']> {
   const send = (method: string, params: object): Promise<{ value: Evaluated } | null> =>
     within(SCRIPT_MS, signal, webContents.debugger.sendCommand(`Runtime.${method}`, { ...params, awaitPromise: true }))
   const evaluate = (expression: string, replMode = false) => send('evaluate', { expression, replMode, timeout: BUSY_MS })
@@ -224,13 +289,13 @@ async function run(webContents: WebContents, script: string, signal: AbortSignal
     }
     if (!answer) return { failed: `It did not finish in ${SCRIPT_MS / 1000} seconds.` }
     const { result, exceptionDetails } = answer.value
-    if (exceptionDetails) return { failed: await describe(exceptionDetails) }
+    if (exceptionDetails) return { leaving: asked.leaving, failed: await describe(exceptionDetails) }
     const settled = await send('evaluate', { expression: `${own}.settle(${LATE_MS})`, returnByValue: true, timeout: BUSY_MS }).catch(() => null)
     return { returned: result.type === 'undefined' ? undefined : valueOf(result), ...(settled?.value.result.value as { late: boolean; added: boolean } | undefined) }
   } catch (error) {
     if (signal.aborted) throw error
     const { message } = error as Error
-    if (message.includes('navigated')) return { failed: 'It ended early, because the page went to another one.' }
+    if (message.includes('navigated')) return { left: true }
     // All that Chromium says when it has stopped a script.
     if (message.includes('Internal error')) return { failed: `It worked for ${BUSY_MS / 1000} seconds without a pause, and was stopped.` }
     return { failed: message }

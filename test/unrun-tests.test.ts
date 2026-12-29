@@ -6,7 +6,7 @@ import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { PermissionMode, SessionSnapshot } from '@shared/types'
 import { AgentLoop } from '../src/main/agent/loop'
 import { PermissionGate } from '../src/main/agent/permissions'
-import { testsRunBy, UnrunTests } from '../src/main/agent/tests'
+import { testsOf, testsRunBy, UnrunTests } from '../src/main/agent/tests'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
 import { recordingHost } from './helpers/loop-host'
@@ -62,30 +62,65 @@ describe('the tests that a command runs', () => {
   ])('are none: %s', (command) => expect(testsRunBy(command, FILES)).toEqual([]))
 
   it('are found in what the models of the scored runs did', () => {
-    /** The test files that each lane wrote and left without a run. */
+    /** The tests that each lane left without a run since it changed them, or what they test. */
     const left = (name: string) =>
       recorded(name).lanes.map(({ items }) => {
+        // Those of the project, too, as far as some tool has shown their names.
+        const shown = items.flatMap((item) => (item.kind === 'tool' && item.result) || []).join('\n')
+        const known = [...new Set(shown.match(/\b(js|test)\/[\w-]+\.test\.js\b/g))]
         const waiting = new Set<string>()
         for (const item of items) {
           if (item.kind !== 'tool' || item.isError) continue
           const { file_path, command } = item.input as { file_path?: string; command?: string }
-          if (/^(Write|Edit)$/.test(item.name) && /\.test\.js$/.test(file_path!)) waiting.add(file_path!.replace(/^.*\/(\w+\/)/, '$1'))
-          if (command) for (const file of testsRunBy(command, [...waiting])) waiting.delete(file)
+          const file = /^(Write|Edit)$/.test(item.name) && file_path!.replace(/^.*\/(\w+\/)/, '$1')
+          if (file) for (const test of /\.test\.js$/.test(file) ? [file] : testsOf(file, known)) waiting.add(test)
+          if (command) for (const test of testsRunBy(command, [...waiting])) waiting.delete(test)
         }
         return [...waiting]
       })
     // Haiku ran its own at once, and so did GLM. Qwen did not.
     expect(left('2026-12-28-addition-speed-game')).toEqual([[], [], [], ['js/addspeed.test.js'], []])
     expect(left('2026-12-16-daily-reward')).toEqual([[], []])
+    // Muse ran its own, and left the project's test of a file that it had changed. It fails.
+    expect(left('2026-12-29-addition-speed-game')).toEqual([[], [], [], ['js/progress.test.js'], []])
+  })
+})
+
+describe('the tests of a file', () => {
+  it.each([
+    ['js/progress.js', ['js/progress.test.js']],
+    ['src/main/settings.ts', ['test/settings.test.ts']],
+    ['src/ui/Button.tsx', ['src/ui/__tests__/Button.js', 'src/ui/Button.spec.tsx']],
+    ['src/App.vue', ['tests/unit/App.spec.js']],
+    ['game/score.py', ['tests/test_score.py']],
+    ['server/files.go', ['server/files_test.go']],
+    ['src/main/java/org/Game.java', ['src/test/java/org/GameTests.java']],
+    ['app/models/user.rb', ['spec/models/user_spec.rb']]
+  ])('are named after it, and beside it or where its tests are: %s', (file, tests) => {
+    const others = ['css/progress.css', 'js/progress-bar.test.js', 'src/lab/Button.test.tsx', 'spec/requests/user_spec.rb', 'tests/test_score.txt', 'src/test/java/com/GameTests.java']
+    expect(testsOf(file, [file, ...others, ...tests])).toEqual(tests)
+  })
+
+  it('are none in doubt', () => {
+    expect(testsOf('css/progress.css', ['css/progress.css', 'js/progress.test.js'])).toEqual([])
+    // It is the test of the file that is closer to it…
+    expect(testsOf('src/ui/index.ts', ['src/index.ts', 'src/index.test.ts', 'src/ui/index.ts'])).toEqual([])
+    expect(testsOf('src/index.ts', ['src/index.ts', 'src/index.test.ts', 'src/ui/index.ts'])).toEqual(['src/index.test.ts'])
+    // …and here of either.
+    expect(testsOf('src/ui/index.ts', ['src/ui/index.ts', 'src/api/index.ts', 'test/index.test.ts'])).toEqual([])
+    // The same file once more, as it was built.
+    expect(testsOf('src/index.ts', ['src/index.ts', 'src/index.js', 'src/index.test.ts'])).toEqual(['src/index.test.ts'])
   })
 })
 
 describe('the tests that nobody has run', () => {
   let cwd: string
   let tests: UnrunTests
-  const write = (file: string) => {
-    mkdirSync(dirname(join(cwd, file)), { recursive: true })
-    writeFileSync(join(cwd, file), 'assert(1)')
+  const write = (...files: string[]) => {
+    for (const file of files) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true })
+      writeFileSync(join(cwd, file), 'assert(1)')
+    }
   }
   const wrote = async (...files: string[]) => {
     for (const path of files) {
@@ -107,7 +142,7 @@ describe('the tests that nobody has run', () => {
 
   it('are told by their names', async () => {
     const files = ['a.test.js', 'b.spec.tsx', 'c_test.go', 'test_d.py', 'src/ETest.java', 'FTests.swift', 'g_spec.rb', '__tests__/h.js', 'tests/i.rs']
-    expect(await wrote(...files, 'a.js', 'test.html', 'latest.js', 'contest.py', 'tests/data.json', 'test/helpers.js', 'a.test.js.snap')).toEqual(files)
+    expect(await wrote(...files, 'z.js', 'test.html', 'latest.js', 'contest.py', 'tests/data.json', 'test/helpers.js', 'a.test.js.snap')).toEqual(files)
   })
 
   it('wait until they are run, and again when they change', async () => {
@@ -125,9 +160,20 @@ describe('the tests that nobody has run', () => {
   })
 
   it('have been run when a page loads them', async () => {
-    await wrote('js/a.test.js', 'js/b.test.js')
-    await tests.after({}, { kind: 'page', path: 'test.html', files: ['test.html', 'js/a.test.js'], errors: 0, scriptFailed: false, wantsMore: false }, 0)
-    expect(tests.names).toEqual(['js/b.test.js'])
+    await wrote('js/a.test.js', 'js/b.test.js', 'js/c.test.js')
+    const then = [{ path: 'more.html', files: ['more.html', 'js/b.test.js'], errors: 0 }]
+    await tests.after({}, { kind: 'page', path: 'test.html', files: ['test.html', 'js/a.test.js'], errors: 0, scriptFailed: false, wantsMore: false, then }, 0)
+    expect(tests.names).toEqual(['js/c.test.js'])
+  })
+
+  it('wait when what they test has changed, whoever wrote them', async () => {
+    write('js/[id].test.js', 'js/progress.test.js', 'node_modules/x/progress.test.js')
+    expect(await wrote('js/game.js', 'js/progress.js')).toEqual(['js/progress.test.js'])
+    expect(await ran('node js/progress.test.js')).toEqual([])
+    expect(await ran('cat js/progress.js')).toEqual([])
+    expect(await ran('sed -i "" s/1/2/ js/progress.js', { started: 0 })).toEqual(['js/progress.test.js'])
+    expect(await ran('sed -i "" s/2/1/ js/progress.js && node js/progress.test.js', { started: 0 })).toEqual([])
+    expect(await wrote('js/[id].js')).toEqual(['js/[id].test.js'])
   })
 })
 
@@ -175,10 +221,20 @@ describe('the loop asks for the tests to be run', () => {
 
   it('once, before the turn ends', async () => {
     const { sent, notices, stats } = await turn([write, done, run, done])
-    expect(sent[2]).toContain('[CTB Code: You have not run a.test.js since you last changed it. Do that before you call the work done: run it with Bash, and fix what fails.')
+    expect(sent[2]).toContain('[CTB Code: You have not run a.test.js since you last changed it or what it tests. Do that before you call the work done: run it with Bash, and fix what fails.')
     expect(sent[3]).toContain('2 passed')
     expect(notices).toEqual(['The model called its work done, but nobody has run a.test.js since the last change: asked it to see to that first.'])
     expect(stats).toMatchObject({ steps: 4, stopReason: 'stop' })
+  })
+
+  it('those of the project, too, when what they test has changed', async () => {
+    const start = () => ['a', 'b'].forEach((name) => writeFileSync(join(dir, `${name}.test.js`), 'console.log("1 passed")'))
+    const change = (name: string): MockAnswer => ({ text: 'Changing.', call: { name: 'Bash', args: { command: `echo 'go()' > ${name}.js` } } })
+    start()
+    const { sent, notices, stats } = await turn([change('a'), change('b'), done, { text: 'Running.', call: { name: 'Bash', args: { command: 'node a.test.js && node b.test.js' } } }, done])
+    expect(sent[3]).toContain('[CTB Code: You have not run a.test.js and b.test.js since you last changed them or what they test. Do that before you call the work done: run them with Bash, and fix what fails. If they cannot run here, say so in your answer.]')
+    expect(notices).toEqual(['The model called its work done, but nobody has run a.test.js and b.test.js since the last change: asked it to see to that first.'])
+    expect(stats.steps).toBe(5)
   })
 
   it('and tells the user when it still did not', async () => {

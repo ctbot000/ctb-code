@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { Info, OctagonX, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 // Small building blocks shared by the views.
@@ -65,6 +66,24 @@ export function Badge({ tone = 'neutral', children, title, className }: { tone?:
     >
       {children}
     </span>
+  )
+}
+
+/** A remark of the app itself, not of a model. */
+export function Notice({ level, text }: { level: 'info' | 'warn' | 'error'; text: string }) {
+  const Icon = level === 'error' ? OctagonX : level === 'warn' ? TriangleExclamationPoint : Info
+  return (
+    <div
+      className={clsx(
+        'flex gap-2 rounded-lg px-3 py-2 text-[12.5px] leading-snug',
+        level === 'error' && 'bg-bad-soft text-bad',
+        level === 'warn' && 'bg-warn-soft text-warn',
+        level === 'info' && 'bg-subtle text-muted'
+      )}
+    >
+      <Icon size={14} className="mt-px shrink-0" />
+      <div className="min-w-0 whitespace-pre-wrap break-words">{text}</div>
+    </div>
   )
 }
 

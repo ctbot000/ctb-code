@@ -94,8 +94,9 @@ markers back when it opens, worked out from that saved conversation
 Every message also records the build that took it: the commit CTB Code was
 built from. An app keeps the code it was started with, however long it stays
 open, so a session can be read later knowing what ran it. When the app's
-folder has newer code by then, the lane says so and asks for a restart
-([build.ts](../src/main/build.ts)). Settings shows the build too.
+folder has newer code by then, the start page says so and asks for a restart,
+and so does each lane when it begins ([build.ts](../src/main/build.ts)).
+Settings shows the build too.
 
 ## Source map
 
@@ -110,7 +111,7 @@ folder has newer code by then, the lane says so and asks for a restart
 | [main/agent/permissions.ts](../src/main/agent/permissions.ts) | the permission gate; [read-only.ts](../src/main/tools/read-only.ts) and [git-files.ts](../src/main/tools/git-files.ts) tell it which commands only look, and which edits are not like others |
 | [main/agent/system-prompt.ts](../src/main/agent/system-prompt.ts) | the system prompt |
 | [main/agent/conversation.ts](../src/main/agent/conversation.ts) | the provider-neutral conversation |
-| [main/agent/pages.ts](../src/main/agent/pages.ts), [tests.ts](../src/main/agent/tests.ts) | what a lane made and nobody has checked since: web pages to open or to mend, and tests to run; [waiting.ts](../src/main/agent/waiting.ts) has what the two share |
+| [main/agent/pages.ts](../src/main/agent/pages.ts), [tests.ts](../src/main/agent/tests.ts) | what a lane made and nobody has checked since: web pages to open or to mend, and tests to run, its own and those of the files it changed; [waiting.ts](../src/main/agent/waiting.ts) has what the two share |
 | [main/tools/](../src/main/tools/index.ts) | Read, Write, Edit, Glob, Grep, Bash, OpenPage, TodoWrite |
 | [main/open-page.ts](../src/main/open-page.ts) | the sealed window that OpenPage opens a page in; [page-start.js](../src/main/page-start.js), [page-user.js](../src/main/page-user.js) and [page-outline.js](../src/main/page-outline.js) run in that page |
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |

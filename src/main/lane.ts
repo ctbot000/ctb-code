@@ -15,6 +15,7 @@ import type {
 } from '@shared/types'
 import { addUsage } from '@shared/models'
 import { applyLaneEvent } from '@shared/reduce'
+import { restartNotice } from './build'
 import type { Engine, LaneHost } from './engines/types'
 import { ProviderError } from './providers/types'
 
@@ -184,8 +185,7 @@ export class Lane implements LaneHost {
     const { build } = this.deps
     if (!build || this.saidBehind || !(await build.isBehind())) return
     this.saidBehind = true
-    const { commit, date } = build.info
-    this.notice('warn', `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`)
+    this.notice('warn', restartNotice(build.info))
   }
 
   /** With other lanes on the same local model, wait for this one's turn. `lost` says what does not happen if that is interrupted. */

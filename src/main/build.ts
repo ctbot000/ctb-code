@@ -6,7 +6,8 @@ import type { BuildInfo } from '@shared/types'
 // however long it stays open and whatever its folder holds by then. So every
 // message records the build that took it, and a lane says when that build is
 // behind its folder. (The second scored run was to test changes that the app,
-// open for six days, did not have: book/scorecard.md.)
+// open for six days, did not have: book/scorecard.md.) In the sixth, each of
+// five lanes said so, when they had begun. So the start page says it, too.
 
 /** Filled in by electron.vite.config.ts; absent when the code runs unbuilt, as in the tests. */
 declare const __CTB_BUILD__: BuildInfo | null | undefined
@@ -25,3 +26,7 @@ export async function isBehind(build: BuildInfo, folder: string): Promise<boolea
     return (error as { code?: unknown }).code === 1
   }
 }
+
+/** What to say about a build that is behind its folder. */
+export const restartNotice = ({ commit, date }: BuildInfo): string =>
+  `This CTB Code was built from ${commit} of ${new Date(date).toLocaleDateString('en-CA')}, and its folder has newer code. Restart it to use that.`

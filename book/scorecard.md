@@ -319,6 +319,14 @@ task, so neither lane gets a score.
   when two answers in a row were written at less than two fifths of the usual speed
   ([A model on your own
   computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
+- **The tests of a changed file are named, too**, when nobody has run them since, and
+  not only those that the model wrote ([Checking an agent's
+  work](checking-the-work.md#name-what-is-not-checked)).
+- **A link is no failure.** A page is not blamed any more for a script that led on to
+  the next one, and each page answers for its own errors ([Checking an agent's
+  work](checking-the-work.md#an-alarm-can-be-false)).
+- **The start page says when the app is behind its folder.** In this run each lane said
+  so, when it had begun ([build.ts](../src/main/build.ts)).
 - **The note on a summary says how long it took**: *"auto, in 270 s"*.
 - **A published session does not name the folder of a model's file.** llama.cpp's
   server gives its model the whole path as a name, and the lanes, their folders and
@@ -1419,9 +1427,9 @@ Not tried yet: sending ornith the sampling settings its card suggests.
 
 ## Adding a run
 
-Before the run, make sure that the app runs the code you mean to test: a
-lane says so when the app's folder has newer code, and restarting CTB Code
-brings it in.
+Before the run, make sure that the app runs the code you mean to test: the
+start page says so when the app's folder has newer code, and restarting CTB
+Code brings it in.
 
 For each run, write down the date and time (KST), the build of CTB Code
 (every message records it), the project and commit, the prompt word for

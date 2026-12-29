@@ -1,13 +1,13 @@
 import clsx from 'clsx'
-import { Brain, Check, ChevronDown, ChevronRight, CircleX, Info, OctagonX, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
+import { Brain, Check, ChevronDown, ChevronRight, CircleX, ShieldCheck } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PermissionPrompt, TranscriptItem, TurnStats } from '@shared/types'
+import type { PermissionPrompt, ToolDisplay, TranscriptItem, TurnStats } from '@shared/types'
 import { buildLabel, formatCost, formatDuration, formatTokens } from '../lib/format'
 import { toolIcon, toolSummary } from '../lib/tools'
 import { DiffView } from './DiffView'
 import { JsonView } from './JsonView'
 import { Markdown } from './Markdown'
-import { Badge, Button, Clipped, Spinner } from './ui'
+import { Badge, Button, Clipped, Notice, Spinner } from './ui'
 
 // One lane's conversation, in the order things happened: your message, then
 // for each model request a divider and what came with its answer (thinking,
@@ -131,7 +131,10 @@ function ToolCard({ item, sessionId, laneId, workdir }: { item: ToolItem; sessio
       <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-hover/60">
         <Icon size={14} className="shrink-0 text-muted" />
         <span className="shrink-0 text-[13px] font-medium">{item.name}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">{summary}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+          {summary}
+          {item.display?.kind === 'page' && item.display.then?.map(({ path }) => ` → ${path}`)}
+        </span>
         {item.recovered && (
           <Badge tone="warn" title="The model wrote this call as plain text instead of a structured tool call; CTB Code recognised and ran it. Small local models do this often.">
             from text
@@ -191,7 +194,9 @@ function ToolCard({ item, sessionId, laneId, workdir }: { item: ToolItem; sessio
   )
 }
 
-function PageResult({ errors, scriptFailed }: { errors: number; scriptFailed: boolean }) {
+/** What came of opening a page, and of the pages that the window went on to. */
+function PageResult({ scriptFailed, then = [], ...page }: Extract<ToolDisplay, { kind: 'page' }>) {
+  const errors = [page, ...then].reduce((sum, { errors }) => sum + errors, 0)
   const wrong = [errors && `${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'script failed'].filter(Boolean).join(', ')
   return <span className={clsx('shrink-0 text-[11.5px]', wrong ? 'text-bad' : 'text-ok')}>{wrong || 'no errors'}</span>
 }
@@ -252,23 +257,6 @@ function PermissionCard({ prompt, sessionId, laneId }: { prompt: PermissionPromp
         placeholder="Optional: tell the agent what to do instead, then Deny"
         className="mt-2 h-7 w-full rounded-md border border-line bg-panel px-2 text-[12px] outline-none focus:border-accent"
       />
-    </div>
-  )
-}
-
-function Notice({ level, text }: { level: 'info' | 'warn' | 'error'; text: string }) {
-  const Icon = level === 'error' ? OctagonX : level === 'warn' ? TriangleExclamationPoint : Info
-  return (
-    <div
-      className={clsx(
-        'flex gap-2 rounded-lg px-3 py-2 text-[12.5px] leading-snug',
-        level === 'error' && 'bg-bad-soft text-bad',
-        level === 'warn' && 'bg-warn-soft text-warn',
-        level === 'info' && 'bg-subtle text-muted'
-      )}
-    >
-      <Icon size={14} className="mt-px shrink-0" />
-      <div className="min-w-0 whitespace-pre-wrap break-words">{text}</div>
     </div>
   )
 }

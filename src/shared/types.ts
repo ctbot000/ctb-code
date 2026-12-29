@@ -130,14 +130,21 @@ export interface TodoItem {
   activeForm?: string
 }
 
+/** A page of the project that a window has shown: the files it asked for, itself included, and how many errors it had. */
+export interface OpenedPage {
+  path: string
+  files: string[]
+  errors: number
+}
+
 /** Extra rendering hints a tool attaches to its result. */
 export type ToolDisplay =
   | { kind: 'diff'; path: string; patch: string; added: number; removed: number }
   | { kind: 'file'; path: string; lines: number; startLine: number }
   | { kind: 'command'; exitCode: number | null; durationMs: number }
   | { kind: 'todos'; todos: TodoItem[] }
-  /** A page that was opened: the files of the project it asked for, itself included, how many errors it had, whether the model's script failed, and whether it asked for anything outside the project, which it did not get. */
-  | { kind: 'page'; path: string; files: string[]; errors: number; scriptFailed: boolean; wantsMore: boolean }
+  /** A page that was opened, whether the model's script failed, whether anything was asked for outside the project, which it did not get, and the pages that the window went on to from there. */
+  | ({ kind: 'page'; scriptFailed: boolean; wantsMore: boolean; then?: OpenedPage[] } & OpenedPage)
 
 export interface TurnStats {
   /** Model requests made during the turn (the loop's iterations). */

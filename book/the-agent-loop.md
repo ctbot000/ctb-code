@@ -70,8 +70,9 @@ There are two exceptions:
   see to that first
   ([askToCheck](../src/main/agent/loop.ts#private%20askToCheck)). That is a web
   page that nobody has opened since it changed, a page that failed when it was
-  last opened, or a test that nobody has run. The loop asks once for each
-  change, and takes no for an answer: a page may need a server. The reminder
+  last opened, or a test that nobody has run since it changed, or since the
+  file did that it tests. The loop asks once for each change, and takes no for
+  an answer: a page may need a server. The reminder
   near the end of a turn names the same files. After the turn, CTB Code tells
   you which are left, whatever the model's own summary says
   ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages),

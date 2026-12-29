@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { WRAP_UP_LEFT } from '@shared/loop-limits'
-import type { PermissionMode } from '@shared/types'
+import type { OpenedPage, PermissionMode } from '@shared/types'
 import { AgentLoop } from '../src/main/agent/loop'
 import { UnopenedPages } from '../src/main/agent/pages'
 import { PermissionGate } from '../src/main/agent/permissions'
@@ -18,7 +18,7 @@ import { startMockOpenAI, type MockAnswer, type MockServer } from './helpers/moc
 // opened, when the loop asks, and what the model is told about the page. The
 // window itself needs Electron: e2e/app.spec.ts opens a real one.
 
-const fine: PageReport = { errors: [], messages: [], missing: [], outside: [], files: ['game.html', 'game.js'], at: 'game.html', shown: 'Title: Game\n[button #ok "OK"]' }
+const fine: PageReport = { errors: [], messages: [], missing: [], outside: [], files: ['game.html', 'game.js'], then: [], at: 'game.html', shown: 'Title: Game\n[button #ok "OK"]' }
 
 const PAGE = '<!doctype html><p>hi</p>'
 
@@ -33,8 +33,8 @@ describe('the pages that nobody has opened', () => {
     write(file, content)
     return pages.after({}, { kind: 'diff', path: file, patch: '', added: 1, removed: 0 }, 0)
   }
-  const opened = (path: string, files: string[], errors = 0, scriptFailed = false, wantsMore = false) =>
-    pages.after({}, { kind: 'page', path, files, errors, scriptFailed, wantsMore }, 0)
+  const opened = (path: string, files: string[], errors = 0, scriptFailed = false, wantsMore = false, then?: OpenedPage[]) =>
+    pages.after({}, { kind: 'page', path, files, errors, scriptFailed, wantsMore, then }, 0)
   const ran = (command: string, started: number) => pages.after({ command }, { kind: 'command', exitCode: 0, durationMs: 1 }, started)
 
   beforeEach(() => {
@@ -120,6 +120,18 @@ describe('the pages that nobody has opened', () => {
     // A page may need a library from the internet, which its window does not reach.
     await opened('a.html', ['a.html'], 1, false, true)
     expect(pages.faults).toEqual(['When the model last opened a.html, it had 1 error, perhaps only because its window cannot load what is outside the project.'])
+  })
+
+  it('has seen the page that a link led to, too, and keeps the two apart', async () => {
+    await wrote('home.html')
+    await wrote('game.html')
+    await opened('home.html', ['home.html', 'home.js'], 0, false, false, [{ path: 'game.html', files: ['game.html', 'game.js'], errors: 0 }])
+    expect([pages.names, pages.faults]).toEqual([[], []])
+    // Each answers for its own files. Those of the game used to count for the page with the link, too.
+    expect(await wrote('game.js')).toEqual(['game.html'])
+    await opened('home.html', ['home.html', 'home.js'], 0, false, false, [{ path: 'game.html', files: ['game.html', 'game.js'], errors: 2 }])
+    expect(pages.failed).toEqual(['game.html'])
+    expect(pages.faults).toEqual(['When the model last opened game.html, it had 2 errors, so it may not work.'])
   })
 })
 
@@ -237,6 +249,25 @@ describe('the loop asks for the page to be opened', () => {
     expect(works.stats.steps).toBe(3)
   })
 
+  it('does not blame a page for a link that led on, and ended the script', async () => {
+    rmSync(dir, { recursive: true, force: true })
+    const alarm = 'When the model last opened game.html, its script failed, so it may not work.'
+    const after = async (change: Partial<PageReport>) => {
+      dir = mkdtempSync(join(tmpdir(), 'ctb-pages-'))
+      report = { ...fine, ...change }
+      return (await turn([write('game.html'), open('next.click()'), done])).notices
+    }
+    const on: Partial<PageReport> = { led: 'on', at: 'end.html', then: [{ path: 'end.html', files: ['end.html'], errors: 0 }] }
+    expect(await after({ ...on, script: { left: true } })).toEqual([])
+    // The old page lives on for a moment, and the script looks for the new one in it.
+    expect(await after({ ...on, script: { failed: '#a is not in the page.', leaving: true } })).toEqual([])
+    // Here it failed first.
+    expect(await after({ ...on, script: { failed: 'The score is 0.', leaving: false } })).toContain(alarm)
+    // A page that loads itself anew has lost what the script did.
+    expect(await after({ led: 'anew', script: { left: true } })).toContain(alarm)
+    expect(await after({ led: 'anew', script: { failed: 'It says nothing.', leaving: true } })).toContain(alarm)
+  })
+
   it('names a page that failed, too, when few requests are left', async () => {
     report = { ...fine, errors: ['Uncaught TypeError: el.guide is undefined'] }
     const { sent, notices, last } = await turn([write('game.html'), open(), read, read, read, read, read], { maxSteps: WRAP_UP_LEFT + 2 })
@@ -286,7 +317,24 @@ describe('what the model is told about a page', () => {
 
   it('says what a script came to, and where it led', () => {
     expect(describePage('game.html', { ...fine, script: { returned: '3' } }, 5000)).toContain('The script returned: 3\nWork out what each value should be, and compare.\n\nThe page now shows:\n')
-    expect(describePage('game.html', { ...fine, script: { failed: 'It ended early.' }, at: 'end.html' }, 5000)).toContain('The script failed: It ended early.\n\nThe window went on to end.html. It now shows:\n')
+    expect(describePage('game.html', { ...fine, script: { failed: 'It did not finish.' }, at: 'end.html' }, 5000)).toContain('The script failed: It did not finish.\n\nThe window went on to end.html. It now shows:\n')
+  })
+
+  it('says so when a link ended the script, or the page loaded itself anew', () => {
+    const ended = 'The script ended when the window went on to end.html, so any steps after that did not run.'
+    const text = (report: Partial<PageReport>) => describePage('game.html', { ...fine, script: { left: true }, ...report }, 5000)
+    const on: Partial<PageReport> = { led: 'on', at: 'end.html', then: [{ path: 'end.html', files: ['end.html'], errors: 0 }] }
+    const use = 'To use end.html, open it with OpenPage and a script of its own.\n\nThe window went on to end.html. It now shows:\n'
+    expect(text(on)).toContain(`No errors.\n\n${ended} ${use}`)
+    expect(text(on)).not.toContain('This opened the page and did not use it')
+    expect(text({ ...on, script: { failed: '#a is not in the page.', leaving: true } })).toContain(`The script failed: #a is not in the page.\nBy then the window was on its way to end.html, and a script stays behind with the page it began in. ${use}`)
+    // There is no such page to open.
+    expect(text({ at: 'end.html', missing: ['end.html'] })).toContain(`1 error:\n- Not found: end.html\n\n${ended}\n\n`)
+    const form = 'A form does that when it is sent, unless its submit handler calls event.preventDefault().'
+    expect(text({ led: 'anew' })).toContain(`The script ended early, because the page loaded itself anew. ${form}\n\nThe page now shows:\n`)
+    for (const [script, said] of [[{ returned: undefined }, 'returned nothing.'], [{ failed: 'It says nothing.', leaving: true }, 'failed: It says nothing.']] as const) {
+      expect(text({ led: 'anew', script })).toContain(`The script ${said}\nThen the page loaded itself anew. ${form}\n\nThe page now shows:\n`)
+    }
   })
 
   it('says so when a script did nothing, or not all of it', () => {
@@ -358,7 +406,8 @@ describe('an error with its line', () => {
 })
 
 describe('OpenPage', () => {
-  const tool = openPageTool(async () => fine)
+  let report = fine
+  const tool = openPageTool(async () => report)
   let cwd: string
   const run = (file_path: string) =>
     tool.run({ file_path }, { cwd, signal: new AbortController().signal, fileState: new FileState(), maxResultChars: 5000, readChars: 5000, env: {}, setTodos: () => {} } satisfies ToolContext)
@@ -374,6 +423,13 @@ describe('OpenPage', () => {
   it('opens a page of the project, and says what it loaded', async () => {
     const result = await run(join(cwd, 'game.html'))
     expect(result.display).toEqual({ kind: 'page', path: 'game.html', files: ['game.html', 'game.js'], errors: 0, scriptFailed: false, wantsMore: false })
+  })
+
+  it('counts the errors of each page that the window has shown', async () => {
+    const then = [{ path: 'end.html', files: ['end.html'], errors: 1 }]
+    report = { ...fine, errors: ['Uncaught Error: here', 'Uncaught Error: there'], missing: ['game.css'], script: { left: true }, at: 'end.html', then }
+    expect((await run('game.html')).display).toMatchObject({ path: 'game.html', errors: 2, scriptFailed: false, then })
+    report = fine
   })
 
   it('refuses what is not a page, not there, or not in the project', async () => {

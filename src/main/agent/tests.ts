@@ -1,12 +1,17 @@
+import { dirname, parse } from 'node:path'
 import type { ToolDisplay } from '@shared/types'
+import { filesNamed } from '../tools/search'
 import { fateOf, inProject, Waiting } from './waiting'
 
-// Tests that the model has written or changed, and that nobody has run since.
+// Tests that nobody has run since the model changed them, or what they test.
 //
 // In the fifth scored run, Qwen wrote 117 tests for its game, said "Now let me
 // run the tests", and never did (book/checking-the-work.md). A test that
 // nobody has run says as little as a page that nobody has opened. So the loop
 // keeps track of those, too, and asks (AgentLoop.askToCheck).
+//
+// In the sixth, Muse ran its own tests and broke one that the project had: the
+// one right beside a file that it changed. So those count, too.
 
 /** What test files are called: game.test.js, test_game.py, game_test.go, GameTest.java… */
 const TEST_FILE =
@@ -55,6 +60,32 @@ export function testsRunBy(command: string, files: string[]): string[] {
   return runs.flat().some((word) => ALL_TESTS.test(word)) ? files : []
 }
 
+/** What a test is named after: "game" for game.test.js, test_game.py and __tests__/game.js, "Game" for GameTest.java. */
+const subjectOf = (test: string): string => parse(test).name.replace(/[._-](test|spec)$|^test_|(?<=\w)Tests?$/, '')
+/** The folders a file is in, without those that say no more than that there are tests in them, or sources. */
+const placeOf = (file: string): string[] => dirname(file).split('/').filter((folder) => !/^(\.|_*(tests?|specs?)_*|unit|src|lib|app|main)$/i.test(folder))
+/** Whether all of these folders are among the others, in the same order. */
+const within = (some: string[], all: string[]): boolean => all.reduce((next, folder) => next + Number(folder === some[next]), 0) === some.length
+const languageOf = (file: string): string => parse(file).ext.replace(/^\.([cm]?[jt]sx?|vue|svelte|astro)$/, 'js')
+
+/**
+ * The tests of a file, among the files of its project that have its name in
+ * theirs: those named after it that are beside it, or where the tests of its
+ * folder are. A test that may as well be of another file with that name, in
+ * another folder, is left out.
+ */
+export function testsOf(file: string, files: string[]): string[] {
+  const { name, dir } = parse(file)
+  const place = placeOf(file)
+  const alike = files.filter((other) => languageOf(other) === languageOf(file))
+  const twins = alike.filter((other) => !TEST_FILE.test(other) && parse(other).name === name && parse(other).dir !== dir).map(placeOf)
+  return alike.filter((test) => {
+    if (!TEST_FILE.test(test) || subjectOf(test) !== name) return false
+    const near = placeOf(test)
+    return within(near, place) && !twins.some((twin) => twin.length <= place.length && within(near, twin))
+  })
+}
+
 export class UnrunTests {
   private readonly waiting = new Waiting()
 
@@ -67,19 +98,24 @@ export class UnrunTests {
 
   /** Notes what a tool call did. */
   async after(input: Record<string, unknown>, display: ToolDisplay | undefined, started: number): Promise<void> {
-    if (display?.kind === 'diff' && TEST_FILE.test(display.path)) this.waiting.add(display.path)
+    if (display?.kind === 'diff') await this.changed(display.path)
     // A page can run them, too.
-    if (display?.kind === 'page') for (const file of display.files) this.waiting.delete(file)
+    if (display?.kind === 'page') for (const { files } of [display, ...(display.then ?? [])]) for (const file of files) this.waiting.delete(file)
     if (display?.kind !== 'command') return
     const command = String(input['command'])
-    const named = wordsOf(command).filter((word) => TEST_FILE.test(word)).flatMap((word) => inProject(this.cwd, word) ?? [])
+    const named = wordsOf(command).filter((word) => /\.\w+$/.test(word)).flatMap((word) => inProject(this.cwd, word) ?? [])
     for (const file of new Set([...this.waiting.names, ...named])) {
       const fate = await fateOf(this.cwd, file, started)
       if (fate === 'gone') this.waiting.delete(file)
-      else if (fate === 'changed') this.waiting.add(file)
+      else if (fate === 'changed') await this.changed(file)
     }
     // 127: there is no such program.
     if (display.exitCode !== 127) this.settle(command)
+  }
+
+  /** A test was written or changed, or a file that has some. */
+  private async changed(file: string): Promise<void> {
+    for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await filesNamed(this.cwd, parse(file).name))) this.waiting.add(test)
   }
 
   /** A command has run the tests, or was to, and you did not allow it: nobody needs to be asked for them again. */

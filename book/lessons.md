@@ -43,8 +43,17 @@ with a page that shows no question. Qwen's server had no memory for it.
 - **Run the tests of what you change, not only your own.** Muse ran its 23 tests and
   played its page, and mended three faults that way. The fourth was in a file of the
   project that it had changed, and the project's own test for that file shows it.
-  Nobody ran that one. *Explained in* [Checking an agent's
+  Nobody ran that one. *Changed:* the loop names the test of a changed file, too.
+  *Explained in* [Checking an agent's
   work](checking-the-work.md#name-what-is-not-checked).
+- **An alarm can be false, too.** The last word on Muse's game was that its page may
+  not work. It works: a script had followed the link to the game, and ended there.
+  *Changed:* where a link leads is no fault of the page it is on. *Explained in*
+  [Checking an agent's work](checking-the-work.md#an-alarm-can-be-false).
+- **Say it while there is still a choice.** The run was to test the newest CTB Code, and
+  had the one of the day before. Each lane said so, when it had begun. *Changed:* the
+  start page says it. *Explained in* [How CTB Code is
+  built](how-ctb-code-is-built.md).
 - **A name can say where you live.** llama.cpp's server calls its model by the path of
   its file, and a recorded session would have shown that path in 61 places. *Changed:*
   a published session leaves the folder out. *Explained in* the

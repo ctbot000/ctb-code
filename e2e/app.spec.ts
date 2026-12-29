@@ -46,6 +46,25 @@ test('home page renders', async () => {
   await page.screenshot({ path: 'test-results/01-home.png' })
 })
 
+test('the start page says when the app is behind its folder', async () => {
+  const notice = page.getByRole('status')
+  await expect(notice).toHaveCount(0)
+  // The folder moves on while the page is open, and you come back to it.
+  const behind = 'This CTB Code was built from 6f8e8e3 of 2026-12-16, and its folder has newer code. Restart it to use that.'
+  const answer = (text: string | null) =>
+    app.evaluate(({ ipcMain }, text) => {
+      ipcMain.removeHandler('app:newer-code')
+      ipcMain.handle('app:newer-code', () => text)
+    }, text)
+  await answer(behind)
+  await page.evaluate("window.dispatchEvent(new Event('focus'))")
+  await expect(notice).toHaveText(behind)
+  await page.screenshot({ path: 'test-results/01b-behind.png' })
+  await answer(null)
+  await page.evaluate("window.dispatchEvent(new Event('focus'))")
+  await expect(notice).toHaveCount(0)
+})
+
 test('a lane runs the loop: streams, reads a file, asks before running a command', async () => {
   await page.evaluate(async (url) => {
     const settings = await window.ctb.getSettings()
@@ -204,6 +223,61 @@ test('a page is opened in a sealed window before the work on it is called done',
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
   } finally {
     await Promise.all([model.close(), outside.close()])
+  }
+})
+
+test('a link in a page leads on to the next, and each answers for itself', async () => {
+  const write = (file_path: string, content: string) => ({ call: { name: 'Write', args: { file_path, content } } })
+  const open = (file_path: string, script: string) => ({ call: { name: 'OpenPage', args: { file_path, script } } })
+  const html = (body: string) => `<!doctype html><title>Games</title><script src="shared.js"></script>${body}`
+  const wait = 'await new Promise((go) => setTimeout(go, 400))'
+  const done = { text: 'The games are done.' }
+  const answers = [
+    write('shared.js', 'const right = 23'),
+    write('home.html', html('<a href="play.html?n=2">Play</a>')),
+    write('play.html', html('<form><input id="a"><button>OK</button></form><p id="say"></p><script src="play.js"></script>')),
+    write('play.js', "document.querySelector('form').onsubmit = () => (document.querySelector('#say').textContent = a.value == right)"),
+    // The rest of a script stays behind with the page it began in, and either fails there or goes with it. In the sixth run, the page got the blame.
+    open('home.html', "await userEvent.click(document.querySelector('a')); await userEvent.type('#a', '23{Enter}')"),
+    open('home.html', `await userEvent.click(document.querySelector('a')); ${wait}; return document.title`),
+    // Both pages have loaded this file, the second out of Chromium's memory.
+    write('shared.js', 'const right = 24'),
+    // The form of this one is sent, and loads the page anew.
+    open('play.html', `await userEvent.type('#a', '24{Enter}'); ${wait}; return document.querySelector('#say').textContent`),
+    done,
+    done
+  ]
+  const model = await startMockOpenAI((_, n) => answers[n - 1] ?? done)
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const mock = settings.profiles.find((p) => p.id === 'mock')!
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, { ...mock, id: 'link', label: 'Link maker', baseUrl: url }] })
+        await window.ctb.createSession({ folder: folder!, title: 'Two pages', profileIds: ['link'], isolation: 'worktree', permissionMode: 'acceptEdits' })
+      },
+      [model.url, repo]
+    )
+    await page.getByText('Two pages', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Make two pages.')
+    await composer.press('Enter')
+    await expect(page.getByText('When the model last opened play.html, its script failed, so it may not work.')).toBeVisible({ timeout: 20_000 })
+    // The page with the link gets no blame for where that led.
+    await expect(page.getByText('When the model last opened home.html')).toHaveCount(0)
+    await expect(page.getByText('home.html → play.html', { exact: true })).toHaveCount(2)
+    await page.screenshot({ path: 'test-results/02h-link.png' })
+
+    const results = (model.requests.at(-1)!['messages'] as { role: string; content: string }[]).filter((m) => m.role === 'tool').map((m) => m.content)
+    const use = 'To use play.html, open it with OpenPage and a script of its own.\n\nThe window went on to play.html. It now shows:\nTitle: Games\n[text field #a = ""] [button "OK"]'
+    expect(results[4]).toContain(
+      `Opened home.html. No errors.\n\nThe script failed: Uncaught Error: userEvent.type: #a is not in the page.\nBy then the window was on its way to play.html, and a script stays behind with the page it began in. ${use}`
+    )
+    expect(results[5]).toContain(`Opened home.html. No errors.\n\nThe script ended when the window went on to play.html, so any steps after that did not run. ${use}`)
+    expect(results[6]).toMatch(/\n\n\[CTB Code: Nobody has opened home\.html and play\.html since this change\./)
+    expect(results[7]).toContain('Opened play.html. No errors.\n\nThe script ended early, because the page loaded itself anew. A form does that when it is sent, unless its submit handler calls event.preventDefault().\n\nThe page now shows:')
+  } finally {
+    await model.close()
   }
 })
 

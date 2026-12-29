@@ -55,11 +55,12 @@ export interface Unchecked {
   failed: string[]
   /** …with what was wrong, in a sentence for each. */
   whatFailed: string
-  /** Tests that nobody has run since they were written or changed. */
+  /** Tests that nobody has run since they changed, or what they test. */
   unrun: string[]
 }
 
 const them = (names: string[]): string => (names.length > 1 ? 'them' : 'it')
+const they = (names: string[]): string => (names.length > 1 ? 'they' : 'it')
 
 /** After an answer that calls the work done: what to do before it is. */
 export const checkFirst = ({ unopened, failed, whatFailed, unrun }: Unchecked): string =>
@@ -70,7 +71,7 @@ export const checkFirst = ({ unopened, failed, whatFailed, unrun }: Unchecked): 
     failed.length &&
       `${whatFailed} Fix that before you call the work done, and open ${them(failed)} again with OpenPage to see that it works. If nothing is wrong with the page itself, say in your answer why it failed.`,
     unrun.length &&
-      `You have not run ${listed(unrun)} since you last changed ${them(unrun)}. Do that before you call the work done: run ${them(unrun)} with Bash, and fix what fails. If ${unrun.length > 1 ? 'they' : 'it'} cannot run here, say so in your answer.`
+      `You have not run ${listed(unrun)} since you last changed ${them(unrun)} or what ${they(unrun)} test${unrun.length > 1 ? '' : 's'}. Do that before you call the work done: run ${them(unrun)} with Bash, and fix what fails. If ${they(unrun)} cannot run here, say so in your answer.`
   ]
     .filter(Boolean)
     .join(' ')

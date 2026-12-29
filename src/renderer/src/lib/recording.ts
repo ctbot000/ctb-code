@@ -33,6 +33,7 @@ export function recordingApi(recording: Recording, openLink: (url: string) => vo
 
   return {
     appInfo: async () => info,
+    newerCode: async () => null,
     getSettings: async () => ({
       profiles: session.lanes.map((lane) => lane.profile),
       ollamaUrl: '',
