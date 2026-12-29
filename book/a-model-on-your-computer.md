@@ -451,8 +451,13 @@ fails, a program asks again, waits a little longer each time, and at some point 
 | CTB Code's loop | 56 seconds | *"Could not reach …. Check the URL and your network connection."* |
 | Claude Code | 7 and a half minutes | *"Connection refused — a firewall or proxy may be blocking it"* |
 
-Yet the address was right, there was no firewall, and both servers were running. Rules like
-these are made for a service that many people share. Either it is back in a moment, or it is
+Yet the address was right, there was no firewall, and both servers were running. Nor had
+anybody refused. We gave the same Claude Code, 2.1.358, an address where no computer is. After
+75 seconds it said the same words, and its debug log said why: *"A connection failed to open
+with ETIMEDOUT; reported as ECONNREFUSED"*. The first means that nobody answered, the second
+that somebody said no.
+
+Rules like these are made for a service that many people share. Either it is back in a moment, or it is
 down and somebody is at work on it. A computer of your own knows a third way to be gone.
 
 How do we know that Muse's computer slept? Its server told us, hours later. llama.cpp's server
