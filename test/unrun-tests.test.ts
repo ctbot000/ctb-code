@@ -175,6 +175,10 @@ describe('the tests that nobody has run', () => {
     expect(await ran('sed -i "" s/1/2/ js/progress.js', { started: 0 })).toEqual(['js/progress.test.js'])
     expect(await ran('sed -i "" s/2/1/ js/progress.js && node js/progress.test.js', { started: 0 })).toEqual([])
     expect(await wrote('js/[id].js')).toEqual(['js/[id].test.js'])
+    // One that git ignores is not the project's.
+    write('js/levels.test.js', '.ignore')
+    writeFileSync(join(cwd, '.ignore'), 'js/levels.test.js')
+    expect(await wrote('js/levels.js')).toEqual(['js/[id].test.js'])
   })
 })
 

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, parse, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
-import { filesNamed } from '../tools/search'
+import { projectFiles } from '../tools/search'
 import type { ToolResult } from '../tools/types'
 import { blamedIn, resultOf, saysPassed, titlesIn } from './test-results'
 import { TEST_FILE, testRun, testsRunBy } from './test-runs'
@@ -32,10 +32,9 @@ const within = (some: string[], all: string[]): boolean => all.reduce((next, fol
 const languageOf = (file: string): string => parse(file).ext.replace(/^\.([cm]?[jt]sx?|vue|svelte|astro)$/, 'js')
 
 /**
- * The tests of a file, among the files of its project that have its name in
- * theirs: those named after it that are beside it, or where the tests of its
- * folder are. A test that may as well be of another file with that name, in
- * another folder, is left out.
+ * The tests of a file, among the files of its project: those named after it
+ * that are beside it, or where the tests of its folder are. A test that may as
+ * well be of another file with that name, in another folder, is left out.
  */
 export function testsOf(file: string, files: string[]): string[] {
   const { name, dir } = parse(file)
@@ -77,7 +76,7 @@ export class FailedTests {
       if (saysPassed(output)) this.failed.clear()
       return true
     }
-    const tests = (await filesNamed(this.cwd)).filter((file) => TEST_FILE.test(file))
+    const tests = (await projectFiles(this.cwd)).filter((file) => TEST_FILE.test(file))
     const { files, all, name, tells, folders, undone } = testRun(command, tests)!
     const result = resultOf(output, exitCode, tells)
     if (result === 'not run') return false
@@ -171,7 +170,7 @@ export class UnrunTests {
   /** A test was written or changed, or a file that has some. */
   private async changed(file: string): Promise<void> {
     this.changes = true
-    for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await filesNamed(this.cwd, parse(file).name))) this.waiting.add(test)
+    for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await projectFiles(this.cwd))) this.waiting.add(test)
   }
 
   /** A command has run the tests, or was to, and you did not allow it: nobody needs to be asked for them again. */
