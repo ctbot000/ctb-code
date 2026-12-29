@@ -322,6 +322,10 @@ task, so neither lane gets a score.
 - **The tests of a changed file are named, too**, when nobody has run them since, and
   not only those that the model wrote ([Checking an agent's
   work](checking-the-work.md#name-what-is-not-checked)).
+- **A test that failed is named, too.** The model is asked once to see to it, and what
+  still fails after the turn is said under its answer, in both harnesses. A `| tail` that
+  hides the exit code does not hide it from CTB Code ([Checking an agent's
+  work](checking-the-work.md#run-is-not-passed)).
 - **A link is no failure.** A page is not blamed any more for a script that led on to
   the next one, and each page answers for its own errors ([Checking an agent's
   work](checking-the-work.md#an-alarm-can-be-false)).
@@ -1320,8 +1324,8 @@ that could never work) and fixed the two unit tests it had got wrong.
   the reward to stay taken, but the test helper puts a fresh profile into
   `localStorage` with Puppeteer's `evaluateOnNewDocument`, which runs again
   on every reload. Without those three lines the test passes, seventh-day
-  bonus and all, so the feature works. The lane never ran it: the cap came
-  first.
+  bonus and all, so the feature works. The lane never got it to run: a
+  package was missing at its one try, and the cap came before the next.
 - **A gap.** On a server where nobody plays without a login, the title
   screen hides its buttons by id (`#title.gated :is(…)` in `style.css`), and
   the new `#btn-daily` is not in the list, so a guest who must log in first

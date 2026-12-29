@@ -1,9 +1,16 @@
-import { dirname, parse } from 'node:path'
-import type { ToolDisplay } from '@shared/types'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join, parse, resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { filesNamed } from '../tools/search'
-import { fateOf, inProject, Waiting } from './waiting'
+import type { ToolResult } from '../tools/types'
+import { blamedIn, resultOf, saysPassed, titlesIn } from './test-results'
+import { TEST_FILE, testRun, testsRunBy } from './test-runs'
+import { ASKS, fateOf, inProject, Waiting } from './waiting'
 
-// Tests that nobody has run since the model changed them, or what they test.
+// Tests that nobody has run since the model changed them, or what they test,
+// and tests that failed when they were last run.
 //
 // In the fifth scored run, Qwen wrote 117 tests for its game, said "Now let me
 // run the tests", and never did (book/checking-the-work.md). A test that
@@ -12,53 +19,9 @@ import { fateOf, inProject, Waiting } from './waiting'
 //
 // In the sixth, Muse ran its own tests and broke one that the project had: the
 // one right beside a file that it changed. So those count, too.
-
-/** What test files are called: game.test.js, test_game.py, game_test.go, GameTest.java… */
-const TEST_FILE =
-  /[._-](test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$|_(test|spec)\.(py|go|rb|exs|dart|lua|cc|cpp)$|\wTests?\.(java|kt|cs|swift|php|scala)$|(^|\/)(__tests__\/.+\.[cm]?[jt]sx?|tests\/[^/]+\.rs)$/
-
-/** Programs that only look at the files they are given, or move, check or format them. */
-const NO_RUNNER = new Set(
-  (
-    'cat head tail less more sed awk grep egrep rg ls tree find wc diff stat file which echo printf cd pwd test [ [[ git rm mv cp mkdir touch chmod ln tee ' +
-    'sort uniq cut tr sleep export set for done fi open code eslint prettier biome tsc ruff black flake8 mypy gofmt rustfmt'
-  ).split(' ')
-)
-/** What stands before a program, and is none itself: A=b, npx, timeout 60… */
-const BEFORE = /^(\w+=.*|npx|bunx|pnpx|time|timeout|env|exec|command|nohup|sudo|do|then|else|if|while|!|\{|-.*|[\d.]+[smh]?)$/
-/** A word that stands for all the tests of a project: npm test, make check, node --test, npx vitest run… */
-const ALL_TESTS = /(^|[/_.:-])(tests?|specs?|check|verify)([/_.:-]|$)|^(vitest|jest|mocha|ava|pytest|unittest|tox|nox|rspec|phpunit|pest|ctest)$/i
-
-const wordsOf = (text: string): string[] => text.match(/[^\s'"`]+/g) ?? []
-
-/**
- * Which of `files`, tests of a project, a command runs. This is a guess from
- * its words, and in doubt the answer is yes: to be reminded of a test that has
- * just run is worse than not to be reminded.
- */
-export function testsRunBy(command: string, files: string[]): string[] {
-  const parts = command
-    // What a command types into a file, and where its output goes, is no command.
-    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[^]*?\n\s*\2(?=\s|$)/g, '$3')
-    .replace(/\d*[<>]+(&\d|\s*[^\s;|&]+)/g, ' ')
-    .split(/&&|[|;&\n()]+/)
-    .map((part) => {
-      const words = wordsOf(part)
-      return words.slice(Math.max(0, words.findIndex((word) => !BEFORE.test(word))))
-    })
-  const runs = parts.filter(([program, first, ...more]) => {
-    if (!program || NO_RUNNER.has(program.replace(/^.*\//, ''))) return false
-    // node --check reads a file and does not run it, and npm install jest gets one.
-    return !(program === 'node' && [first, ...more].some((word) => word === '--check' || word === '-c')) && !/^(i|install|add|ci|uninstall|remove)$/.test(first ?? '')
-  })
-  // A loop, or xargs, gets the names from another part.
-  const handed = runs.some((words) => words.some((word) => word === 'xargs' || word.startsWith('$')))
-  const words = (handed ? parts : runs).flat().map((word) => word.replace(/^\.\//, '').replace(/\/$/, ''))
-  if (words.some((word) => /[*?{]/.test(word) && ALL_TESTS.test(word))) return files
-  const named = files.filter((file) => words.some((word) => word === file || word.endsWith(`/${file}`) || file.endsWith(`/${word}`) || file.startsWith(`${word}/`)))
-  if (named.length || words.some((word) => TEST_FILE.test(word))) return named
-  return runs.flat().some((word) => ALL_TESTS.test(word)) ? files : []
-}
+//
+// And a test that was run is not yet a test that passes. A small model ran one,
+// saw it fail, had no requests left, and wrote that it had mended the cause.
 
 /** What a test is named after: "game" for game.test.js, test_game.py and __tests__/game.js, "Game" for GameTest.java. */
 const subjectOf = (test: string): string => parse(test).name.replace(/[._-](test|spec)$|^test_|(?<=\w)Tests?$/, '')
@@ -86,35 +49,128 @@ export function testsOf(file: string, files: string[]): string[] {
   })
 }
 
-export class UnrunTests {
-  private readonly waiting = new Waiting()
+/** How many tests a sentence can name. */
+const NAMED = 3
+
+/** What failed when the model last ran it: a test, or a command where it is not clear which of its tests it was, or where it was many. */
+export class FailedTests {
+  /** By name, with the tests that it may have been. */
+  private readonly failed = new Map<string, Set<string>>()
+  /** Those that the model was asked about in this turn, and how often it was asked. */
+  private readonly asked = new Set<string>()
+  private asks = 0
 
   constructor(private readonly cwd: string) {}
+
+  /** What failed in an earlier turn was said at its end. */
+  startTurn(): void {
+    this.failed.clear()
+    this.asked.clear()
+    this.asks = 0
+  }
+
+  /** Notes how the tests in a command came out. Says whether they ran at all, as far as anyone can tell. */
+  async after(command: string, exitCode: number | null, said: string): Promise<boolean> {
+    const output = stripVTControlCharacters(said)
+    if (!testRun(command, [])) {
+      // A hook may have run them, in a git push, or this shows the log of an earlier command.
+      if (saysPassed(output)) this.failed.clear()
+      return true
+    }
+    const tests = (await filesNamed(this.cwd)).filter((file) => TEST_FILE.test(file))
+    const { files, all, name, tells, folders, undone } = testRun(command, tests)!
+    const result = resultOf(output, exitCode, tells)
+    if (result === 'not run') return false
+    // Somewhere else, or on code that is put back right after, to see them fail: that says nothing of what the model leaves.
+    if (result === 'failed' && (undone || !this.isHere(folders))) return true
+    for (const [earlier, maybe] of this.failed) {
+      for (const file of files) maybe.delete(file)
+      if (all || !maybe.size) this.failed.delete(earlier)
+    }
+    if (result === 'failed') {
+      const blamed = await this.blamed(output, files)
+      if (blamed.length && blamed.length <= NAMED) for (const test of blamed) this.failed.set(test, new Set([test]))
+      else this.failed.set(name, new Set(blamed.length ? blamed : files))
+    }
+    return true
+  }
+
+  /** Which of these tests failed: those that the output names, or those with the titles in it. */
+  private async blamed(output: string, files: string[]): Promise<string[]> {
+    const named = blamedIn(output, files)
+    if (named.length || files.length < 2) return named
+    const titles = titlesIn(output)
+    const texts = await Promise.all(titles.length ? files.map((file) => readFile(join(this.cwd, file), 'utf8').catch(() => '')) : [])
+    return files.filter((_, i) => titles.some((title) => texts[i]?.includes(title)))
+  }
+
+  /** Whether a command that goes to these folders, one after the other, is still in the project. */
+  private isHere(folders: string[]): boolean {
+    if (folders.some((folder) => /[$`]|^-/.test(folder))) return false
+    return inProject(this.cwd, resolve(this.cwd, ...folders.map((folder) => folder.replace(/^~(?=\/|$)/, homedir())))) !== null
+  }
+
+  /** A page has loaded this test, and may show how it came out. */
+  delete(test: string): void {
+    this.failed.delete(test)
+  }
+
+  /** A test that the model wrote only to try something may be gone by now. */
+  get names(): string[] {
+    return [...this.failed].filter(([, maybe]) => !maybe.size || [...maybe].some((file) => existsSync(join(this.cwd, file)))).map(([name]) => name)
+  }
+
+  /** Which of `names` to ask about now that the model calls the work done: each once in a turn. It may have failed before the model came. */
+  toAskFor(names: string[]): string[] {
+    const now = names.filter((name) => !this.asked.has(name))
+    if (!now.length || this.asks === ASKS) return []
+    this.asks++
+    for (const name of now) this.asked.add(name)
+    return now
+  }
+}
+
+export class UnrunTests {
+  private readonly waiting = new Waiting()
+  private readonly results: FailedTests
+  /** Whether the model has changed anything in this turn. */
+  private changes = false
+
+  constructor(private readonly cwd: string) {
+    this.results = new FailedTests(cwd)
+  }
 
   /** A test that did not run in one turn is still to be run in the next. */
   startTurn(): void {
     this.waiting.startTurn()
+    this.results.startTurn()
+    this.changes = false
   }
 
   /** Notes what a tool call did. */
-  async after(input: Record<string, unknown>, display: ToolDisplay | undefined, started: number): Promise<void> {
+  async after(input: Record<string, unknown>, { content, display }: ToolResult, started: number): Promise<void> {
     if (display?.kind === 'diff') await this.changed(display.path)
     // A page can run them, too.
-    if (display?.kind === 'page') for (const { files } of [display, ...(display.then ?? [])]) for (const file of files) this.waiting.delete(file)
+    if (display?.kind === 'page') {
+      for (const file of [display, ...(display.then ?? [])].flatMap(({ files }) => files)) {
+        this.waiting.delete(file)
+        this.results.delete(file)
+      }
+    }
     if (display?.kind !== 'command') return
     const command = String(input['command'])
-    const named = wordsOf(command).filter((word) => /\.\w+$/.test(word)).flatMap((word) => inProject(this.cwd, word) ?? [])
+    const named = (command.match(/[^\s'"`]+/g) ?? []).filter((word) => /\.\w+$/.test(word)).flatMap((word) => inProject(this.cwd, word) ?? [])
     for (const file of new Set([...this.waiting.names, ...named])) {
       const fate = await fateOf(this.cwd, file, started)
       if (fate === 'gone') this.waiting.delete(file)
       else if (fate === 'changed') await this.changed(file)
     }
-    // 127: there is no such program.
-    if (display.exitCode !== 127) this.settle(command)
+    if (await this.results.after(command, display.exitCode, content)) this.settle(command)
   }
 
   /** A test was written or changed, or a file that has some. */
   private async changed(file: string): Promise<void> {
+    this.changes = true
     for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await filesNamed(this.cwd, parse(file).name))) this.waiting.add(test)
   }
 
@@ -127,7 +183,17 @@ export class UnrunTests {
     return this.waiting.names
   }
 
+  /** What failed when it was last run, and does not wait to be run again after a change. */
+  get failed(): string[] {
+    return this.results.names.filter((name) => !this.waiting.has(name))
+  }
+
   toAskFor(): string[] {
     return this.waiting.toAskFor()
+  }
+
+  /** None in a turn without a change: who asks how the tests come out has not asked to have them mended. */
+  failedToAskFor(): string[] {
+    return this.changes ? this.results.toAskFor(this.failed) : []
   }
 }

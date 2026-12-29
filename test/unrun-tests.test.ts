@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -6,7 +6,8 @@ import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { PermissionMode, SessionSnapshot } from '@shared/types'
 import { AgentLoop } from '../src/main/agent/loop'
 import { PermissionGate } from '../src/main/agent/permissions'
-import { testsOf, testsRunBy, UnrunTests } from '../src/main/agent/tests'
+import { testsRunBy } from '../src/main/agent/test-runs'
+import { FailedTests, testsOf, UnrunTests } from '../src/main/agent/tests'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
 import { recordingHost } from './helpers/loop-host'
@@ -125,12 +126,12 @@ describe('the tests that nobody has run', () => {
   const wrote = async (...files: string[]) => {
     for (const path of files) {
       write(path)
-      await tests.after({}, { kind: 'diff', path, patch: '', added: 1, removed: 0 }, 0)
+      await tests.after({}, { content: '', display: { kind: 'diff', path, patch: '', added: 1, removed: 0 } }, 0)
     }
     return tests.names
   }
-  const ran = async (command: string, { started = Date.now() + 60_000, exitCode = 0 } = {}) => {
-    await tests.after({ command }, { kind: 'command', exitCode, durationMs: 1 }, started)
+  const ran = async (command: string, { started = Date.now() + 60_000, exitCode = 0, says = '' } = {}) => {
+    await tests.after({ command }, { content: says, display: { kind: 'command', exitCode, durationMs: 1 } }, started)
     return tests.names
   }
 
@@ -162,7 +163,7 @@ describe('the tests that nobody has run', () => {
   it('have been run when a page loads them', async () => {
     await wrote('js/a.test.js', 'js/b.test.js', 'js/c.test.js')
     const then = [{ path: 'more.html', files: ['more.html', 'js/b.test.js'], errors: 0 }]
-    await tests.after({}, { kind: 'page', path: 'test.html', files: ['test.html', 'js/a.test.js'], errors: 0, scriptFailed: false, wantsMore: false, then }, 0)
+    await tests.after({}, { content: '', display: { kind: 'page', path: 'test.html', files: ['test.html', 'js/a.test.js'], errors: 0, scriptFailed: false, wantsMore: false, then } }, 0)
     expect(tests.names).toEqual(['js/c.test.js'])
   })
 
@@ -174,6 +175,105 @@ describe('the tests that nobody has run', () => {
     expect(await ran('sed -i "" s/1/2/ js/progress.js', { started: 0 })).toEqual(['js/progress.test.js'])
     expect(await ran('sed -i "" s/2/1/ js/progress.js && node js/progress.test.js', { started: 0 })).toEqual([])
     expect(await wrote('js/[id].js')).toEqual(['js/[id].test.js'])
+  })
+})
+
+describe('the tests that failed', () => {
+  let cwd: string
+  let tests: FailedTests
+  const ran = async (command: string, says: string, exitCode = 0) => {
+    await tests.after(command, exitCode, says)
+    return tests.names
+  }
+  const FAIL = 'ℹ pass 1\nℹ fail 1'
+  const PASS = 'ℹ pass 2\nℹ fail 0'
+
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), 'ctb-failed-'))
+    mkdirSync(join(cwd, 'js'))
+    for (const name of ['a', 'b', 'c']) writeFileSync(join(cwd, `js/${name}.test.js`), '')
+    tests = new FailedTests(cwd)
+  })
+  afterEach(() => rmSync(cwd, { recursive: true, force: true }))
+
+  it('are those of the last run', async () => {
+    expect(await ran('node js/a.test.js | tail -5', FAIL)).toEqual(['js/a.test.js'])
+    expect(await ran('cat js/a.test.js', 'FAIL')).toEqual(['js/a.test.js'])
+    expect(await ran('node js/b.test.js', PASS)).toEqual(['js/a.test.js'])
+    expect(await ran('jest', 'bash: jest: command not found', 127)).toEqual(['js/a.test.js'])
+    expect(await ran('node js/a.test.js | tail -5', PASS)).toEqual([])
+    await ran('node js/a.test.js | tail -5', '\u001b[31mℹ fail 1\u001b[39m')
+    expect(await ran('npm test', PASS)).toEqual([])
+    await ran('node js/a.test.js', '', 1)
+    tests.startTurn()
+    expect(tests.names).toEqual([])
+  })
+
+  it('go by the command, as long as it is not clear which of its tests it was', async () => {
+    expect(await ran('npm test 2>&1 | tail -5', `✖ js/b.test.js (2ms)\n${FAIL}`)).toEqual(['js/b.test.js'])
+    expect(await ran('npm test 2>&1 | tail -5', ` FAIL  js/a.test.js > adds\n FAIL  js/c.test.js > adds\n${FAIL}`)).toEqual(['js/a.test.js', 'js/c.test.js'])
+    expect(await ran('npm test 2>&1 | tail -5', FAIL)).toEqual(['“npm test”'])
+    // Any of the three. Once all have passed, it is none.
+    expect(await ran('node js/a.test.js', PASS)).toEqual(['“npm test”'])
+    expect(await ran('node --test js/b.test.js js/c.test.js', PASS)).toEqual([])
+  })
+
+  it('are found by their titles, too, which may be all that is left of the output', async () => {
+    writeFileSync(join(cwd, 'js/b.test.js'), "test('saves a game', () => {})")
+    expect(await ran('npm test 2>&1 | grep -E "✖|fail"', '✖ saves a game (3.1ms)\nℹ fail 1\n✖ failing tests:\n✖ saves a game (3.1ms)')).toEqual(['js/b.test.js'])
+    expect(await ran('node js/b.test.js', PASS)).toEqual([])
+  })
+
+  it('may pass where the command does not say so: in the hook of a push, or in a log', async () => {
+    await ran('npm test | tail -5', FAIL)
+    expect(await ran('git push 2>&1 | tail -4', 'To github.com:me/game.git\n   1a2b3c4..5d6e7f8  main -> main')).toEqual(['“npm test”'])
+    expect(await ran('git push 2>&1 | tail -4', '✔ 145 of 145 tests passed, in 12 s\nTo github.com:me/game.git')).toEqual([])
+    await ran('npm test | tail -5', FAIL)
+    expect(await ran('tail -3 tests.log', 'ℹ pass 145\nℹ fail 0\nℹ duration_ms 1200')).toEqual([])
+  })
+
+  it('are none in a copy of the project that is inside it', async () => {
+    const copy = '.claude/worktrees/try'
+    mkdirSync(join(cwd, copy, 'js'), { recursive: true })
+    for (const name of ['a', 'b', 'c']) writeFileSync(join(cwd, `${copy}/js/${name}.test.js`), '')
+    expect(await ran('npm test 2>&1 | tail -5', `✖ js/b.test.js (2ms)\n${FAIL}`)).toEqual(['js/b.test.js'])
+    expect(await ran('node js/b.test.js', PASS)).toEqual([])
+  })
+
+  it('are none that failed elsewhere, or on purpose', async () => {
+    expect(await ran('cd /tmp && npm test', FAIL)).toEqual([])
+    expect(await ran('cd "$OLD" && npm test', FAIL)).toEqual([])
+    expect(await ran('git stash -q; node js/a.test.js | tail -3; git stash pop', FAIL)).toEqual([])
+    expect(await ran(`cd ${cwd}/js && node a.test.js | tail -3`, FAIL)).toEqual(['js/a.test.js'])
+    // One that was written only to try something, and is gone.
+    rmSync(join(cwd, 'js/a.test.js'))
+    expect(tests.names).toEqual([])
+  })
+
+  it('are found in what the models of the scored runs did', async () => {
+    const left: string[] = []
+    for (const name of readdirSync(join(__dirname, '../docs/sessions'))) {
+      for (const { items, workdir } of recorded(name.replace(/\.json$/, '')).lanes) {
+        // The project's tests, as far as some tool has shown their names.
+        const shown = items.flatMap((item) => (item.kind === 'tool' && `${item.result} ${JSON.stringify(item.input)}`) || []).join('\n')
+        for (const test of shown.match(/\b(js|test)\/[\w-]+\.test\.js\b/g) ?? []) {
+          mkdirSync(dirname(join(cwd, test)), { recursive: true })
+          writeFileSync(join(cwd, test), '')
+        }
+        tests = new FailedTests(cwd)
+        for (const item of items) {
+          if (item.kind !== 'tool' || item.name !== 'Bash' || item.status === 'denied') continue
+          const result = item.result ?? ''
+          const exitCode = item.display?.kind === 'command' ? item.display.exitCode : Number(item.isError && /^Exit code (\d+)/.exec(result)?.[1])
+          await ran((item.input as { command: string }).command.replaceAll(workdir, cwd), result, exitCode ?? undefined)
+        }
+        left.push(...tests.names.map((test) => `${name.slice(0, 10)} ${test}`))
+        rmSync(cwd, { recursive: true })
+        mkdirSync(cwd)
+      }
+    }
+    // GLM's needed a package that was missing. Haiku said of its own that it had failed before, too.
+    expect(left).toEqual(['2026-12-16 test/e2e.test.js', '2026-12-28 js/korean-number.test.js'])
   })
 })
 
@@ -256,5 +356,46 @@ describe('the loop asks for the tests to be run', () => {
     expect(sent[1]).toContain('Nobody has run a.test.js since the last change. Before anything else that is left, run a.test.js with Bash, and fix what fails. Then end with a short summary')
     expect(notices).toContain(`${WRAP_UP_LEFT} requests left in this turn: asked the model to run a.test.js, fix what does not work and sum up.`)
     expect(last).toContain('Say, too, that nobody has run a.test.js since the last change.')
+  })
+
+  describe('and to pass', () => {
+    // As a small model does it: the exit code is that of tail.
+    const runPiped: MockAnswer = { text: 'Running.', call: { name: 'Bash', args: { command: 'node a.test.js 2>&1 | tail -20' } } }
+    const writes = (content: string): MockAnswer => ({ text: 'Writing.', call: { name: 'Write', args: { file_path: 'a.test.js', content } } })
+    const wrong = writes("require('node:assert').equal(1 + 1, 3)")
+    const right = writes("require('node:assert').equal(1 + 1, 2)")
+    const FAILED = 'When the model last ran a.test.js, it failed, so something may not work.'
+    const ASKED = 'The model called its work done, but a.test.js failed when last run: asked it to see to that first.'
+
+    it('once, and all is well when it does', async () => {
+      const { sent, notices, stats } = await turn([wrong, runPiped, done, right, runPiped, done])
+      expect(sent[2]).toContain('AssertionError')
+      expect(sent[3]).toContain(
+        '[CTB Code: When you last ran a.test.js, it failed. Find the cause, fix it, and run it again with Bash before you call the work done. If your changes have nothing to do with it, say so in your answer.]'
+      )
+      expect(notices).toEqual([ASKED])
+      expect(stats.steps).toBe(6)
+    })
+
+    it('and tells the user when it still does not', async () => {
+      const { notices, stats } = await turn([wrong, runPiped, done, runPiped, done])
+      expect(notices).toEqual([ASKED, FAILED])
+      expect(stats.steps).toBe(5)
+    })
+
+    it('but asks for no repairs in a turn that has changed nothing', async () => {
+      writeFileSync(join(dir, 'a.test.js'), 'process.exit(1)')
+      const { notices, stats } = await turn([run, { text: 'It fails.' }])
+      expect(notices).toEqual([FAILED])
+      expect(stats.steps).toBe(2)
+    })
+
+    it('and says what failed when few requests are left', async () => {
+      const { sent, last, notices } = await turn([wrong, runPiped, read, read, read, read], { maxSteps: WRAP_UP_LEFT + 2 })
+      expect(sent[2]).toContain('When you last ran a.test.js, it failed. Before anything else that is left, find out why a.test.js failed, fix that, and run it again. Then end with a short summary')
+      expect(notices).toContain(`${WRAP_UP_LEFT} requests left in this turn: asked the model to see why a.test.js failed, fix what does not work and sum up.`)
+      expect(last).toContain('Say, too, that a.test.js failed when last run.')
+      expect(notices.at(-1)).toBe(FAILED)
+    })
   })
 })

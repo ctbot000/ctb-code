@@ -222,3 +222,32 @@ it('stops a subagent that has made as many requests as a lane may, and no other'
   expect(notices).toEqual(['Stopped a subagent after 3 model requests, as many as a lane may make in one turn.'])
   expect(stopReason).toBe('end_turn')
 })
+
+it('says at the end which tests failed when they were last run', async () => {
+  let calls = 0
+  /** A command and its result, as Claude Code reports them. */
+  const ran = (command: string, output: string, { failed = false, subagent = null as string | null } = {}) => {
+    const id = `call-${++calls}`
+    return [
+      { type: 'assistant', parent_tool_use_id: subagent, message: { id: `answer-${calls}`, content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } },
+      { type: 'user', parent_tool_use_id: subagent, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: failed, content: output }] } }
+    ]
+  }
+  const notices = async (...messages: object[][]) => {
+    const said = await turn(async function* () {
+      yield* messages.flat()
+      yield result()
+    })
+    return said.notices
+  }
+  const failed = ['When the model last ran “npm test”, it failed, so something may not work.']
+  expect(await notices(ran('npm test', 'Exit code 1\n✖ adds (0.3ms)', { failed: true }))).toEqual(failed)
+  // `tail` ends well, whatever goes through it.
+  const piped = ran('npm test 2>&1 | tail -20', 'ℹ pass 1\nℹ fail 1')
+  expect(await notices(piped)).toEqual(failed)
+  expect(await notices(piped, ran('npm test 2>&1 | tail -20', 'ℹ pass 2\nℹ fail 0'))).toEqual([])
+  // A subagent may have run them since.
+  expect(await notices(piped, ran('npm test', 'ℹ pass 2\nℹ fail 0', { subagent: 'agent' }))).toEqual([])
+  // You did not allow it, or stopped it: it ran no tests.
+  expect(await notices(ran('npm test', "The user doesn't want to proceed with this tool use.", { failed: true }))).toEqual([])
+})

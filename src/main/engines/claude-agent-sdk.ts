@@ -18,6 +18,8 @@ import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats,
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import type { WritingSpeed } from '@shared/writing-speed'
 import { stoppedAfter } from '../agent/loop'
+import { leftFailing } from '../agent/reminders'
+import { FailedTests } from '../agent/tests'
 import { harnessEnv } from '../env'
 import { isOwnServer, writingSpeedOf } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
@@ -144,6 +146,11 @@ export class ClaudeAgentEngine implements Engine {
   private readonly denied = new Set<string>()
   /** Calls without a result yet. */
   private readonly openTools = new Set<string>()
+  /** The commands without a result yet, by call, those of subagents, too. */
+  private readonly commands = new Map<string, string>()
+  /** The tests that failed when the model last ran them, once every result so far has been looked at. */
+  private readonly tests: FailedTests
+  private testsRead: Promise<unknown> = Promise.resolve()
   /** Stream content index → item, for the answer being streamed. */
   private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
   private readonly streamedMessages = new Set<string>()
@@ -174,6 +181,7 @@ export class ClaudeAgentEngine implements Engine {
     this.sessionId = saved?.sessionId
     this.mode = host.permissionMode
     this.speed = writingSpeedOf(profile, settings)
+    this.tests = new FailedTests(workdir.path)
   }
 
   /** `contextWindow`: what the lane should have, when the model runs on an Ollama of your own (providers/ollama-window.ts). */
@@ -318,6 +326,7 @@ export class ClaudeAgentEngine implements Engine {
       void this.q?.interrupt().catch(() => {})
     }
     signal.addEventListener('abort', onAbort, { once: true })
+    this.tests.startTurn()
     this.host.setPhase('compose')
     this.host.setStatus('requesting', 'Claude Code is working')
     this.input!.push({
@@ -327,7 +336,10 @@ export class ClaudeAgentEngine implements Engine {
       origin: { kind: 'human' }
     })
     try {
-      return await done
+      const stats = await done
+      await this.testsRead
+      if (this.tests.names.length) this.host.notice('warn', leftFailing(this.tests.names))
+      return stats
     } finally {
       signal.removeEventListener('abort', onAbort)
       this.host.setPhase('done')
@@ -408,10 +420,12 @@ export class ClaudeAgentEngine implements Engine {
               'The "Claude Code harness · GLM-5.4" profile runs the same harness without an Anthropic login.'
           )
         } else if (m.error) this.host.notice('error', `Claude Code reported an error: ${m.error}`)
+        this.noteCommands(m.message.content as unknown as ContentBlock[])
         if (m.parent_tool_use_id === null) this.onAssistant(m.message.id, m.message.content as unknown as ContentBlock[])
         else this.onSubagent(m.parent_tool_use_id, m.message.id, m.message.content as unknown as ContentBlock[])
         return
       case 'user':
+        this.noteTests(m.message.content as unknown)
         if (m.parent_tool_use_id === null) this.onToolResults(m.message.content as unknown, (m as { tool_use_result?: unknown }).tool_use_result)
         return
       case 'result':
@@ -640,6 +654,27 @@ export class ClaudeAgentEngine implements Engine {
     this.host.setStatus('requesting')
   }
 
+  /** The commands that the model runs, or a subagent of its own. */
+  private noteCommands(content: ContentBlock[]): void {
+    for (const { type, id, name, input } of content) {
+      const { command } = (input ?? {}) as { command?: unknown }
+      if (type === 'tool_use' && id && name === 'Bash' && typeof command === 'string') this.commands.set(id, command)
+    }
+  }
+
+  /** How the tests in those came out. Claude Code gives a failed command its exit code, and one that did not run none. */
+  private noteTests(content: unknown): void {
+    if (!Array.isArray(content)) return
+    for (const { type, tool_use_id: id = '', is_error: isError, content: said } of content as ContentBlock[]) {
+      const command = this.commands.get(id)
+      if (type !== 'tool_result' || !command) continue
+      this.commands.delete(id)
+      const output = resultText(said)
+      const exitCode = isError ? /^Exit code (\d+)/.exec(output)?.[1] : 0
+      if (exitCode !== undefined) this.testsRead = this.testsRead.then(() => this.tests.after(command, Number(exitCode), output))
+    }
+  }
+
   private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
     const turn = this.turn
     // A server of your own may have given up in the middle of the last answer.
@@ -697,6 +732,7 @@ export class ClaudeAgentEngine implements Engine {
       if (itemId) this.host.patchItem(itemId, { status: 'interrupted', inputPreview: undefined, permission: undefined })
     }
     this.openTools.clear()
+    this.commands.clear()
     this.toolItems.clear()
     this.denied.clear()
     turn?.resolve(stats)

@@ -70,13 +70,14 @@ There are two exceptions:
   see to that first
   ([askToCheck](../src/main/agent/loop.ts#private%20askToCheck)). That is a web
   page that nobody has opened since it changed, a page that failed when it was
-  last opened, or a test that nobody has run since it changed, or since the
-  file did that it tests. The loop asks once for each change, and takes no for
-  an answer: a page may need a server. The reminder
-  near the end of a turn names the same files. After the turn, CTB Code tells
-  you which are left, whatever the model's own summary says
+  last opened, a test that nobody has run since it changed, or since the
+  file did that it tests, or a test that failed when it was last run. The loop
+  asks once for each change, and takes no for an answer: a page may need a
+  server. The reminder near the end of a turn names the same files. After the
+  turn, CTB Code tells you which are left, whatever the model's own summary says
   ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages),
-  [UnrunTests](../src/main/agent/tests.ts#export%20class%20UnrunTests)).
+  [UnrunTests](../src/main/agent/tests.ts#export%20class%20UnrunTests),
+  [FailedTests](../src/main/agent/tests.ts#export%20class%20FailedTests)).
   A page that does the wrong thing without an error is not among them
   ([Checking an agent's work](checking-the-work.md)).
 

@@ -6,7 +6,7 @@ import { displayPath, resolveInside } from '../tools/paths'
 // and how to tell what a command did to a file.
 
 /** How often a turn may be asked about them when it calls the work done. */
-const ASKS = 3
+export const ASKS = 3
 
 /** Files that the model has changed, and that wait for someone to look whether they work. */
 export class Waiting {

@@ -84,9 +84,11 @@ function runRipgrep(args: string[], cwd: string, signal: AbortSignal): Promise<R
   })
 }
 
-/** The files of a project with `part` in their names, among those that Grep looks at. None, if that takes too long. */
-export async function filesNamed(cwd: string, part: string): Promise<string[]> {
-  const globs = [...SKIP_DIRS.map((dir) => `!${dir}`), `*${part.replace(/[*?[\]{}\\]/g, '\\$&')}*`]
+/** The files of a project with `part` in their names, among those that Grep looks at, or all of those. None, if that takes too long. */
+export async function filesNamed(cwd: string, part = ''): Promise<string[]> {
+  const globs = SKIP_DIRS.map((dir) => `!${dir}`)
+  // A glob for any name would let in what git ignores, and hidden folders, such as copies of the project in .claude/worktrees.
+  if (part) globs.push(`*${part.replace(/[*?[\]{}\\]/g, '\\$&')}*`)
   const { code, stdout } = await runRipgrep(['--files', ...globs.flatMap((glob) => ['--glob', glob])], cwd, AbortSignal.timeout(5000))
   return code === 0 ? stdout.trimEnd().split('\n') : []
 }

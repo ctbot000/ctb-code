@@ -53,7 +53,8 @@ export const WIDGET_NAMES = [
   'streak-merge',
   'hedge-finder',
   'type-or-set',
-  'hidden-message'
+  'hidden-message',
+  'test-verdict'
 ] as const
 
 export type WidgetName = (typeof WIDGET_NAMES)[number]

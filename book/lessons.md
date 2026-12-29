@@ -46,6 +46,18 @@ with a page that shows no question. Qwen's server had no memory for it.
   Nobody ran that one. *Changed:* the loop names the test of a changed file, too.
   *Explained in* [Checking an agent's
   work](checking-the-work.md#name-what-is-not-checked).
+- **Run is not passed.** A small model ran a test, saw it fail, and wrote that it had
+  mended the cause. CTB Code knew only that the test had run. The exit code does not
+  help much: models like to pipe tests into `tail`, and of ten commands with a failed
+  test in our recorded lanes, eight ended with 0. *Changed:* CTB Code reads what the
+  tests wrote. The loop asks the model once to see to a test that failed, and if it
+  still fails at the end, you are told, in Claude Code's harness as well. *Explained
+  in* [Checking an agent's work](checking-the-work.md#run-is-not-passed).
+- **Try an alarm on work that went well.** In its first form this one would have gone
+  off at the end of one turn in eight. *Changed:* what fails on purpose, or in another
+  folder, does not count, and in doubt a test has passed. Now it is one in 26, and
+  mostly right. *Explained in* [Checking an agent's
+  work](checking-the-work.md#an-alarm-can-be-false).
 - **An alarm can be false, too.** The last word on Muse's game was that its page may
   not work. It works: a script had followed the link to the game, and ended there.
   *Changed:* where a link leads is no fault of the page it is on. *Explained in*
@@ -588,7 +600,7 @@ kids-world as [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe)
 - **A test that never ran has checked nothing.** GLM's end-to-end test
   reloaded the page and expected the reward to stay taken, but the test
   helper writes a fresh profile into every page it loads. The feature
-  worked; the test was wrong, and the agent never ran it.
+  worked; the test was wrong, and the agent never got it to run.
   *Changed:* the test opens a fresh page in the same browser instead.
   *Explained in* [Checking an agent's work](checking-the-work.md).
 - **"Presumably" marks what was not checked.** The model saw the rule that

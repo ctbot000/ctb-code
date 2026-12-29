@@ -57,13 +57,15 @@ export interface Unchecked {
   whatFailed: string
   /** Tests that nobody has run since they changed, or what they test. */
   unrun: string[]
+  /** Tests that failed when they were last run, or the commands that ran them. */
+  failedTests: string[]
 }
 
 const them = (names: string[]): string => (names.length > 1 ? 'them' : 'it')
 const they = (names: string[]): string => (names.length > 1 ? 'they' : 'it')
 
 /** After an answer that calls the work done: what to do before it is. */
-export const checkFirst = ({ unopened, failed, whatFailed, unrun }: Unchecked): string =>
+export const checkFirst = ({ unopened, failed, whatFailed, unrun, failedTests }: Unchecked): string =>
   [
     unopened.length &&
       `You have not opened ${listed(unopened)} since you last changed ${them(unopened)}. Do that before you call the work done: open the page with OpenPage, ` +
@@ -71,36 +73,46 @@ export const checkFirst = ({ unopened, failed, whatFailed, unrun }: Unchecked): 
     failed.length &&
       `${whatFailed} Fix that before you call the work done, and open ${them(failed)} again with OpenPage to see that it works. If nothing is wrong with the page itself, say in your answer why it failed.`,
     unrun.length &&
-      `You have not run ${listed(unrun)} since you last changed ${them(unrun)} or what ${they(unrun)} test${unrun.length > 1 ? '' : 's'}. Do that before you call the work done: run ${them(unrun)} with Bash, and fix what fails. If ${they(unrun)} cannot run here, say so in your answer.`
+      `You have not run ${listed(unrun)} since you last changed ${them(unrun)} or what ${they(unrun)} test${unrun.length > 1 ? '' : 's'}. Do that before you call the work done: run ${them(unrun)} with Bash, and fix what fails. If ${they(unrun)} cannot run here, say so in your answer.`,
+    failedTests.length &&
+      `When you last ran ${listed(failedTests)}, ${they(failedTests)} failed. Find the cause, fix it, and run ${them(failedTests)} again with Bash before you call the work done. If your changes have nothing to do with it, say so in your answer.`
   ]
     .filter(Boolean)
     .join(' ')
 
 /** The same in short, for the transcript and for the model's summary: "nobody has opened a.html since the last change". */
-export const gaps = ({ unopened, failed, unrun }: Unchecked): string =>
+export const gaps = ({ unopened, failed, unrun, failedTests }: Unchecked): string =>
   [
     unopened.length && `nobody has opened ${listed(unopened)} since the last change`,
     failed.length && `${listed(failed)} failed when last opened`,
-    unrun.length && `nobody has run ${listed(unrun)} since the last change`
+    unrun.length && `nobody has run ${listed(unrun)} since the last change`,
+    failedTests.length && `${listed(failedTests)} failed when last run`
   ]
     .filter(Boolean)
     .join(', and ')
 
 /** A few requests before the last: what to use them for, and how the transcript puts it. */
 export const fewLeft = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
-  const { unopened, failed, whatFailed, unrun } = unchecked
+  const { unopened, failed, whatFailed, unrun, failedTests } = unchecked
   if (done !== 'begun' || !gaps(unchecked)) return FEW_LEFT[done]
   const facts = [
     unopened.length && `Nobody has opened ${listed(unopened)} since the last change, so nobody knows whether it works.`,
     whatFailed,
-    unrun.length && `Nobody has run ${listed(unrun)} since the last change.`
+    unrun.length && `Nobody has run ${listed(unrun)} since the last change.`,
+    failedTests.length && `When you last ran ${listed(failedTests)}, ${they(failedTests)} failed.`
   ]
   const steps = [
     unopened.length && `open ${listed(unopened)} now with OpenPage, use it with script the way its user will, and fix what does not work`,
     failed.length && `fix ${listed(failed)}, and open ${them(failed)} again to see that it works`,
-    unrun.length && `run ${listed(unrun)} with Bash, and fix what fails`
+    unrun.length && `run ${listed(unrun)} with Bash, and fix what fails`,
+    failedTests.length && `find out why ${listed(failedTests)} failed, fix that, and run ${them(failedTests)} again`
   ]
-  const short = [unopened.length && `open ${listed(unopened)}`, failed.length && `mend ${listed(failed)}`, unrun.length && `run ${listed(unrun)}`]
+  const short = [
+    unopened.length && `open ${listed(unopened)}`,
+    failed.length && `mend ${listed(failed)}`,
+    unrun.length && `run ${listed(unrun)}`,
+    failedTests.length && `see why ${listed(failedTests)} failed`
+  ]
   return [
     `${facts.filter(Boolean).join(' ')} Before anything else that is left, ${steps.filter(Boolean).join('; then ')}. Then end with a short summary: what you changed, what works, and what is left.`,
     `${short.filter(Boolean).join(', ')}, fix what does not work and sum up`
@@ -112,6 +124,9 @@ const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
   nothing: [`Nothing is written yet. ${BEGIN}`, 'begin, or to answer'],
   plan: ['Look up only what you still need, and end with your plan, or your answer.', 'finish its plan']
 }
+
+/** What the user is told after a turn that left tests failing, whatever the model says of its work. */
+export const leftFailing = (tests: string[]): string => `When the model last ran ${listed(tests)}, ${they(tests)} failed, so something may not work.`
 
 /** The last request: what to end with. */
 export const lastRequest = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {

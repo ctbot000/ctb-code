@@ -28,11 +28,11 @@ other 150 end-to-end tests. It looked done.
 **Its end-to-end test failed as written.** After reloading the page, the
 test expected the reward to stay taken. But the test helper writes a fresh
 profile into every page it loads, reloads included, so after the reload
-the reward was waiting again. The agent never ran this test: the turn hit
-its cap first ([The budget of a turn](the-budget-of-a-turn.md)). The
-feature was fine and the test was wrong. A test encodes what its writer
-believes, here about how the test helper behaves, and a test that has never
-run has checked nothing.
+the reward was waiting again. The agent never got this test to run: a package
+that it needs was missing, and then the turn hit its cap ([The budget of a
+turn](the-budget-of-a-turn.md)). The feature was fine and the test was wrong.
+A test encodes what its writer believes, here about how the test helper
+behaves, and a test that has never run has checked nothing.
 
 **A guest could still see the button.** On a server where nobody plays
 without logging in, the title screen hides its buttons until you do. It
@@ -80,8 +80,8 @@ own, and *keep the more recent one* was the wrong rule.
 | Shipped | kids-world [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe) |
 
 Most of the feature was right the first time. The parts that were wrong
-were the parts the agent had not checked: a test it never ran, a rule it
-presumed, and a case no one had written down.
+were the parts the agent had not checked: a test it never got to run, a rule
+it presumed, and a case no one had written down.
 
 ## Check what ran
 
@@ -345,7 +345,7 @@ pages to open, the pages that failed, and the tests to run
 ([Unchecked](../src/main/agent/reminders.ts#export%20interface%20Unchecked)). It
 goes by what happened, not by what the model says of it. A test counts as run
 when a command has run it, and a guess at that is made from the command's words
-([testsRunBy](../src/main/agent/tests.ts#export%20function%20testsRunBy)). The
+([testRun](../src/main/agent/test-runs.ts#export%20function%20testRun)). The
 loop names what is on the list when the model calls its work done, and when five
 requests are left. What is still on it after the turn, it tells you.
 
@@ -385,9 +385,51 @@ list now"*. Then the loop named the test, and a small model went on from there, 
 E4B in Ollama. Three times out of three it ran the test and found the wrong name.
 Twice it put it right. The third time it tried `npm test` and `jest` first, which that
 folder does not have, and its 12 requests were over before it had changed the file. Its
-summary says: *"I updated `js/progress.js` to use the expected key"*. **A test that was
-run is not yet a test that passes**, and CTB Code does not tell you the difference. Look
-for the last run of it in the transcript.
+summary says: *"I updated `js/progress.js` to use the expected key"*.
+
+## Run is not passed
+
+That third try ended with a test that failed, and CTB Code did not say so. It only kept
+track of which tests had run. How a test came out seems easy to tell. A program ends
+with a number, its **exit code**: 0 means that all went well. A test runner ends with
+another number when a test fails.
+
+But a model seldom runs just the tests. It writes `npm test 2>&1 | tail -20`, to get the
+end of a long output and no more. That saves room in the window, and it hides the exit
+code. Programs joined by a pipe end with the code of the last one, and `tail` has nothing
+to complain of. In the lanes we have recorded, tests failed in ten commands. Eight of
+those ended with 0, and carry a green *done* in the transcript.
+
+```widget test-verdict
+Five runs that failed and one that passed, from the recorded lanes. What does the exit
+code say of the tests, and what does the output?
+```
+
+So the loop reads what the tests wrote, too
+([resultOf](../src/main/agent/test-results.ts#export%20function%20resultOf)). It looks
+for the line that sums up, such as `ℹ fail 1` or `1 failed | 3 passed`. Without one, it
+looks whether the output ends in an error. That holds even after a 0, because some
+scripts count their failures and then end as if there were none. Qwen's own test file of
+28 December is such a script. We tried this on the real output of ten test runners,
+whole, and cut the way models cut it: all 77 outputs of tests that passed were read
+rightly, and all 175 of tests that failed.
+
+Now a test that failed is on the list as well, until it passes. When the model calls its
+work done, the loop tells it, once: *"When you last ran js/progress.test.js, it failed.
+Find the cause, fix it, and run it again with Bash before you call the work done. If your
+changes have nothing to do with it, say so in your answer."* We gave Gemma the same slip
+again, this time after a run of the test that had failed. Twice out of two it found the
+wrong name, put it right, and ran the test again, which then passed.
+
+A model may also run out of requests, or not see what is wrong. So what still fails at
+the end, CTB Code tells you, whatever the summary says: *"When the model last ran
+js/progress.test.js, it failed, so something may not work."* You get this line in Claude
+Code's harness, too. That harness has a loop of its own, so there the model is not asked.
+But CTB Code sees every command, and what came back
+([noteTests](../src/main/engines/claude-agent-sdk.ts#private%20noteTests)).
+
+The model is not asked in a turn that has changed no file. Whoever only wants to know how
+the tests come out has not asked to have them mended.
 
 ## An alarm can be false
 
@@ -410,9 +452,23 @@ runs into after that is no fault of the page
 
 One way of leaving still counts as a failure: when the page loads itself anew under the
 script. A form does that when it is sent, unless the page stops it, and then all that
-you did in the page is gone. ornith's page did that twice in the fifth run. All that ornith heard was
-that the window *"went on to addition.html?"*. The answer now says what has happened,
-and what prevents it.
+you did in the page is gone. ornith's page did that twice in the fifth run. All that
+ornith heard was that the window *"went on to addition.html?"*. The answer now says what
+has happened, and what prevents it.
+
+The alarm for a test that failed was tried before it was let loose: on turns of other
+work with Claude Code on our computer, in which tests had run. In its first form it went
+off at the end of 96 of 807. We looked at what had set it off. A model runs a new test on
+the old code to see it fail, and puts the new code back in the same command. It tests a
+copy in another folder. It looks for a process with *test* in its name, or writes the
+word in a commit message. None of that says that the work has a fault, and none of it
+counts any more. Nor does a failure count once the tests have passed out of sight, in the
+hook of a `git push` or in a log that is printed later.
+
+Now it goes off in 29 of 763 turns. In 20 of those the test had failed when it was last
+run, mostly in turns that stopped halfway. In the others it had passed since, as far as
+we can tell, in a way that the alarm could not see. When in doubt, it takes a run for
+passed: **an alarm that is often wrong is soon not read any more.**
 
 ## How to check
 
@@ -445,6 +501,8 @@ and what prevents it.
   says so.
 - Ask a lane on CTB Code's loop to change a file that has a test beside it. Does it
   run the test by itself, or only when the loop names it?
+- Ask a lane to run a test that fails, through `| tail -5`. The card of the command has a
+  green *done*. What does the line under the answer say?
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
 - Rest the pointer on a message you sent, to see when it went out and

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clip } from '@shared/clip'
 import { maxReadChars, NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
-import type { PermissionMode } from '@shared/types'
+import type { PermissionMode, SessionSnapshot } from '@shared/types'
 import { SLOW, type SlowRule } from '@shared/writing-speed'
 import { notesRequest, startNow } from '../src/main/agent/reminders'
 import { parseArguments } from '../src/main/providers/text-tool-calls'
@@ -54,6 +54,7 @@ import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { judgeAnswers, readSlowly } from '../src/renderer/src/book/logic/speed'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
+import { read, RUNS } from '../src/renderer/src/book/logic/test-runs'
 import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
 import { replay } from '../src/renderer/src/book/logic/trim'
 import { doneBy, exchanges, whoseTime } from '../src/renderer/src/book/logic/turn'
@@ -959,5 +960,43 @@ describe('the lanes of the fifth run', () => {
       ['claudeCode', 3],
       ['loop', 2]
     ])
+  })
+})
+
+describe('the test runs of the recorded lanes', () => {
+  const folder = join(__dirname, '../docs/sessions')
+  const commands = readdirSync(folder).flatMap((file) => {
+    const { session } = JSON.parse(readFileSync(join(folder, file), 'utf8')) as { session: SessionSnapshot }
+    return session.lanes.flatMap(({ items }) =>
+      items.flatMap((item) => {
+        if (item.kind !== 'tool' || item.name !== 'Bash' || item.status === 'denied') return []
+        const output = item.result ?? ''
+        const exitCode = item.display?.kind === 'command' ? item.display.exitCode : Number((item.isError && /^Exit code (\d+)/.exec(output)?.[1]) || 0)
+        return [{ session: file.replace('.json', ''), command: (item.input as { command: string }).command, exitCode: exitCode ?? 0, output }]
+      })
+    )
+  })
+  it('are the ones in the figure, word for word', () => {
+    for (const run of RUNS) {
+      expect(commands.some((c) => c.session === run.session && c.exitCode === run.exitCode && c.command.trimEnd().endsWith(run.command) && c.output.includes(run.output)), run.label).toBe(true)
+    }
+  })
+  it('come out as the chapter says, whatever the exit code', () => {
+    expect(RUNS.map((run) => [run.label, run.exitCode, read(run)!.from, read(run)!.result])).toEqual([
+      ['GLM', 0, 'tail', 'failed'],
+      ['GLM, again', 0, 'grep', 'failed'],
+      ['GLM, mended', 0, 'grep', 'passed'],
+      ['ornith', 0, 'tail', 'failed'],
+      ['Haiku', 0, 'rm', 'failed'],
+      ['Muse', 1, null, 'failed']
+    ])
+    expect(read(RUNS[3]!)!.signs).toEqual(['ℹ fail 1', '✖ failing tests:', '✖ test/ranking.test.js (131.112125ms)'])
+    expect(read({ command: 'ls js | tail -5', exitCode: 0, output: '' })).toBeNull()
+  })
+  it('failed ten times, and eight of those commands ended with 0', () => {
+    const failed = commands.filter((run) => read(run)?.result === 'failed')
+    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(8)
+    // In one of the other three it was sed that failed, before the tests.
+    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, false, false])
   })
 })

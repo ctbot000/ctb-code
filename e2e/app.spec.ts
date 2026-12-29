@@ -281,6 +281,39 @@ test('a link in a page leads on to the next, and each answers for itself', async
   }
 })
 
+test('a test that failed is not called done without a word', async () => {
+  const done = { text: 'The sum is right now, and the test passes.' }
+  const answers = [
+    { call: { name: 'Write', args: { file_path: 'sum.test.js', content: "require('node:assert').equal(20 + 3, 24)" } } },
+    // The exit code is that of tail, and says that all is well.
+    { call: { name: 'Bash', args: { command: 'node sum.test.js 2>&1 | tail -20', description: 'Run the test' } } },
+    done
+  ]
+  const model = await startMockOpenAI((_, n) => answers[n - 1] ?? done)
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const mock = settings.profiles.find((p) => p.id === 'mock')!
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, { ...mock, id: 'test', label: 'Test maker', baseUrl: url }] })
+        await window.ctb.createSession({ folder: folder!, title: 'A test', profileIds: ['test'], isolation: 'worktree', permissionMode: 'bypassPermissions' })
+      },
+      [model.url, repo]
+    )
+    await page.getByText('A test', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Mend the sum.')
+    await composer.press('Enter')
+    await expect(page.getByText('When the model last ran sum.test.js, it failed, so something may not work.')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('The model called its work done, but sum.test.js failed when last run: asked it to see to that first.')).toBeVisible()
+    await page.screenshot({ path: 'test-results/02i-failed-test.png' })
+    expect(model.requests).toHaveLength(4)
+    expect(JSON.stringify(model.requests[3]!['messages'])).toContain('[CTB Code: When you last ran sum.test.js, it failed. Find the cause')
+  } finally {
+    await model.close()
+  }
+})
+
 test('the form for a new profile follows the engine and the model', async () => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: 'Add profile' }).click()
@@ -497,5 +530,19 @@ test("the book's figures run the app's own code, within the page's content polic
   await expect(gate.getByText('It waits for you: Edit .git/config? It can make git run a program.')).toBeVisible()
   await gate.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/10-book-permission-gate.png' })
+
+  // How a test came out, where the exit code is that of another program.
+  await nav.getByRole('button', { name: /Checking an agent’s work|Checking an agent's work/ }).click()
+  const verdict = page.locator('[data-widget="test-verdict"]')
+  await expect(verdict.getByText('Exit code 0: that of tail, the last program. It says nothing of the tests.')).toBeVisible()
+  await expect(verdict.getByText('✗ failed')).toBeVisible()
+  await verdict.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/11-book-test-verdict.png' })
+  await verdict.getByRole('button', { name: 'GLM, mended' }).click()
+  await expect(verdict.getByText('✓ passed')).toBeVisible()
+  await verdict.getByRole('radio', { name: 'Exit code 1' }).click()
+  await verdict.getByLabel('The command').fill('node --test test/daily.test.js')
+  await expect(verdict.getByText('Exit code 1: that of the tests.')).toBeVisible()
+  await expect(verdict.getByText('✗ failed')).toBeVisible()
   expect(await refused.jsonValue()).toEqual([])
 })
