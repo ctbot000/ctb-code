@@ -301,8 +301,10 @@ source](https://github.com/ggml-org/llama.cpp/blob/b13368/tools/server/server-ht
 | The server is stuck | somebody picks up, and then says nothing |
 | The server is still loading its model | *"Loading model"*, whatever you ask for |
 
-So a refusal is good news: somebody has to be there to refuse. Silence is harder to read,
-because a computer that is off sounds just like a server that is stuck. After five seconds
+So a refusal is good news: somebody has to be there to refuse. (A Mac in [stealth
+mode](https://support.apple.com/guide/mac-help/mh17133/mac) keeps silent instead, and so it
+seems to be off.) Silence is harder to read, because a computer that is off sounds just like
+a server that is stuck. After five seconds
 of it CTB Code calls once more, and only listens for somebody to pick up
 ([whyNoAnswer](../src/main/providers/own-servers.ts#async%20function%20whyNoAnswer)). So
 now the card says which of the two needs you: *"Mac mini is off or asleep"*, or *"Mac mini
