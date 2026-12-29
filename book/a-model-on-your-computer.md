@@ -257,8 +257,8 @@ and the answers have to be read with some care. llama.cpp's server gave these:
 - **The model's name** is the path of its file, with all the folders on that
   computer. The lane goes by the name of the file alone
   ([fileName](../src/shared/servers.ts#export%20const%20fileName)).
-- **The window** is what the server was started with: 32,768 tokens. The model
-  could take a million.
+- **The window** is what the server was started with: 32,768 tokens at first. The
+  model could take a million.
 - **The levels of thinking** are low, medium, high and xhigh. The model's
   template has them, and a request that names none gets the highest.
 
@@ -282,14 +282,60 @@ Settings makes for such a model asks for *high*
 ([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)). You
 can change that there.
 
+## A larger window, and another harness
+
 A window of 32,768 tokens is enough for CTB Code's loop, but not for Claude Code,
-which needs 49,152 when a quarter of them is for the answer. So Settings does not
-offer this model for Claude Code's harness, and says what is missing. The server
-can be started with a larger window (`-c 65536`), and for this model that is
-cheap. Only 13 of its 52 layers look back at the whole conversation. The others
-see its last 2,048 tokens. So the cache grows by 13 KiB for each token
-([Unsloth's count](https://unsloth.ai/docs/models/muse-glimmer)), and by 0.4 GiB
-for 32,768 more. For ornith the same step takes a whole GiB.
+which needs 49,152 when a quarter of them is for the answer. So Settings offered
+this model for CTB Code's loop alone, and said what was missing. The next morning
+the server was started again, with 131,072 tokens (`-c` sets that). For this model
+it is cheap. Only 13 of its 52 layers look back at the whole conversation. The
+others see its last 2,048 tokens. So the cache grows by 13 KiB for each token
+([Unsloth's count](https://unsloth.ai/docs/models/muse-glimmer)), and by 1.2 GiB
+for the 98,304 more. For ornith the same step would take 3 GiB.
+
+llama.cpp's server takes that memory when it starts, whether a prompt needs it or
+not. So a profile for it asks for the whole window
+([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)), and
+not for 65,536 tokens at most.
+
+Now Claude Code could work with this model, too. It made the same quiz game, at the
+same level, *high*:
+
+| | CTB Code's loop | Claude Code | Claude Code, after a change |
+|---|---|---|---|
+| First prompt, in tokens | 2,703 | 12,289 | 12,265 |
+| Of these, the server had | 0 | 0 | 9,805 |
+| Time to read the rest | 17.6 s | 81.1 s | 16.7 s |
+| Requests | 8 | 4 | 4 |
+| The whole turn | 153 s | 151 s | 83 s |
+
+We played these games to the end, too, and they work. It was one try each, so the
+number of requests says little. The first prompt says more. This computer reads
+some 150 tokens a second, and Claude Code begins with some 12,000 tokens of
+instructions and tools. Reading them took more than half of its first turn.
+
+Yet the server had just read the same instructions, in another conversation. It
+could not use that, because Claude Code's very first line changes with the task.
+CTB Code now leaves that line out ([Claude Code with another
+model](inside-claude-code.md#claude-code-with-another-model)). Then the server had
+most of the prompt already, and the turn took 68 seconds less.
+
+And a prompt that nearly fills the window? We sent one of 113,426 tokens: chapters
+of this book and some of the code, with the codes of three gates hidden near the
+start, in the middle and near the end. The model named all three. But the server
+read for 17 and a half minutes before it answered. It also got slower on the way:
+130 tokens a second for the first 40,000, and 98 for the rest.
+
+A lane seldom has to wait like that, because its conversation grows bit by bit.
+The next question in this one was answered after 8 seconds, since only 43 tokens
+were new. Then two other conversations used the server, and it still had the first.
+It keeps earlier ones in memory, 8 GiB of them unless told otherwise
+([its documentation](https://github.com/ggml-org/llama.cpp/blob/b13368/tools/server/README.md)).
+
+What does take time is a trim ([What a trim
+costs](the-window-and-the-cache.md#what-a-trim-costs)). In this window it aims at
+39,000 tokens, and reading all of those again would take five minutes. In a window
+half as large that takes half as long, but comes twice as often.
 
 ## Local or hosted
 

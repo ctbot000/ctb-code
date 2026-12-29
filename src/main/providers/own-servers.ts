@@ -75,8 +75,14 @@ const canChat = (model: Listed): boolean => !model.model_type || /^(llm|vlm)$/.t
 
 function known({ id, owned_by, max_model_len, context_length, meta, max_tokens: maxOutputTokens }: Listed): ServerModel {
   const contextWindow = max_model_len || context_length || meta?.n_ctx
-  // llama.cpp's server runs the one model it was started with, whatever name a request gives.
-  return { id: owned_by === 'llamacpp' ? fileName(id) : id, ...(contextWindow ? { contextWindow } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}) }
+  // llama.cpp's server runs the one model it was started with, whatever name a
+  // request gives, and takes the memory for the whole window when it starts.
+  const llamaCpp = owned_by === 'llamacpp'
+  return {
+    id: llamaCpp ? fileName(id) : id,
+    ...(contextWindow ? { contextWindow, ...(llamaCpp ? { reserved: true } : {}) } : {}),
+    ...(maxOutputTokens ? { maxOutputTokens } : {})
+  }
 }
 
 function named(models: string[]): string {

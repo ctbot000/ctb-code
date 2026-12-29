@@ -116,9 +116,12 @@ It asks for a window of 65,536 tokens at most, whatever the model could take:
 a longer prompt needs more memory, and a computer of your own reads it slowly.
 Change that in the profile if yours has the memory, or if it has less. oMLX can
 measure it: its *Context Benchmark* tries how long a prompt can get, and from
-then on the server gives that as the model's window. llama.cpp gives the one
-that it was started with, and in one under 49,152 tokens Claude Code can do
-nothing. Then Settings offers the model for CTB Code's loop alone, and says why
+then on the server gives that as the model's window.
+
+llama.cpp gives the window that it was started with, and has set the memory for
+it aside. So there a profile asks for all of it. In one under 49,152 tokens
+Claude Code can do nothing. Then Settings offers the model for CTB Code's loop
+alone, and says why
 ([tooSmallForClaudeCode](../src/shared/servers.ts#export%20const%20tooSmallForClaudeCode)).
 The start page says when a server is off, or no longer has the model.
 

@@ -31,11 +31,26 @@ left the built-in profiles.
   *Changed:* CTB Code asks the server which levels the model knows, and a new
   profile asks for *high*. *Explained in* [A model on your own
   computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
-- **A small window needs a small harness.** This server gives a request 32,768
-  tokens. CTB Code's loop works in that, and Claude Code cannot. *Changed:* Settings
-  offers a model only where it can work, and says what the other would take.
-  *Explained in* [A model on your own
-  computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
+- **A small window needs a small harness.** This server gave a request 32,768
+  tokens at first. CTB Code's loop works in that, and Claude Code cannot. *Changed:*
+  Settings offers a model only where it can work, and says what the other would
+  take. Started again with 131,072 tokens, the server does for both, and a profile
+  asks for all of them. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#a-larger-window-and-another-harness).
+- **A large window is quick to grow into, and slow to fill at once.** That server read
+  a prompt of 113,426 tokens for 17 and a half minutes. The next question took 8
+  seconds. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#a-larger-window-and-another-harness).
+- **One different line at the start spoils the whole cache.** The server read Claude
+  Code's instructions and tools for 81 seconds, though it had just read the same
+  ones for another task: their first line changes with your first message. *Changed:*
+  lanes on a server of your own leave that line out. The same task took 83 seconds
+  instead of 151. *Explained in* [Inside Claude
+  Code](inside-claude-code.md#claude-code-with-another-model).
+- **A setting has to do something wherever it is shown.** *Effort* in the profile of a
+  Claude Code lane reached Claude's own models, and no other. *Changed:* it reaches
+  them all. *Explained in* [Reasoning and
+  effort](reasoning-and-effort.md#setting-the-effort).
 - **Guessing ahead makes a large model quick.** All 27.9 billion parameters are read
   for each step, eight times a second. The lanes still got up to 53 tokens a
   second, because a step can yield seven. *Explained in* [A model on your own

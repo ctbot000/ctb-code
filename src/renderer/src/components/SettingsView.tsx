@@ -366,7 +366,7 @@ function ProfileEditor({ profile, servers, runsOn, onCancel, onSave }: ProfileEd
         <label>
           <span className="mb-1 block text-muted">Effort / reasoning</span>
           <select className={FIELD} value={draft.effort ?? ''} onChange={(e) => set('effort', (e.target.value || undefined) as Effort | undefined)}>
-            <option value="">model default</option>
+            <option value="">{draft.engine === 'claude-agent-sdk' ? 'Claude Code’s default' : 'model default'}</option>
             {EFFORTS.filter((e) => takes.includes(e) || e === draft.effort).map((e) => (
               <option key={e} value={e}>
                 {e}

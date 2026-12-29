@@ -101,13 +101,13 @@ describe('asking a server', () => {
       'GET /props': { total_slots: 1, chat_template_caps: { supports_tools: true, reasoning_effort_levels: ['low', 'medium', 'high', 'xhigh'], reasoning_effort_rejected: ['minimal', 'max'] } },
       'POST /v1/messages': 500
     }
-    const muse = { id: 'Muse-Glimmer-1.5-30B-Q4_K', contextWindow: 32768, efforts: ['low', 'medium', 'high', 'xhigh'] }
+    const muse = { id: 'Muse-Glimmer-1.5-30B-Q4_K', contextWindow: 32768, reserved: true, efforts: ['low', 'medium', 'high', 'xhigh'] }
     const llama = await serve(pages)
     expect(await askServer(llama)).toEqual({ id: 'server-1', ok: true, detail: `${llama.url} · 1 model(s): ${muse.id}`, models: [muse], formats: ['openai', 'anthropic'] })
     server!.close()
     // As a router it runs several, says the window elsewhere, and needs its own names back. So does any other server.
     const several = [{ id: 'org/gemma4-GGUF:Q4_K_M', owned_by: 'llamacpp', context_length: 16384 }, { ...file, owned_by: 'vllm' }]
-    expect((await askServer(await serve({ 'GET /v1/models': { data: several } }))).models).toEqual([{ id: 'org/gemma4-GGUF:Q4_K_M', contextWindow: 16384 }, { id: file.id, contextWindow: 32768 }])
+    expect((await askServer(await serve({ 'GET /v1/models': { data: several } }))).models).toEqual([{ id: 'org/gemma4-GGUF:Q4_K_M', contextWindow: 16384, reserved: true }, { id: file.id, contextWindow: 32768 }])
   })
 
   it('says what is wrong when it cannot be used', async () => {
@@ -141,12 +141,17 @@ describe('a profile for a model on a server', () => {
     expect(serverProfile(MAC, { id: 'm', contextWindow: 20000, maxOutputTokens: 4096 }, 'openai')).toMatchObject({ contextWindow: 20000, maxOutputTokens: 4096 })
     expect(serverProfile(MAC, { id: 'm' }, 'ollama')).toMatchObject({ provider: 'ollama', baseUrl: MAC.url, contextWindow: 32768, maxOutputTokens: 8192 })
     expect(serverProfile(MAC, { id: 'm' }, 'anthropic')).toMatchObject({ contextWindow: 65536 })
+    // All of it, where the memory is set aside anyway.
+    for (const format of ['openai', 'anthropic'] as const) {
+      expect(serverProfile(MAC, { id: 'm', contextWindow: 131072, reserved: true }, format)).toMatchObject({ contextWindow: 131072, maxOutputTokens: 16384 })
+      expect(serverProfile(MAC, { id: 'm', contextWindow: 32768, reserved: true }, format)).toMatchObject({ contextWindow: 32768, maxOutputTokens: 8192 })
+    }
   })
 
   it('thinks hard, where the server knows levels, and not as hard as it can', () => {
-    const efforts = (...levels: Effort[]) => serverProfile(MAC, { ...QWEN, efforts: levels }, 'openai').effort
-    expect(efforts('low', 'medium', 'high', 'xhigh')).toBe('high')
-    expect(efforts('low', 'medium')).toBeUndefined()
+    const efforts = (...levels: Effort[]) => (['openai', 'anthropic'] as const).map((format) => serverProfile(MAC, { ...QWEN, efforts: levels }, format).effort)
+    expect(efforts('low', 'medium', 'high', 'xhigh')).toEqual(['high', 'high'])
+    expect(efforts('low', 'medium')).toEqual([undefined, undefined])
     expect(loop).not.toHaveProperty('effort')
   })
 

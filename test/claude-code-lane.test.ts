@@ -37,6 +37,11 @@ describe('Claude Code on another model', () => {
     expect(hosted).toMatchObject({ API_TIMEOUT_MS: '600000', ANTHROPIC_AUTH_TOKEN: 'k' })
     expect(hosted).not.toHaveProperty('API_FORCE_IDLE_TIMEOUT')
   })
+
+  it('starts every conversation the same way there, whatever its first message, so that what the server has read of one serves the next', () => {
+    expect(otherModelEnv(local)).toMatchObject({ CLAUDE_CODE_ATTRIBUTION_HEADER: '0' })
+    expect(otherModelEnv({ ...local, local: false })).not.toHaveProperty('CLAUDE_CODE_ATTRIBUTION_HEADER')
+  })
 })
 
 describe('a file that is longer than a small window can take', () => {

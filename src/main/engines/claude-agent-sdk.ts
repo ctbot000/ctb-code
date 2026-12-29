@@ -244,7 +244,9 @@ export class ClaudeAgentEngine implements Engine {
         ...(this.profile.baseUrl ? { PostToolUse: [{ matcher: 'Read', hooks: [readHook] }] } : {})
       },
       spawnClaudeCodeProcess: (spawnOptions) => this.spawnHarness(spawnOptions),
-      ...(this.isClaudeModel ? { effort: this.profile.effort, thinking: { type: 'adaptive', display: 'summarized' } as const } : {}),
+      // Of a model it does not know, Claude Code asks for "high" when the profile names no level.
+      effort: this.profile.effort,
+      ...(this.isClaudeModel ? { thinking: { type: 'adaptive', display: 'summarized' } as const } : {}),
       ...(this.sessionId ? { resume: this.sessionId } : {})
     }
     this.host.trace({

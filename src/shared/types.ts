@@ -364,6 +364,8 @@ export interface ServerModel {
   id: string
   /** The most it takes, prompt and answer together, in tokens. */
   contextWindow?: number
+  /** The server has set the memory for all of that window aside, so a lane may as well use it. */
+  reserved?: boolean
   maxOutputTokens?: number
   /** The levels of effort it knows. */
   efforts?: Effort[]

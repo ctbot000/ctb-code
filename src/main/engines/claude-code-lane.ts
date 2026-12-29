@@ -43,7 +43,7 @@ export function otherModelEnv(other: OtherModel): Record<string, string> {
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(other.maxOutputTokens),
     CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: String(readLimit(other.contextWindow, other.maxOutputTokens)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-    ...(other.local ? NEVER_HANG_UP : { API_TIMEOUT_MS: '600000' })
+    ...(other.local ? { ...NEVER_HANG_UP, ...SAME_START } : { API_TIMEOUT_MS: '600000' })
   }
 }
 
@@ -55,6 +55,14 @@ const NEVER_HANG_UP = {
   CLAUDE_ENABLE_BYTE_WATCHDOG: '0',
   CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: String(24 * 3600 * 1000)
 }
+
+/**
+ * Claude Code begins its instructions with a line for Anthropic, which ends in
+ * a fingerprint of your first message. A server can reuse what it has read of a
+ * prompt only up to the first difference. So with that line it would have to
+ * read all the instructions and tools anew for every other task.
+ */
+const SAME_START = { CLAUDE_CODE_ATTRIBUTION_HEADER: '0' }
 
 // How Claude Code 2.1.358 divides a window: it summarizes the conversation as
 // soon as less is left than the longest answer and a reserve.

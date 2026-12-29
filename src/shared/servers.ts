@@ -40,8 +40,10 @@ export function serverAt(baseUrl: string | undefined, servers: ModelServer[]): M
   return servers.find((server) => url === server.url || url === baseUrlOn(server, 'openai'))
 }
 
-/** The most a lane asks for by itself: a longer prompt takes more memory, and a model of your own minutes to read. */
+/** The most a lane asks for by itself, unless the memory is set aside anyway: a longer prompt takes more of it. */
 const WINDOW = 65_536
+/** The longest answer: more would only take room from the prompt. */
+const ANSWER = 16_384
 /** The window on a server that does not say what it takes. */
 const UNKNOWN_WINDOW = 32_768
 
@@ -54,7 +56,7 @@ export const tooSmallForClaudeCode = ({ contextWindow }: ServerModel): boolean =
 /** A profile for a model on one of your servers. The format says what runs it: Anthropic's Claude Code's harness, the others CTB Code's own loop. */
 export function serverProfile(server: ModelServer, model: ServerModel, format: ProviderKind): ModelProfile {
   const claudeCode = format === 'anthropic'
-  const contextWindow = Math.min(WINDOW, model.contextWindow ?? (claudeCode ? WINDOW : UNKNOWN_WINDOW))
+  const contextWindow = Math.min(model.reserved ? Infinity : WINDOW, model.contextWindow ?? (claudeCode ? WINDOW : UNKNOWN_WINDOW))
   return {
     id: `${server.id}-${format}-${model.id}`.replace(/[^a-z0-9]+/gi, '-'),
     label: claudeCode ? `Claude Code harness · ${model.id}` : `${server.name} · ${model.id}`,
@@ -65,9 +67,9 @@ export function serverProfile(server: ModelServer, model: ServerModel, format: P
     baseUrl: baseUrlOn(server, format),
     apiKeyEnv: server.apiKeyEnv,
     // Not left to the model, which may think as hard as it can by itself.
-    ...(!claudeCode && model.efforts?.includes('high') ? { effort: 'high' } : {}),
+    ...(model.efforts?.includes('high') ? { effort: 'high' } : {}),
     contextWindow,
-    maxOutputTokens: Math.min(Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
+    maxOutputTokens: Math.min(ANSWER, Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
     pricing: LOCAL_PRICE,
     badge: 'server'
   }

@@ -132,7 +132,7 @@ That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
 
-A model on a server of your own needs three things more:
+A model on a server of your own needs four things more:
 
 - **Its window.** Claude Code cannot ask Ollama for one, so there the lane
   runs on a copy of the model that has it written in
@@ -143,6 +143,18 @@ A model on a server of your own needs three things more:
   tool call, which Ollama sends only once it is whole. So the lane turns
   those limits off
   ([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
+- **The same start.** Claude Code puts a line before its instructions that is
+  meant for Anthropic: its version, and a fingerprint of your first message.
+  Anthropic takes the line out. Any other server reads it as part of the prompt
+  ([Claude Code's documentation](https://code.claude.com/docs/en/llm-gateway-protocol#system-prompt-attribution-block)).
+  But a server can use what it has read of a prompt again only up to the first
+  difference ([The window and the cache](the-window-and-the-cache.md)). So for
+  every other task it had to read all the instructions and tools anew, though
+  they were the same as before. The lane leaves that line out
+  ([SAME_START](../src/main/engines/claude-code-lane.ts#const%20SAME_START)). On
+  one computer, a conversation then began after 17 seconds instead of 81
+  ([A model on your own
+  computer](a-model-on-your-computer.md#a-larger-window-and-another-harness)).
 - **Shorter reads.** One `Read` returns up to 25,000 tokens of a file,
   whatever the window, and that by Claude Code's own count. In a window of
   65,536 a single file can leave no room to work. So the lane sets the limit

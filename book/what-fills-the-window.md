@@ -180,7 +180,8 @@ takes no room of its own. To free the room the model takes, remove both.
 
 How large the window has to be follows from how Claude Code divides it
 ([summarizesAt](../src/main/engines/claude-code-lane.ts#export%20function%20summarizesAt)).
-A profile that Settings makes asks for 65,536 tokens, with answers of up to 16,384:
+On most servers, a profile that Settings makes asks for 65,536 tokens, with
+answers of up to 16,384:
 
 | | Tokens |
 |---|---|

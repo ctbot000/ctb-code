@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
-import type { AppSettings, SessionSnapshot } from '@shared/types'
+import type { AppSettings, ModelProfile, SessionSnapshot } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
 import type { LaneHost } from '../src/main/engines/types'
 
@@ -31,7 +31,7 @@ const result = (more: object = {}) => ({
   ...more
 })
 
-async function turn(generator: typeof says) {
+async function turn(generator: typeof says, more: Partial<ModelProfile> = {}) {
   says = generator
   stopTask.mockClear()
   vi.stubEnv('ZAI_API_KEY', 'k')
@@ -40,7 +40,7 @@ async function turn(generator: typeof says) {
   const host = new Proxy({ notice: (_level: string, text: string) => notices.push(text), trace: (entry: (typeof trace)[number]) => trace.push(entry) } as unknown as LaneHost, {
     get: (known, name) => (name in known ? known[name as keyof LaneHost] : () => undefined)
   })
-  const profile = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!
+  const profile = { ...DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!, ...more }
   const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3 } as unknown as AppSettings, tmpdir(), undefined)
   const stats = await engine.send('Hello', new AbortController().signal)
   return { notices, trace, stopReason: stats?.stopReason, url: profile.baseUrl }
@@ -54,6 +54,19 @@ it('ends the turn when another server rejects the key, instead of trying it ten 
   })
   expect(notices).toEqual([`The server at ${url} rejected the API key (401). Check the key in the environment variable this model uses.`])
   expect(stopReason).toBe('error')
+})
+
+it('asks for the effort of its profile, of any model', async () => {
+  const effort = async (more: Partial<ModelProfile>) => {
+    await turn(async function* () {
+      yield result()
+    }, more)
+    return started.effort
+  }
+  expect(await effort({ effort: 'low' })).toBe('low')
+  expect(await effort({ effort: 'medium', model: 'claude-sonnet-5-6', baseUrl: undefined })).toBe('medium')
+  // Left to Claude Code, which then asks for "high".
+  expect(await effort({})).toBeUndefined()
 })
 
 it('lets Claude Code try again after any other failure', async () => {
