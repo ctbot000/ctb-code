@@ -1,3 +1,4 @@
+import { connect } from 'node:net'
 import { fileName } from '@shared/servers'
 import { EFFORTS, type ModelServer, type ProviderKind, type ServerModel, type ServerStatus } from '@shared/types'
 import { isWindowedCopy } from './ollama-window'
@@ -26,9 +27,12 @@ interface Props {
   chat_template_caps?: { reasoning_effort_levels?: string[] }
 }
 
+/** How long a server may take to answer, in seconds. */
+const PATIENCE = 5
+
 export async function askServer(server: ModelServer): Promise<ServerStatus> {
-  const { id, url, apiKeyEnv } = server
-  const failed = (detail: string): ServerStatus => ({ id, ok: false, detail, models: [], formats: [] })
+  const { id, name, url, apiKeyEnv } = server
+  const failed = (detail: string, askAgain = false): ServerStatus => ({ id, ok: false, detail, ...(askAgain ? { askAgain } : {}), models: [], formats: [] })
   const key = keyIn(apiKeyEnv)
   if (apiKeyEnv && !key) return failed(`The environment variable ${apiKeyEnv}, which holds its key, is not set. ${EXPORT_KEY}`)
 
@@ -36,7 +40,7 @@ export async function askServer(server: ModelServer): Promise<ServerStatus> {
     fetch(url + path, {
       ...(body ? { method: 'POST', body } : {}),
       headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(PATIENCE * 1000)
     })
   /** The JSON at a path that not every server has, or null. */
   const maybe = async <T>(path: string): Promise<T | null> => ask(path).then((res) => (res.ok ? (res.json() as Promise<T>) : null)).catch(() => null)
@@ -44,13 +48,15 @@ export async function askServer(server: ModelServer): Promise<ServerStatus> {
   let res: Response
   try {
     res = await ask('/v1/models')
-  } catch {
-    return failed(`Not reachable at ${url}. Is it running, and is this computer in its network?`)
+  } catch (error) {
+    return failed(await whyNoAnswer(server, error), true)
   }
   if (res.status === 401 || res.status === 403) {
     return failed(key ? `${url} rejects the key in ${apiKeyEnv}.` : `${url} asks for a key. Put it in an environment variable, and type that variable's name here.`)
   }
-  const body = (await res.json().catch(() => null)) as { data?: Listed[] } | null
+  const body = (await res.json().catch(() => null)) as { data?: Listed[]; error?: { message?: string } } | null
+  // Such as llama.cpp's, which says so to everything until it has loaded its model.
+  if (res.status >= 500) return failed(`${name} is on, but its server is not ready: ${body?.error?.message ?? 'it says no more'} (HTTP ${res.status}).`, true)
   const list = Array.isArray(body?.data) ? body.data : null
   if (!res.ok || !list) return failed(`Something answers at ${url}, but not with a list of models at /v1/models (HTTP ${res.status}).`)
 
@@ -68,6 +74,28 @@ export async function askServer(server: ModelServer): Promise<ServerStatus> {
   // Ollama's own API is the one that lets a lane choose its window (ollama-window.ts).
   const formats: ProviderKind[] = [typeof version?.version === 'string' ? 'ollama' : 'openai', ...(messages ? (['anthropic'] as const) : [])]
   return { id, ok: true, detail: `${url} · ${named(models.map((m) => m.id))}`, models, formats }
+}
+
+/**
+ * Whether it is the computer that gives no answer, or only the server on it.
+ * One that is on refuses a call to a port where nothing listens. One that is
+ * off or asleep says nothing at all. But neither does a server that is stuck,
+ * so this calls once more, only to see whether somebody picks up.
+ */
+async function whyNoAnswer({ name, url }: ModelServer, error: unknown): Promise<string> {
+  const { protocol, hostname, port: typed } = new URL(url)
+  const port = Number(typed) || (protocol === 'https:' ? 443 : 80)
+  const call = connect({ host: hostname.replace(/[[\]]/g, ''), port, timeout: 1500 })
+  const outcome = await new Promise<string | undefined>((resolve) => {
+    call.once('connect', () => resolve('picked up'))
+    call.once('timeout', () => resolve(undefined))
+    call.once('error', ({ code }: NodeJS.ErrnoException) => resolve(code))
+  })
+  call.destroy()
+  if (outcome === 'ECONNREFUSED') return `${name} is on, but its server is off, or not open to the network (port ${port}).`
+  if (outcome !== 'picked up') return `${name} is off or asleep, or not in this network (${hostname}).`
+  const { code } = ((error as Error).cause ?? {}) as { code?: string }
+  return code ? `Something answers at ${url}, but not as a server for models does (${code}).` : `${name} is on, but its server is busy or stuck: no answer within ${PATIENCE} seconds.`
 }
 
 /** Some list their models for speech or search too. Most do not say what a model is for. */

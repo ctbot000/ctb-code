@@ -58,7 +58,7 @@ function chunk(delta: Record<string, unknown>, finish: string | null = null): st
   return `data: ${JSON.stringify({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', model: 'mock-model', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
 }
 
-export async function startMockOpenAI(script: MockScript = defaultScript, interval = 15): Promise<MockServer> {
+export async function startMockOpenAI(script: MockScript = defaultScript, interval = 15, at = 0): Promise<MockServer> {
   const requests: Array<Record<string, any>> = []
   const models: MockServer['models'] = [{ id: 'mock-model' }]
   const server: Server = createServer((req, res) => {
@@ -112,7 +112,7 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
       }, interval)
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => server.listen(at, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   return {
     url: `http://127.0.0.1:${port}/v1`,

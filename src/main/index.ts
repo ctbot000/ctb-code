@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHANNELS, type AppInfo } from '@shared/api'
-import type { AppSettings, NewSessionRequest, PermissionMode, PermissionResponse } from '@shared/types'
+import type { AppSettings, NewSessionRequest, PermissionMode, PermissionResponse, ServerStatus } from '@shared/types'
 import { BUILD, isBehind, restartNotice } from './build'
 import { SessionManager } from './sessions'
 import { providerStatus, SettingsStore } from './settings'
@@ -82,8 +82,8 @@ function registerIpc(): void {
   handle(CHANNELS.getSettings, () => settings.get())
   handle(CHANNELS.setSettings, (next: AppSettings) => settings.set(next))
   handle(CHANNELS.resetProfiles, () => settings.resetProfiles())
-  handle(CHANNELS.providerStatus, async () => {
-    const found = await providerStatus(settings.get())
+  handle(CHANNELS.providerStatus, async (known?: ServerStatus[]) => {
+    const found = await providerStatus(settings.get(), known)
     settings.follow(found.servers)
     return found
   })

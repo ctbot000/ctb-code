@@ -117,7 +117,7 @@ Settings shows the build too.
 | [main/open-page.ts](../src/main/open-page.ts) | the sealed window that OpenPage opens a page in; [page-start.js](../src/main/page-start.js), [page-user.js](../src/main/page-user.js) and [page-outline.js](../src/main/page-outline.js) run in that page |
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
 | [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence, and lanes that share its model |
-| [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, and the profile that comes of it |
+| [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, or why it says nothing, and the profile that comes of it |
 | [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |

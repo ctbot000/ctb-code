@@ -123,7 +123,9 @@ it aside. So there a profile asks for all of it. In one under 49,152 tokens
 Claude Code can do nothing. Then Settings offers the model for CTB Code's loop
 alone, and says why
 ([tooSmallForClaudeCode](../src/shared/servers.ts#export%20const%20tooSmallForClaudeCode)).
-The start page says when a server is off, or no longer has the model.
+The start page says when a server is off, or the whole computer, or when the model is no
+longer there. It keeps asking until there is an answer ([When nothing
+answers](a-model-on-your-computer.md#when-nothing-answers)).
 
 Ollama on this computer needs no server in the list. Under *Installed in Ollama
 but not in a profile*, Settings has the models that you have pulled.

@@ -282,6 +282,37 @@ Settings makes for such a model asks for *high*
 ([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)). You
 can change that there.
 
+## When nothing answers
+
+One night the card of a model on another Mac said that its server was *"not reachable"*,
+and asked: *"Is it running, and is this computer in its network?"* The Mac had been away
+from the network for a few minutes. When it was back, the card still said the same. The
+start page had asked once, when it was opened, and never again.
+
+Nor did the card have to ask. A call to a server can fail in more than one way, and each
+says something. We tried the first four of these. The last one is from [llama.cpp's
+source](https://github.com/ggml-org/llama.cpp/blob/b13368/tools/server/server-http.cpp):
+
+| What is wrong | What a call gets |
+|---|---|
+| The computer is off | nothing, for as long as you care to wait |
+| It is asleep | nothing either, though its Wi-Fi card still answers a ping, up to a quarter of a second late |
+| It is on, but its server is off | a refusal, after about 0.3 seconds |
+| The server is stuck | somebody picks up, and then says nothing |
+| The server is still loading its model | *"Loading model"*, whatever you ask for |
+
+So a refusal is good news: somebody has to be there to refuse. Silence is harder to read,
+because a computer that is off sounds just like a server that is stuck. After five seconds
+of it CTB Code calls once more, and only listens for somebody to pick up
+([whyNoAnswer](../src/main/providers/own-servers.ts#async%20function%20whyNoAnswer)). So
+now the card says which of the two needs you: *"Mac mini is off or asleep"*, or *"Mac mini
+is on, but its server is off"*.
+
+And the start page keeps asking. What gave no answer is asked again every five seconds, and
+all the servers when you come back to the window, since one that was there may have gone
+to sleep
+([NewSession.tsx](../src/renderer/src/components/NewSession.tsx#gave%20no%20answer%20is%20asked%20again)).
+
 ## A larger window, and another harness
 
 A window of 32,768 tokens is enough for CTB Code's loop, but not for Claude Code,
@@ -432,6 +463,10 @@ is done. Whether it can is what the next runs on the scorecard are for.
   attention layout, and the vocabulary.
 - In Settings, a local model's profile sets its window. Try a smaller one on
   a big task and watch the trims in the Trace tab.
+- Add a server in Settings at `localhost:9999`, where nothing runs. Then change its
+  address to `192.0.2.1:8000`, which is [kept for
+  examples](https://www.rfc-editor.org/rfc/rfc5737) and belongs to nobody. What does CTB
+  Code say now, and how long does it take?
 - On the Mac that runs the model, `pmset -g` says in one line whether it saves power
   (`lowpowermode 1`). `pmset -g therm` says whether heat has slowed it down, where
   the Mac keeps track of that. `pmset -g log` has a line for each time it went to sleep

@@ -12,7 +12,7 @@ import { smallestWindow } from '../src/main/engines/claude-code-lane'
 import { isOwnServer, ownModel } from '../src/main/providers/local-server'
 import { askServer } from '../src/main/providers/own-servers'
 import { createProvider } from '../src/main/providers/registry'
-import { SettingsStore } from '../src/main/settings'
+import { providerStatus, SettingsStore } from '../src/main/settings'
 
 // Servers of your own: a computer in your network that runs models. You type
 // its address, and it says the rest.
@@ -122,10 +122,42 @@ describe('asking a server', () => {
     expect(await problem(mac)).toBe(`${mac.url} rejects the key in TEST_SERVER_KEY.`)
     expect(await problem({ ...mac, apiKeyEnv: '' })).toContain('asks for a key.')
     server!.close()
-    expect(await problem({ ...mac, url: 'http://127.0.0.1:1' })).toContain('Not reachable at http://127.0.0.1:1.')
     expect(await problem(await serve({ 'GET /v1/models': 'Welcome to my printer' }))).toContain('not with a list of models at /v1/models (HTTP 200)')
     server!.close()
     expect(await problem(await serve({}))).toContain('(HTTP 404)')
+  })
+
+  it('tells a computer that is off from a server that is, and from one that is not ready', async () => {
+    const problem = async (mac: ModelServer) => {
+      const { ok, askAgain, detail } = await askServer(mac)
+      // All of these may pass, unlike a wrong key.
+      expect([ok, askAgain]).toEqual([false, true])
+      return detail
+    }
+    expect(await problem({ ...MAC, url: 'http://nobody.invalid:8000', apiKeyEnv: '' })).toBe('Mac mini is off or asleep, or not in this network (nobody.invalid).')
+    const mac = await serve({ 'GET /v1/models': 503 })
+    expect(await problem(mac)).toBe('Mac mini is on, but its server is not ready: no (HTTP 503).')
+    // Neither picks up nor is it refused: only the time runs out, as it does with a computer that is off.
+    const patience = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('Too late', 'TimeoutError')))
+    expect(await problem(mac)).toBe('Mac mini is on, but its server is busy or stuck: no answer within 5 seconds.')
+    patience.mockRestore()
+    server!.removeAllListeners('request').on('request', (req) => req.destroy())
+    expect(await problem(mac)).toMatch(/^Something answers at \S+, but not as a server for models does \((UND_ERR_SOCKET|ECONNRESET)\)\.$/)
+    await new Promise((resolve) => server!.close(resolve))
+    expect(await problem(mac)).toBe(`Mac mini is on, but its server is off, or not open to the network (port ${new URL(mac.url).port}).`)
+  })
+
+  it('asks again only those whose answer is not known yet', async () => {
+    const asked: string[] = []
+    const mac = await serve({ 'GET /v1/models': { data: [QWEN] } })
+    server!.on('request', (req) => void asked.push(req.url!))
+    const settings: AppSettings = { profiles: [], ollamaUrl: 'http://127.0.0.1:1', servers: [mac, { ...mac, id: 'server-2' }], claudeCodeUserSettings: false, maxStepsPerTurn: 40, lanesTakeTurns: true }
+    const first = await providerStatus(settings)
+    expect(first.servers.map(({ id, ok }) => [id, ok])).toEqual([['server-1', true], ['server-2', true]])
+    expect(first.statuses.find(({ id }) => id === 'ollama')).toMatchObject({ ok: false, askAgain: true })
+    expect(asked.filter((url) => url === '/v1/models')).toHaveLength(2)
+    expect(await providerStatus(settings, first.servers.slice(0, 1))).toEqual(first)
+    expect(asked.filter((url) => url === '/v1/models')).toHaveLength(3)
   })
 })
 

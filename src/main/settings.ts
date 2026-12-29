@@ -83,9 +83,9 @@ function sanitizeProfile(profile: ModelProfile): ModelProfile {
   }
 }
 
-/** What can be reached right now: shown in Settings and the new-session dialog. */
-export async function providerStatus(settings: AppSettings): Promise<Connections> {
-  const servers = Promise.all(settings.servers.map(askServer))
+/** What can be reached right now: shown in Settings and on the start page, which asks again for what is not `known` yet. */
+export async function providerStatus(settings: AppSettings, known: ServerStatus[] = []): Promise<Connections> {
+  const servers = Promise.all(settings.servers.map((server) => known.find(({ id }) => id === server.id) ?? askServer(server)))
   const statuses: ProviderStatus[] = []
   let ollamaModels: string[] = []
   try {
@@ -99,7 +99,7 @@ export async function providerStatus(settings: AppSettings): Promise<Connections
       detail: ollamaModels.length ? `${ollamaModels.length} model(s): ${ollamaModels.join(', ')}` : 'Running, but no models are installed. Get one that can call tools with `ollama pull`.'
     })
   } catch {
-    statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })
+    statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, askAgain: true, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })
   }
 
   const zaiKey = Boolean(keyIn('ZAI_API_KEY'))

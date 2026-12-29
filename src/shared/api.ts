@@ -44,8 +44,12 @@ export interface CtbApi {
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   resetProfiles(): Promise<AppSettings>
-  /** Asks everything that profiles run on. Those for your own servers follow what they say, so the settings may be others afterwards. */
-  providerStatus(): Promise<Connections>
+  /**
+   * Asks everything that profiles run on, but none of your servers whose answer
+   * is `known`. The profiles for your servers follow what they say, so the
+   * settings may be others afterwards.
+   */
+  providerStatus(known?: ServerStatus[]): Promise<Connections>
 
   pickFolder(): Promise<FolderInfo | null>
   folderInfo(path: string): Promise<FolderInfo>

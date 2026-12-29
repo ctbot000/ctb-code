@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { AppInfo, Connections } from '@shared/api'
-import type { AppSettings, LaneEvent, LaneSnapshot, SessionSnapshot, SessionSummary } from '@shared/types'
+import type { AppSettings, LaneEvent, LaneSnapshot, ServerStatus, SessionSnapshot, SessionSummary } from '@shared/types'
 import { applyLaneEvent } from '@shared/reduce'
 
 // The renderer's state. The main process is the source of truth: we load a
@@ -38,7 +38,8 @@ interface State {
   toggleTarget(laneId: string): void
   setSettings(settings: AppSettings): void
   /** Ask what can be reached, and take over what that changed in the settings. */
-  checkConnections(): Promise<Connections>
+  /** Your servers whose answer is `known` are not asked. */
+  checkConnections(known?: ServerStatus[]): Promise<Connections>
   openBook(chapter: string | null, heading?: string | null): void
   setError(error: string | null): void
 }
@@ -133,8 +134,8 @@ export const useStore = create<State>((set, get) => ({
     set({ settings })
   },
 
-  async checkConnections() {
-    const found = await window.ctb.providerStatus()
+  async checkConnections(known) {
+    const found = await window.ctb.providerStatus(known)
     set({ settings: await window.ctb.getSettings() })
     return found
   },

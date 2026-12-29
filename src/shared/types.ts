@@ -359,6 +359,8 @@ export interface ProviderStatus {
   label: string
   ok: boolean
   detail: string
+  /** It gave no answer now, but may give one later, when it is awake or started. */
+  askAgain?: boolean
 }
 
 /** A server of your own, such as another computer in your network that runs models (src/shared/servers.ts). */
@@ -390,6 +392,8 @@ export interface ServerStatus {
   id: string
   ok: boolean
   detail: string
+  /** As in ProviderStatus. */
+  askAgain?: boolean
   models: ServerModel[]
   /** The API formats it speaks: the one for CTB Code's loop, and 'anthropic' if Claude Code can use it. */
   formats: ProviderKind[]

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { Connections } from '@shared/api'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
 import { isModel, serverAt } from '@shared/servers'
-import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode } from '@shared/types'
+import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode, type ProviderStatus, type ServerStatus } from '@shared/types'
 import { isBusy } from '../lib/format'
 import { useStore } from '../state/store'
 import { Badge, Button, Notice, Spinner } from './ui'
@@ -13,6 +13,9 @@ import { Badge, Button, Notice, Spinner } from './ui'
 // workspaces are kept apart.
 
 const MAX_LANES = 5
+
+/** How often to ask again what gave no answer. */
+const ASK_AGAIN_MS = 5000
 
 const ISOLATIONS: { id: Isolation; label: string; hint: string }[] = [
   { id: 'worktree', label: 'Git worktree per lane', hint: 'Each lane gets its own checkout on its own branch. Lanes cannot see or break each other’s edits.' },
@@ -36,8 +39,28 @@ export function NewSession() {
   const [creating, setCreating] = useState(false)
   const [newerCode, setNewerCode] = useState<string | null>(null)
 
+  // Everything is asked when this page opens and when you come back to it. What
+  // gave no answer is asked again every few seconds, as long as somebody can
+  // see the page: a computer wakes up, or its server starts.
   useEffect(() => {
-    void checkConnections().then(setFound)
+    let latest = 0
+    const watch = async () => {
+      const mine = ++latest
+      let now = await checkConnections()
+      while (mine === latest) {
+        setFound(now)
+        if (![...now.statuses, ...now.servers].some((s) => s.askAgain)) return
+        do await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
+        while (document.hidden && mine === latest)
+        if (mine === latest) now = await checkConnections(now.servers.filter((s) => !s.askAgain))
+      }
+    }
+    void watch()
+    window.addEventListener('focus', watch)
+    return () => {
+      latest++
+      window.removeEventListener('focus', watch)
+    }
   }, [checkConnections])
 
   // The folder can move on while this page is open, so ask again when you come back to it.
@@ -77,26 +100,21 @@ export function NewSession() {
     }
   }
 
+  const problemWith = (status?: ProviderStatus | ServerStatus): string | null => {
+    if (!status || status.ok) return null
+    return status.askAgain ? `${status.detail} Still checking.` : status.detail
+  }
+
   const warningFor = (profile: ModelProfile): string | null => {
     const server = serverAt(profile.baseUrl, settings?.servers ?? [])
     if (server) {
       const s = found?.servers?.find(({ id }) => id === server.id)
-      if (!s || !s.ok) return s?.detail ?? null
-      return s.models.some((model) => isModel(profile, model)) ? null : `${server.name} does not list this model now.`
+      return s?.ok && !s.models.some((model) => isModel(profile, model)) ? `${server.name} does not list this model now.` : problemWith(s)
     }
     const status = (id: string) => found?.statuses.find((s) => s.id === id)
-    if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) {
-      const s = status('ollama')
-      if (s && !s.ok) return s.detail
-    }
-    if (profile.apiKeyEnv === 'ZAI_API_KEY') {
-      const s = status('zai')
-      if (s && !s.ok) return s.detail
-    }
-    if (profile.engine === 'builtin' && profile.provider === 'anthropic') {
-      const s = status('anthropic')
-      if (s && !s.ok) return s.detail
-    }
+    if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) return problemWith(status('ollama'))
+    if (profile.apiKeyEnv === 'ZAI_API_KEY') return problemWith(status('zai'))
+    if (profile.engine === 'builtin' && profile.provider === 'anthropic') return problemWith(status('anthropic'))
     return null
   }
 

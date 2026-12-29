@@ -373,10 +373,19 @@ test('a server of your own needs only its address, and runs a lane', async () =>
   } finally {
     await mac.close()
   }
-  // Off now, which the start page says of its models.
+  // Off now, which the start page says of its models, and asks again until it is on.
+  const port = Number(new URL(address).port)
+  const off = page.getByText(`Mac in the next room is on, but its server is off, or not open to the network (port ${port}). Still checking.`)
   await page.getByRole('button', { name: 'New session' }).click()
-  await expect(page.getByText(`Not reachable at ${address}.`)).toBeVisible()
+  await expect(off).toBeVisible()
   await page.screenshot({ path: 'test-results/02f-server-off.png' })
+  const again = await startMockOpenAI(undefined, undefined, port)
+  await expect(off).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.getByText('mock-model on Mac in the next room, in CTB Code’s loop.')).toBeVisible()
+  // One that answered may be gone when you come back to the page.
+  await again.close()
+  await page.evaluate("window.dispatchEvent(new Event('focus'))")
+  await expect(off).toBeVisible()
 })
 
 /** The book's list of chapters, and a chapter's button in it. */
