@@ -138,7 +138,9 @@ It also has to be true, because the model cannot check it: a result that was
 cut says how much is missing, however many times it was cut on the way
 ([clip](../src/shared/clip.ts#export%20function%20clip)), and a `Read` past
 the end of a file says where the file ends, instead of returning nothing.
-[Tool calls are text too](tool-calls.md) has the run that showed why.
+[Tool calls are text too](tool-calls.md) has the run that showed why. The output of a
+long command comes in pieces, and a piece can end in the middle of a Korean letter, which
+takes three bytes. So CTB Code puts the pieces together before it reads them as text.
 
 What a call means counts more than what it says. Qwen asked `Grep` for two lines
 around each match, and forgot to say that it wanted to see lines at all. It got

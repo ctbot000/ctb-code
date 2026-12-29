@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
 import { PassThrough, Writable } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import {
   query,
   type CanUseTool,
@@ -794,9 +795,11 @@ export class ClaudeAgentEngine implements Engine {
 
     const stdout = new PassThrough()
     let outBuffer = ''
+    // A character may arrive in two parts.
+    const decoder = new StringDecoder('utf8')
     child.stdout.on('data', (chunk: Buffer) => {
       stdout.write(chunk)
-      outBuffer += chunk.toString('utf8')
+      outBuffer += decoder.write(chunk)
       let nl: number
       while ((nl = outBuffer.indexOf('\n')) >= 0) {
         this.tapLine('in', outBuffer.slice(0, nl))

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { clip } from '@shared/clip'
 import { bashTool } from '../src/main/tools/bash'
 import { readTool } from '../src/main/tools/files'
+import { grepTool } from '../src/main/tools/search'
 import { FileState, ToolError, type ToolContext } from '../src/main/tools/types'
 
 // What a tool result says about itself has to be true: how much a cut left
@@ -88,6 +89,14 @@ describe('a long command output', () => {
     expect(result.content.startsWith('1\n2\n3\n')).toBe(true)
     expect(result.content.endsWith('60000\nthe end')).toBe(true)
     expect(saysWhatIsMissing(result.content, whole.length)).toBeGreaterThan(300_000)
+  })
+
+  it('has every character whole, though one may arrive in two parts', async () => {
+    const korean = Array.from({ length: 6000 }, (_, i) => `${i}점입니다. 다시 해 보세요!`)
+    writeFileSync(join(dir, 'korean.txt'), korean.join('\n'))
+    for (const command of ['cat korean.txt', 'cat korean.txt >&2']) expect((await bashTool.run({ command }, ctx(1e6))).content).toBe(korean.join('\n'))
+    const found = await grepTool.run({ pattern: '점', path: 'korean.txt', output_mode: 'content', head_limit: 6000 }, ctx(1e6))
+    expect(found.content).toBe(korean.map((line, i) => `korean.txt:${i + 1}:${line}`).join('\n'))
   })
 })
 

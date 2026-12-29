@@ -58,14 +58,15 @@ export const bashTool: Tool<z.infer<typeof BashInput>> = {
       })
       let output = ''
       const keep = ctx.maxResultChars * 2
-      const collect = (chunk: Buffer) => {
-        output += chunk.toString('utf8')
+      const collect = (text: string) => {
+        output += text
         // Keep the first part and a rolling tail; the middle of a long log
         // rarely matters. The cut's note keeps count of what went.
         if (output.length > keep * 2) output = clip(output, keep)
       }
-      child.stdout.on('data', collect)
-      child.stderr.on('data', collect)
+      // Read as text, since a character may arrive in two parts.
+      child.stdout.setEncoding('utf8').on('data', collect)
+      child.stderr.setEncoding('utf8').on('data', collect)
 
       let reason: 'timeout' | 'aborted' | null = null
       const timer = setTimeout(() => {

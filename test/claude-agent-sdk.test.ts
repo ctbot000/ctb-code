@@ -46,7 +46,7 @@ async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, wo
   stopTask.mockClear()
   vi.stubEnv('ZAI_API_KEY', 'k')
   const notices: string[] = []
-  const trace: { kind: string; title: string; summary?: string }[] = []
+  const trace: { kind: string; title: string; summary?: string; data?: unknown }[] = []
   const host = new Proxy({ notice: (_level: string, text: string) => notices.push(text), trace: (entry: (typeof trace)[number]) => trace.push(entry) } as unknown as LaneHost, {
     get: (known, name) => (name in known ? known[name as keyof LaneHost] : () => undefined)
   })
@@ -128,6 +128,17 @@ it('counts the lines that only say how an answer is coming along', async () => {
     ['◀ Claude Code → SDK: assistant', 'after 3 stream_event and 2 thinking_tokens lines (tokens as they arrived; not shown one by one)'],
     ['◀ Claude Code → SDK: system / status', undefined]
   ])
+})
+
+it('records a long line with every character whole, though one may arrive in two parts', async () => {
+  const { trace } = await turn(async function* () {
+    yield result()
+  })
+  trace.length = 0
+  const code = `console.log(JSON.stringify({ type: 'user', text: ' ' + '점수'.repeat(50_000) }))`
+  const child = started.spawnClaudeCodeProcess!({ command: process.execPath, args: ['-e', code], env: process.env, signal: new AbortController().signal })
+  await once(child.stdout.resume(), 'end')
+  expect(trace.find(({ title }) => title === '◀ Claude Code → SDK: user')?.data).toEqual({ type: 'user', text: ` ${'점수'.repeat(50_000)}` })
 })
 
 it('stops at the limit of requests per message, and says so as the other loop does', async () => {

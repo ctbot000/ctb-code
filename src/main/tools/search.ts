@@ -75,10 +75,11 @@ function runRipgrep(args: string[], cwd: string, signal: AbortSignal, most = 2_0
     const child = spawn(rgPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], signal })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (d: Buffer) => {
-      if (stdout.length < most) stdout += d.toString('utf8')
+    // Read as text, since a character may arrive in two parts.
+    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      if (stdout.length < most) stdout += text
     })
-    child.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text))
     child.on('error', (error) => resolvePromise({ code: 2, stdout, stderr: stderr + error.message }))
     child.on('close', (code) => resolvePromise({ code, stdout, stderr }))
   })
