@@ -5,6 +5,7 @@ import { PermissionGate } from '../agent/permissions'
 import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
 import { openPage } from '../open-page'
+import { writingSpeedOf } from '../providers/local-server'
 import { createProvider, isZai } from '../providers/registry'
 import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
@@ -96,7 +97,8 @@ export class BuiltinEngine implements Engine {
         effort: profile.effort,
         pricing: profile.pricing,
         env,
-        canTrimHistory
+        canTrimHistory,
+        speed: writingSpeedOf(profile, settings)
       },
       loopHost
     )

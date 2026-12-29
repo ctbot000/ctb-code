@@ -13,6 +13,8 @@ import type { AddressInfo } from 'node:net'
 export interface MockServer {
   url: string
   requests: Array<Record<string, any>>
+  /** What it lists, for a test to change. */
+  models: Array<Record<string, unknown>>
   close(): Promise<void>
 }
 
@@ -58,10 +60,11 @@ function chunk(delta: Record<string, unknown>, finish: string | null = null): st
 
 export async function startMockOpenAI(script: MockScript = defaultScript, interval = 15): Promise<MockServer> {
   const requests: Array<Record<string, any>> = []
+  const models: MockServer['models'] = [{ id: 'mock-model' }]
   const server: Server = createServer((req, res) => {
     if (!req.url!.endsWith('/chat/completions')) {
       const isList = req.method === 'GET' && req.url === '/v1/models'
-      res.writeHead(isList ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(isList ? { data: [{ id: 'mock-model' }] } : { error: { message: 'Not found' } }))
+      res.writeHead(isList ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(isList ? { data: models } : { error: { message: 'Not found' } }))
       return
     }
     let raw = ''
@@ -114,6 +117,7 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
   return {
     url: `http://127.0.0.1:${port}/v1`,
     requests,
+    models,
     close: () => new Promise((resolve) => server.close(() => resolve()))
   }
 }

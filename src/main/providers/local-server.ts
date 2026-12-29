@@ -1,6 +1,7 @@
 import { BlockList, isIP } from 'node:net'
-import { serverAt } from '@shared/servers'
+import { fileName, serverAt } from '@shared/servers'
 import type { AppSettings, ModelProfile } from '@shared/types'
+import { WritingSpeed } from '@shared/writing-speed'
 import { Agent, fetch as undiciFetch } from 'undici'
 
 // Servers of your own: Ollama, LM Studio, llama.cpp… on this computer or
@@ -51,7 +52,22 @@ export function ownModel(profile: ModelProfile, settings: Servers): string | nul
   if (!URL.canParse(address)) return null
   const { hostname, port, protocol } = new URL(address)
   const host = /^(127\..*|\[::1\])$/.test(hostname) ? 'localhost' : hostname
-  return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${profile.model.includes(':') ? profile.model : `${profile.model}:latest`}`
+  const model = fileName(profile.model)
+  return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${model.includes(':') ? model : `${model}:latest`}`
+}
+
+const usualSpeeds = new Map<string, number[]>()
+
+/**
+ * Watches how fast the model of a lane writes, where it runs on a server of
+ * your own and no other lane slows it down; null elsewhere.
+ */
+export function writingSpeedOf(profile: ModelProfile, settings: Servers & Pick<AppSettings, 'lanesTakeTurns'>): WritingSpeed | null {
+  const model = settings.lanesTakeTurns ? ownModel(profile, settings) : null
+  if (!model) return null
+  const usual = usualSpeeds.get(model) ?? []
+  usualSpeeds.set(model, usual)
+  return new WritingSpeed(usual)
 }
 
 const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 })

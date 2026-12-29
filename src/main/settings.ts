@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { Connections } from '@shared/api'
-import type { AppSettings, ModelProfile, ProviderStatus } from '@shared/types'
+import type { AppSettings, ModelProfile, ProviderStatus, ServerStatus } from '@shared/types'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES, RETIRED_PROFILES } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
-import { tidyServer } from '@shared/servers'
+import { followServers, tidyServer } from '@shared/servers'
 import { isWindowedCopy } from './providers/ollama-window'
 import { askServer } from './providers/own-servers'
 import { keyIn } from './providers/registry'
@@ -57,6 +58,12 @@ export class SettingsStore {
     mkdirSync(dirname(this.file), { recursive: true })
     writeFileSync(this.file, JSON.stringify(this.current, null, 2))
     return this.current
+  }
+
+  /** Your servers have said what they run now: their profiles follow. */
+  follow(said: ServerStatus[]): void {
+    const profiles = followServers(this.current.profiles, this.current.servers, said)
+    if (!isDeepStrictEqual(profiles, this.current.profiles)) this.set({ ...this.current, profiles })
   }
 
   resetProfiles(): AppSettings {

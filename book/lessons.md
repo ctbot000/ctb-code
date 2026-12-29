@@ -5,6 +5,51 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](scorecard.md).
 
+## 2026-12-29 · The addition game, five lanes again
+
+[The sixth scored run](scorecard.md): the same sentence for Haiku, for Qwen, and for
+Muse-Glimmer-1.5-30B in the place of ornith. Haiku built the game, and so did Muse on
+CTB Code's loop. In Claude Code's harness Muse was still at work after three hours,
+with a page that shows no question. Qwen's server had no memory for it.
+
+- **What a program fills in, it has to keep up to date.** Two profiles were older than
+  what CTB Code had learned about their server. They asked for a quarter and for half
+  of its window. *Changed:* the part of a profile that came from the server follows
+  the server, and what you typed stays. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#what-a-server-says-of-itself).
+- **No error is not the same as progress.** In Claude Code, Muse read, summed up and
+  read again, and changed its first file after 147 minutes. Every step of that went
+  well. *Changed:* when the window has been full three times and no file has changed,
+  the lane stops and says so. *Explained in* [Context for a long
+  task](context-for-a-long-task.md#a-lane-that-only-sums-up).
+- **A slow computer looks like a slow model.** For two hours Muse wrote 4 to 9 tokens a
+  second, where it had written 19 to 43. It read as much slower, too, so it was the
+  computer. *Changed:* a lane on a server of your own says so when its model has
+  become slow. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down).
+- **A server at work does not keep its computer awake.** Twice nothing answered for some
+  minutes, and Claude Code lost a summary each time. The second time we asked the
+  computer itself, and by all signs it was asleep. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down).
+- **What a summary says is taken for true.** One said that the names in a script match
+  those in its page, which was not written yet. Then the page was written, and they
+  did not. *Explained in* [Context for a long
+  task](context-for-a-long-task.md#a-lane-that-only-sums-up).
+- **An alarm needs to know what is normal.** At half of the usual speed, one answer of a
+  healthy lane would already have counted as slow. *Changed:* it takes less than two
+  fifths, twice in a row. In all the lanes we have recorded, that warns twice, and
+  both times rightly. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down).
+- **Run the tests of what you change, not only your own.** Muse ran its 23 tests and
+  played its page, and mended three faults that way. The fourth was in a file of the
+  project that it had changed, and the project's own test for that file shows it.
+  Nobody ran that one. *Explained in* [Checking an agent's
+  work](checking-the-work.md#name-what-is-not-checked).
+- **A name can say where you live.** llama.cpp's server calls its model by the path of
+  its file, and a recorded session would have shown that path in 61 places. *Changed:*
+  a published session leaves the folder out. *Explained in* the
+  [scorecard](scorecard.md#adding-a-run).
+
 ## 2026-12-29 · Six fixes after the five lanes, and another server
 
 Not a scored run. Six faults that the run of the day before had shown were mended,

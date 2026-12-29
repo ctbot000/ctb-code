@@ -154,15 +154,15 @@ describe('export-session.mjs', () => {
     const own = { ...DEFAULT_PROFILES[0]!, label: 'Office Mac 2 · qwen', baseUrl: 'http://192.168.7.7:8000/v1', apiKeyEnv: 'OFFICE_KEY' }
     // Its llama.cpp names a model by the path of its file.
     const file = '/Users/Jane Doe/models/muse/Muse-Q4_K.gguf'
-    const typed = { ...DEFAULT_PROFILES[0]!, label: 'Another', model: file, baseUrl: 'http://den.local:1234/v1', apiKeyEnv: 'DEN_KEY' }
-    const chunks = { id: 't1', seq: 1, at: 1, kind: 'response' as const, title: '200', data: `data: {"id":"a/b","model":"${file}","object":"chat.completion.chunk"}\n\ndata: {"model":"${file}"}` }
+    const typed = { ...DEFAULT_PROFILES[0]!, id: 'a-openai-Users-Jane-Doe-models-muse-Muse-Q4-K-gguf', label: `Another · ${file}`, model: file, baseUrl: 'http://den.local:1234/v1', apiKeyEnv: 'DEN_KEY' }
+    const chunks = { id: 't1', seq: 1, at: 1, kind: 'response' as const, title: '200', data: `data: {"id":"a/b","model":"${file}","object":"chat.completion.chunk"}\n\ndata: {"model":"${file}"}\n\ndata: {"model":"${file.slice(0, 20)}\n… [2657 characters not shown] …\n${file.slice(12)}"}\n\ndata: {"model":"${file.slice(0, -6)}` }
     const here = { ...DEFAULT_PROFILES[0]!, label: 'Local', baseUrl: 'http://127.0.0.1:11434' }
     const trace = ['POST 192.168.7.7:8000/v1', 'POST den.local:1234/v1', 'POST 127.0.0.1:11434/api/chat'].map((title, i) => ({ id: `t${i}`, seq: i + 1, at: 1, kind: 'request' as const, title }))
     const saved = {
       ...{ version: 1, id: 's2', title: 'Servers', folder: '/p', createdAt: 1, updatedAt: 2 },
       lanes: [
         { snapshot: lane('l1', '/w/office-mac-2-qwen-l1', { profile: own, trace }), workdir: {}, engineState: null },
-        { snapshot: lane('l2', '/w/another-l2', { profile: typed, trace: [chunks], items: [{ kind: 'notice', id: 'i1', level: 'info', text: 'This lane takes its turn after Office Mac 2 · qwen.' }] }), workdir: {}, engineState: null },
+        { snapshot: lane('l2', '/w/another-users-jane-doe-m-l2', { profile: typed, trace: [chunks], items: [{ kind: 'notice', id: 'i1', level: 'info', text: `This lane takes its turn after Office Mac 2 · ${file}. Both run on ${file}, and/or not.` }] }), workdir: {}, engineState: null },
         { snapshot: lane('l3', '/w/local-l3', { profile: here }), workdir: {}, engineState: null }
       ]
     }
@@ -178,9 +178,10 @@ describe('export-session.mjs', () => {
     expect(first!.profile).toMatchObject({ label: 'Own server · qwen', baseUrl: 'http://own-server:8000/v1', apiKeyEnv: 'OWN_SERVER_KEY' })
     expect(first!.workdir).toBe('/w/own-server-qwen-l1')
     expect(first!.trace.map((e) => e.title)).toEqual(['POST own-server:8000/v1', 'POST own-server:1234/v1', 'POST 127.0.0.1:11434/api/chat'])
-    expect(second!.items).toEqual([expect.objectContaining({ text: 'This lane takes its turn after Own server · qwen.' })])
-    expect(second!.profile.model).toBe('Muse-Q4_K.gguf')
-    expect(second!.trace[0]!.data).toBe('data: {"id":"a/b","model":"Muse-Q4_K.gguf","object":"chat.completion.chunk"}\n\ndata: {"model":"Muse-Q4_K.gguf"}')
+    expect(second!.items).toEqual([expect.objectContaining({ text: 'This lane takes its turn after Own server · Muse-Q4_K.gguf. Both run on Muse-Q4_K.gguf, and/or not.' })])
+    expect(second!.profile).toMatchObject({ id: 'a-openai-Muse-Q4-K-gguf', label: 'Another · Muse-Q4_K.gguf', model: 'Muse-Q4_K.gguf' })
+    expect(second!.workdir).toBe('/w/another-muse-q4-k-gguf-l2')
+    expect(second!.trace[0]!.data).toBe('data: {"id":"a/b","model":"Muse-Q4_K.gguf","object":"chat.completion.chunk"}\n\ndata: {"model":"Muse-Q4_K.gguf"}\n\ndata: {"model":"\n… [2657 characters not shown] …\nMuse-Q4_K.gguf"}\n\ndata: {"model":"Muse-Q4_')
     expect(third!.profile.baseUrl).toBe('http://127.0.0.1:11434')
   })
 })

@@ -107,6 +107,9 @@ From `start()` in the engine:
   with Claude Code have none. So the lane counts their requests, and stops a
   subagent that has made as many
   ([onSubagent](../src/main/engines/claude-agent-sdk.ts#private%20onSubagent)).
+  With another model than Claude, the lane also ends a turn that only reads and sums
+  up ([Context for a long
+  task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
 - `includePartialMessages: true`: send the stream events.
 - `canUseTool`: called when Claude Code's rules say *ask*.
 - `resume`: the saved session id, so a lane picks up its conversation after

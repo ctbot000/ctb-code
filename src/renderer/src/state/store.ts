@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AppInfo } from '@shared/api'
+import type { AppInfo, Connections } from '@shared/api'
 import type { AppSettings, LaneEvent, LaneSnapshot, SessionSnapshot, SessionSummary } from '@shared/types'
 import { applyLaneEvent } from '@shared/reduce'
 
@@ -37,6 +37,8 @@ interface State {
   closeInspector(): void
   toggleTarget(laneId: string): void
   setSettings(settings: AppSettings): void
+  /** Ask what can be reached, and take over what that changed in the settings. */
+  checkConnections(): Promise<Connections>
   openBook(chapter: string | null, heading?: string | null): void
   setError(error: string | null): void
 }
@@ -129,6 +131,12 @@ export const useStore = create<State>((set, get) => ({
 
   setSettings(settings) {
     set({ settings })
+  },
+
+  async checkConnections() {
+    const found = await window.ctb.providerStatus()
+    set({ settings: await window.ctb.getSettings() })
+    return found
   },
 
   openBook(chapter, heading) {

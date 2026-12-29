@@ -79,7 +79,11 @@ function registerIpc(): void {
   handle(CHANNELS.getSettings, () => settings.get())
   handle(CHANNELS.setSettings, (next: AppSettings) => settings.set(next))
   handle(CHANNELS.resetProfiles, () => settings.resetProfiles())
-  handle(CHANNELS.providerStatus, () => providerStatus(settings.get()))
+  handle(CHANNELS.providerStatus, async () => {
+    const found = await providerStatus(settings.get())
+    settings.follow(found.servers)
+    return found
+  })
 
   handle(CHANNELS.pickFolder, async () => {
     const result = await dialog.showOpenDialog(window!, { properties: ['openDirectory', 'createDirectory'], title: 'Choose a project folder' })

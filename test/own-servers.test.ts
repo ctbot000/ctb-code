@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
 import { onServer } from '@shared/profiles'
-import { CLAUDE_CODE_WINDOW, fileName, missingProfiles, movedTo, serverAddress, serverAt, serverProfile, tidyServer } from '@shared/servers'
+import { CLAUDE_CODE_WINDOW, fileName, followServers, missingProfiles, movedTo, serverAddress, serverAt, serverProfile, tidyServer } from '@shared/servers'
 import type { AppSettings, Effort, ModelProfile, ModelServer, ServerModel } from '@shared/types'
 import { smallestWindow } from '../src/main/engines/claude-code-lane'
 import { isOwnServer, ownModel } from '../src/main/providers/local-server'
@@ -178,6 +178,55 @@ describe('a profile for a model on a server', () => {
     expect(onServer(loop, loop, 'claude-agent-sdk', 'openai', [])).toMatchObject({ baseUrl: '', contextWindow: 1_000_000 })
   })
 
+  describe('follows what the server says', () => {
+    const muse: ServerModel = { id: 'Muse-Q4_K', contextWindow: 131072, reserved: true, efforts: ['low', 'medium', 'high', 'xhigh'] }
+    const after = (profile: ModelProfile, ...models: ServerModel[]) => followServers([profile], [MAC], [{ id: MAC.id, models }])[0]!
+    const now = (['openai', 'anthropic'] as const).map((format) => serverProfile(MAC, muse, format))
+    const typed = (contextWindow: number, more: Partial<ModelProfile> = {}): ModelProfile => ({ ...now[0]!, contextWindow, ...more })
+
+    it('from what an older CTB Code had made of it', () => {
+      // The two profiles of the sixth scored run: named by the file's path, with a part of the window, and no effort.
+      const path = '/srv/models/Muse-Q4_K.gguf'
+      const old = now.map(({ effort: _, filledIn: __, ...p }, i): ModelProfile => {
+        const contextWindow = [32768, 65536][i]!
+        return { ...p, id: `old-${i}`, model: path, label: p.label.replace(muse.id, path), description: p.description.replace(muse.id, path), contextWindow, maxOutputTokens: contextWindow / 4 }
+      })
+      expect(old.map((p) => after(p, muse))).toEqual(now.map((p, i) => ({ ...p, id: `old-${i}` })))
+      // Another server wants the name back as it gave it.
+      expect(after(old[0]!, { id: path, contextWindow: 32768 })).toMatchObject({ model: path, label: old[0]!.label })
+      expect(ownModel(old[0]!, { ollamaUrl: '', servers: [] })).toBe(ownModel(now[1]!, { ollamaUrl: '', servers: [] }))
+      expect(now.map((p) => [p.contextWindow, p.maxOutputTokens, p.effort])).toEqual([[131072, 16384, 'high'], [131072, 16384, 'high']])
+    })
+
+    it('when it is started again with another window', () => {
+      const larger = after(now[0]!, { ...muse, contextWindow: 262144 })
+      expect(larger).toMatchObject({ contextWindow: 262144, maxOutputTokens: 16384 })
+      expect(after(larger, { ...muse, contextWindow: 32768 })).toMatchObject({ contextWindow: 32768, maxOutputTokens: 8192 })
+      // Elsewhere the memory is not set aside, and a profile asks for a part.
+      const loop = serverProfile(MAC, { id: 'm', contextWindow: 32768 }, 'openai')
+      expect(after(loop, { id: 'm', contextWindow: 262144 })).toMatchObject({ contextWindow: 65536, maxOutputTokens: 16384 })
+    })
+
+    it('but what you typed stays, each time', () => {
+      const own = typed(65536, { effort: 'low', label: 'My Muse' })
+      expect(after(own, muse)).toEqual(own)
+      expect(after(after(own, muse), { ...muse, contextWindow: 262144 })).toMatchObject({ contextWindow: 65536, maxOutputTokens: 16384, effort: 'low', label: 'My Muse' })
+      expect(after(typed(131072, { maxOutputTokens: 4096 }), { ...muse, contextWindow: 262144 })).toMatchObject({ contextWindow: 262144, maxOutputTokens: 4096 })
+      // One that you had set to 40,000 in an older version.
+      const { filledIn: _, ...before } = typed(40000, { maxOutputTokens: 10000 })
+      expect(after(before, muse)).toMatchObject({ contextWindow: 40000, maxOutputTokens: 10000 })
+      const { effort: __, ...none } = now[0]!
+      expect(after(none, muse)).not.toHaveProperty('effort')
+    })
+
+    it('and only then: not when it says nothing of a window, or does not run the model', () => {
+      expect(after(now[0]!, { id: muse.id })).toMatchObject({ contextWindow: 131072 })
+      const others = [now[0]!, { ...now[0]!, baseUrl: 'http://10.0.0.9:8000/v1' }]
+      expect(followServers(others, [MAC], [{ id: MAC.id, models: [QWEN] }])).toEqual(others)
+      expect(followServers(others, [MAC], [{ id: MAC.id, models: [] }])).toEqual(others)
+    })
+  })
+
   it('moves with its server, and the others stay', () => {
     const elsewhere = DEFAULT_PROFILES[0]!
     const moved = { ...MAC, url: 'http://10.0.0.9:8000', apiKeyEnv: '' }
@@ -235,5 +284,19 @@ describe('the list of servers', () => {
     store.set({ ...store.get(), servers: [{ ...MAC, name: ' ', url: '192.168.0.10:8000/admin/dashboard' }, { ...MAC, url: '?' }] })
     expect(new SettingsStore(file).get().servers).toEqual([{ ...MAC, name: '192.168.0.10' }])
     expect(tidyServer({ ...MAC, url: '' })).toBeNull()
+  })
+
+  it('brings profiles along when it is asked, and saves them only when they change', () => {
+    const file = join(dir, 'settings.json')
+    const store = new SettingsStore(file)
+    const model: ServerModel = { id: 'm', contextWindow: 32768, reserved: true }
+    store.set({ ...store.get(), servers: [MAC], profiles: [...store.get().profiles, serverProfile(MAC, model, 'openai')] })
+    const said = (contextWindow: number) => [{ id: MAC.id, ok: true, detail: '', models: [{ ...model, contextWindow }], formats: [] }]
+    store.follow(said(131072))
+    expect(new SettingsStore(file).get().profiles.at(-1)).toMatchObject({ contextWindow: 131072, maxOutputTokens: 16384 })
+    rmSync(file)
+    store.follow(said(131072))
+    store.follow([{ id: MAC.id, ok: false, detail: 'Not reachable', models: [], formats: [] }])
+    expect(existsSync(file)).toBe(false)
   })
 })

@@ -57,6 +57,12 @@ export const tooSmallForClaudeCode = ({ contextWindow }: ServerModel): boolean =
 export function serverProfile(server: ModelServer, model: ServerModel, format: ProviderKind): ModelProfile {
   const claudeCode = format === 'anthropic'
   const contextWindow = Math.min(model.reserved ? Infinity : WINDOW, model.contextWindow ?? (claudeCode ? WINDOW : UNKNOWN_WINDOW))
+  const filledIn: ModelProfile['filledIn'] = {
+    contextWindow,
+    maxOutputTokens: Math.min(ANSWER, Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
+    // Not left to the model, which may think as hard as it can by itself.
+    ...(model.efforts?.includes('high') ? { effort: 'high' } : {})
+  }
   return {
     id: `${server.id}-${format}-${model.id}`.replace(/[^a-z0-9]+/gi, '-'),
     label: claudeCode ? `Claude Code harness · ${model.id}` : `${server.name} · ${model.id}`,
@@ -66,10 +72,8 @@ export function serverProfile(server: ModelServer, model: ServerModel, format: P
     model: model.id,
     baseUrl: baseUrlOn(server, format),
     apiKeyEnv: server.apiKeyEnv,
-    // Not left to the model, which may think as hard as it can by itself.
-    ...(model.efforts?.includes('high') ? { effort: 'high' } : {}),
-    contextWindow,
-    maxOutputTokens: Math.min(ANSWER, Math.floor(contextWindow / 4), model.maxOutputTokens ?? Infinity),
+    ...filledIn,
+    filledIn,
     pricing: LOCAL_PRICE,
     badge: 'server'
   }
@@ -95,6 +99,44 @@ export function missingProfiles(server: ModelServer, { models, formats }: Pick<S
       .filter((format) => !(format === 'anthropic' && tooSmallForClaudeCode(model)) && !own.some((p) => p.provider === format && isModel(p, model)))
       .map((format) => serverProfile(server, model, format))
   )
+}
+
+/**
+ * The profiles once your servers have said what they run now. A profile was
+ * made from what a server said on that day, by the CTB Code of that day. In the
+ * sixth scored run two of them asked for 32,768 and 65,536 tokens of a window
+ * of 131,072, and named no effort. So what was filled in follows the server,
+ * and what you typed stays.
+ */
+export function followServers(profiles: ModelProfile[], servers: ModelServer[], said: Pick<ServerStatus, 'id' | 'models'>[]): ModelProfile[] {
+  return profiles.map((profile) => {
+    const server = serverAt(profile.baseUrl, servers)
+    const model = server && said.find(({ id }) => id === server.id)?.models.find((m) => isModel(profile, m))
+    return server && model ? following(profile, model, serverProfile(server, model, profile.provider).filledIn!) : profile
+  })
+}
+
+function following(profile: ModelProfile, model: ServerModel, now: NonNullable<ModelProfile['filledIn']>): ModelProfile {
+  // Without a note of what was filled in, it is what older versions gave: they
+  // did not see the window that llama.cpp's server has set aside.
+  const window = !model.reserved ? now.contextWindow : profile.engine === 'claude-agent-sdk' ? WINDOW : UNKNOWN_WINDOW
+  const before = profile.filledIn ?? { contextWindow: window, maxOutputTokens: window / 4 }
+  // llama.cpp's server, which older versions called by the file's path. Others need their own names back.
+  const name = fileName(profile.model) === model.id ? model.id : profile.model
+  const { contextWindow, maxOutputTokens, effort, ...rest } = profile
+  // The longest answer goes by the window, so it stays with one of your own.
+  const windowFollows = model.contextWindow !== undefined && contextWindow === before.contextWindow
+  const level = effort === before.effort ? now.effort : effort
+  return {
+    ...rest,
+    model: name,
+    label: profile.label.replaceAll(profile.model, name),
+    description: profile.description.replaceAll(profile.model, name),
+    contextWindow: windowFollows ? now.contextWindow : contextWindow,
+    maxOutputTokens: windowFollows && maxOutputTokens === before.maxOutputTokens ? now.maxOutputTokens : maxOutputTokens,
+    ...(level ? { effort: level } : {}),
+    filledIn: now
+  }
 }
 
 /** The profiles after a server moved to another address, or got another key: its own go along. */

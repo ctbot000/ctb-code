@@ -249,6 +249,10 @@ test('a server of your own needs only its address, and runs a lane', async () =>
     await page.getByRole('button', { name: 'Save profile' }).click()
     await expect(page.getByText(`mock-model · ${mac.url} · 33k context`)).toBeVisible()
     await expect(page.getByText('On your servers but not in a profile')).toHaveCount(0)
+    // Started again with a larger window, which the profile follows.
+    mac.models[0]!['max_model_len'] = 131072
+    await page.getByTitle('Check again').click()
+    await expect(page.getByText(`mock-model · ${mac.url} · 66k context`)).toBeVisible()
 
     await page.evaluate(async (folder) => {
       const { profiles } = await window.ctb.getSettings()

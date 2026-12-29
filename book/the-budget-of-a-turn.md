@@ -162,6 +162,10 @@ One thing is still different. CTB Code's loop tells the model how many requests
 are left. In Claude Code the turn just stops, and the model has no say in how
 it ends.
 
+And a cap on requests does not see everything. A lane can spend most of its time on
+summaries, which count for none. That has a stop of its own since the sixth run
+([A lane that only sums up](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+
 ## Try it
 
 - In Settings, *Max model requests per message* sets the cap. Try a low

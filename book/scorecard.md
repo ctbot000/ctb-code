@@ -24,6 +24,11 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2026-12-29 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 5 |
+| 2026-12-29 | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 3 | 4 |
+| 2026-12-29 | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 2 | 2 |
+| 2026-12-29 | Speed game for addition | Own server · Qwen4-35B-A3B | – | – |
+| 2026-12-29 | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | – |
 | 2026-12-28 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 5 |
 | 2026-12-28 | Speed game for addition | Own server · Qwen4-35B-A3B | 3 | 3 |
 | 2026-12-28 | Speed game for addition | Local · ornith-1.5:9b | 2 | 4 |
@@ -46,29 +51,29 @@ diff is read and the tests are run: the project's and the lane's own.
 What each model is, by its maker's account, and how the runs here used it.
 Sizes, windows and benchmark scores are the makers' own figures.
 
-| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b | Qwen4-35B-A3B |
-|---|---|---|---|---|---|
-| Maker | Anthropic | Anthropic | Zhipu AI (Z.ai) | Ornith Team | Qwen Team (Alibaba) |
-| Released | 2026-10-07 | 2026-09-28 | not stated | 2026-08-19 | 2026-12-03 |
-| Parameters | not published | not published | not published | 8.95B, dense | 35B, of which 3B work on any one token; and 22B more, for tables of word groups and for drafting |
-| Where it runs | Anthropic's API, Amazon Bedrock, Google Cloud, Microsoft Foundry | the same | Z.ai's API | anywhere: open weights, MIT license | anywhere: open weights, Apache 2.0 license; Qwen Cloud |
-| Context window | 1M tokens | 1M tokens | 1M tokens | 256K tokens | 1M tokens |
-| Output limit | 128K tokens | 128K tokens | 128K tokens | not stated | not stated |
-| Input | text, images | text, images | text, images, video, files | text, images | text, images, video |
-| Thinking | on by default, as much as the model sees fit | the same | always on | on by default | on by default, at four levels |
-| Price per 1M tokens | $0.10 in, $0.01 cached, $0.50 out; writing to the cache $0.125 (kept 5 minutes) or $0.20 (an hour); all of it five times as much when the prompt is over 100,000 tokens | $2 in, $0.10 cached, $10 out; writing to the cache $2.50 (kept 5 minutes) or $4 (an hour) | $1.40 in, $0.26 cached, $4.40 out | none | none for the weights |
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b | Qwen4-35B-A3B | Muse-Glimmer-1.5-30B |
+|---|---|---|---|---|---|---|
+| Maker | Anthropic | Anthropic | Zhipu AI (Z.ai) | Ornith Team | Qwen Team (Alibaba) | Meta |
+| Released | 2026-10-07 | 2026-09-28 | not stated | 2026-08-19 | 2026-12-03  December 2026 |
+| Parameters | not published | not published | not published | 8.95B, dense | 35B, of which 3B work on any one token; and 22B more, for tables of word groups and for drafting  29.6B, dense, 1.8B of them for looking at images |
+| Where it runs | Anthropic's API, Amazon Bedrock, Google Cloud, Microsoft Foundry | the same | Z.ai's API | anywhere: open weights, MIT license | anywhere: open weights, Apache 2.0 license; Qwen Cloud  anywhere: open weights, Apache 2.0 license |
+| Context window | 1M tokens | 1M tokens | 1M tokens | 256K tokens | 1M tokens  over 1M tokens |
+| Output limit | 128K tokens | 128K tokens | 128K tokens | not stated | not stated  not stated |
+| Input | text, images | text, images | text, images, video, files | text, images | text, images, video  text, images, video |
+| Thinking | on by default, as much as the model sees fit | the same | always on | on by default | on by default, at four levels  at four levels, the highest by default |
+| Price per 1M tokens | $0.10 in, $0.01 cached, $0.50 out; writing to the cache $0.125 (kept 5 minutes) or $0.20 (an hour); all of it five times as much when the prompt is over 100,000 tokens | $2 in, $0.10 cached, $10 out; writing to the cache $2.50 (kept 5 minutes) or $4 (an hour) | $1.40 in, $0.26 cached, $4.40 out | none | none for the weights  none for the weights |
 
 How the runs here served them:
 
-| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b | Qwen4-35B-A3B |
-|---|---|---|---|---|---|
-| Served by | Claude Code 2.1.358, on a Claude login | Claude Code 2.1.337, on a Claude login | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085); since 2026-12-25, 0.40.25 (b13494) | oMLX 0.8.9 |
-| On | Anthropic's servers | Anthropic's servers | Z.ai's servers | a MacBook Air: M5, 16 GB | another Mac in the network |
-| Quantization | not stated | not stated | not stated | 4-bit (Q4_K_M), 6.6 GB | about 4.8 bits (oQ4e), 35.2 GB |
-| Context window | 400K tokens, by Claude Code's count | 400K tokens, by Claude Code's count | 1M tokens | 32K tokens (`num_ctx`); since 2026-12-25, 64K | 65K tokens asked for; the server's memory left 23K |
-| Output per request | Claude Code's own limit | Claude Code's own limit | up to 32K tokens | up to 16K tokens | up to 16K tokens |
-| Reasoning effort | low | medium | low | no setting | none set |
-| Sampling | fixed: the API takes no settings for it | the same | Z.ai's defaults | Ollama's defaults | the server's own |
+| | Claude Haiku 5.5 | Claude Sonnet 5.5 | GLM-5.4 | ornith-1.5:9b | Qwen4-35B-A3B | Muse-Glimmer-1.5-30B |
+|---|---|---|---|---|---|---|
+| Served by | Claude Code 2.1.358, on a Claude login | Claude Code 2.1.337, on a Claude login | Z.ai, OpenAI-compatible API | Ollama 0.40.22, with llama.cpp (b13085); since 2026-12-25, 0.40.25 (b13494) | oMLX 0.8.9 | llama.cpp's server (b13368) |
+| On | Anthropic's servers | Anthropic's servers | Z.ai's servers | a MacBook Air: M5, 16 GB | another Mac in the network  one more computer in the network |
+| Quantization | not stated | not stated | not stated | 4-bit (Q4_K_M), 6.6 GB | about 4.8 bits (oQ4e), 35.2 GB  4-bit (INT4 Q4_K), 15.7 GB |
+| Context window | 400K tokens, by Claude Code's count | 400K tokens, by Claude Code's count | 1M tokens | 32K tokens (`num_ctx`); since 2026-12-25, 64K | 65K tokens asked for; the server's memory left 23K  131K tokens; the profiles asked for 33K (CTB Code's loop) and 66K (Claude Code) |
+| Output per request | Claude Code's own limit | Claude Code's own limit | up to 32K tokens | up to 16K tokens | up to 16K tokens  up to 8K and 16K tokens |
+| Reasoning effort | low | medium | low | no setting | none set  none set, which means xhigh |
+| Sampling | fixed: the API takes no settings for it | the same | Z.ai's defaults | Ollama's defaults | the server's own  the server's own |
 
 **Claude Haiku 5.5.** Anthropic's smallest and cheapest, made for
 "high-volume, latency-sensitive tasks such as classification, extraction, and
@@ -112,7 +117,17 @@ as it was served here. It thinks by default, and its card suggests room for
 262,144 tokens of thinking; a lane here had 16K for the whole answer. The card
 gives it 61.8 on DeepSWE v1.1 and 21.2 on Terminal Bench 4.1.
 
-Sources, read on 2026-12-28: the [Qwen4-35B-A3B model
+**Muse-Glimmer-1.5-30B.** It has 52 layers. Of each four, three see only the last
+2,048 tokens, and one sees the whole conversation. That makes a large window cheap
+([A larger window, and another
+harness](a-model-on-your-computer.md#a-larger-window-and-another-harness)). A second,
+small model guesses ahead for it. Its card suggests *high* or *xhigh* for coding. It
+gives the model 74.1 on DeepSWE v1.1 and 34.9 on Terminal-Bench 4.1, at *xhigh*. In
+4 bits, as here, it expects some 2% less.
+
+Sources, read on 2026-12-29: the [Muse-Glimmer-1.5-30B model
+card](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B). Read on 2026-12-28:
+the [Qwen4-35B-A3B model
 card](https://huggingface.co/Qwen/Qwen4-35B-A3B). Read on 2026-12-25:
 Anthropic's [Haiku 5.5
 page](https://platform.claude.com/docs/en/models/haiku-5-5/overview) and its
@@ -129,6 +144,185 @@ overview](https://docs.z.ai/guides/llm/glm-5.4) and
 card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's ornith-1.5
 page](https://ollama.com/library/ornith-1.5); `ollama show ornith-1.5:9b` for
 the layout.
+
+## 2026-12-29 · A speed game for addition, five lanes again
+
+**In short:** The same sentence once more, with a new model in the place of
+ornith: Muse-Glimmer-1.5-30B, on a computer of our own. On CTB Code's loop it built
+a game in 29 minutes that plays from start to end, and left one of the project's
+tests failing without a word. In Claude Code's harness the same model was still at
+work after three hours, with a page that opens and shows no question. Most of that
+time went on summaries, and for two hours its computer was slow. Claude Haiku 5.5 built its game in two and a
+half minutes for $0.05. Both lanes with Qwen4-35B-A3B ended before they began, since
+the server had no memory for the model.
+
+**See it** as CTB Code showed it: [the
+session](https://ctbot000.github.io/ctb-code/sessions/2026-12-29-addition-speed-game/),
+read-only.
+
+**The task**, sent at 09:07 KST to five lanes, each a git worktree of
+[math-game](https://github.com/ctbot000/math-game) at
+[`810ceff`](https://github.com/ctbot000/math-game/commit/810ceff). Word for
+word:
+
+```text
+Add a speed game for addition.
+```
+
+All lanes ran in *Bypass permissions*. CTB Code had been running since the day
+before, and so the lanes had the build of commit
+[`8626d39`](https://github.com/ctbot000/ctb-code/commit/8626d39), as in the fifth
+run, and none of the fixes made since. Each lane said so at its start. Lanes on the
+same model took turns, and their time counts from when they began.
+
+| | Claude Code / Haiku 5.5 | Own server · Muse-Glimmer-1.5-30B | Claude Code harness · Muse-Glimmer-1.5-30B | Own server · Qwen4-35B-A3B | Claude Code harness · Qwen4-35B-A3B |
+|---|---|---|---|---|---|
+| Ended | finished | at the cap of 40 requests, with a summary | not yet | with the server's error, after 3 tries | with the server's error, after 11 tries |
+| Requests | 23 | 40 | 24 | none answered | none answered |
+| Tool calls | 28: 16 Bash, 9 Edit, 3 Write | 52: 27 Read, 7 Edit, 5 Write, 4 Grep, 3 Bash, 3 Glob, 3 OpenPage | 40: 25 Read, 10 Bash, 4 Write, 1 Edit | – | – |
+| Changed | 5 files added, 5 edited, +1,057 lines | 5 files added, 3 edited, +1,334 lines | 4 files added, +799 lines | nothing | nothing |
+| Tokens in | 1.47M, 94% of them from the cache | 615k, 84% from the cache | 672k, 74% from the cache, and its summaries | – | – |
+| Tokens out | 36.9k, 10.5k of them thinking | 28.0k | 15.7k, and its summaries | – | – |
+| Cost | $0.05 | free (runs on a computer of one's own) | free | free | free |
+| Time | 2 min 27 s | 28 min 49 s | 3 h 12 min so far | 19 s | 3 min 11 s |
+| Context at the end | 96k of 400k | 20k of 33k, after 4 trims | after nine summaries | – | – |
+
+### Claude Code · Haiku 5.5: model 4, harness 5
+
+It read the task as *"a timed addition drill in the same style as the other games"*,
+and left the game alone that the project already has about speed and distance. Its
+own has seven stages to practice in, from sums of one digit to a missing number, and
+a challenge of 60 seconds. It is in all five places that list the others. A wrong
+answer gets a word on what may have gone wrong.
+
+**Checked afterwards:**
+
+- Its 24 tests pass, and so do the project's: `js/progress.test.js`, and the test
+  page in Chrome with 1024 of 1024. None of 140,000 sums that it made was wrong.
+- Played in Chrome, at the size of a desktop and of a phone: right, wrong and empty
+  answers, letters, the hint, skipping, all seven stages, a whole challenge with its
+  result and its record, what is left of it after a reload, and the card on the home
+  page. All of it works.
+- **Its notes do not look at the sum.** In the first stage the hint says to make ten
+  first, also for 2 + 3. That is so for 44 of 100 questions there. For 123 + 456, the
+  answer 479 gets the note that a carry was forgotten. There is none in that sum, as
+  in a third of those with three digits.
+- **Small things.** After a wrong answer the solution stands there twice. In the
+  challenge, the clock runs on while it is shown.
+- It said what it had not done: *"I did not play through an interaction in the
+  browser."*
+
+**Model 4/5.** A whole game again, tested, in the project's style and in every place
+where one belongs. A child would be told of a carry that is not there.
+
+**Harness 5/5.** Nothing got in its way.
+
+### Own server · Muse-Glimmer-1.5-30B: model 3, harness 4
+
+It wrote the core of the game at its fourth request, and all five files by the 17th.
+Seven stages, a challenge of 60 seconds, points, a record: all of it plays, on a
+phone, too. It is the first game here by a model on a computer of one's own in which
+everything does.
+
+**It found three faults of its own by trying its work out.** Its tests did not even
+start, for a bracket in the wrong place. Then one of 23 failed: a forgotten carry was
+not told from other mistakes. Both times it read the message, went to the line and
+mended it. At request 35 it opened the page with a script that plays a round. The
+round went well, but the page had an error, since the script had wiped out a part of
+the page that it was about to use. It mended that and played again, three right
+answers and the start of a challenge, with no error left.
+
+**Checked afterwards:**
+
+- Its 23 tests pass, and no sum that it made was wrong.
+- **The project's `js/progress.test.js` fails.** The list that counts progress looks
+  for `addspeed-game/v2`, and the game saves under `addspeed-game/v1`. Muse never ran
+  that test. Its summary says `v2`, too, and ends: *"Nothing pending — the full set
+  is implemented, tested, and registered."*
+- The card and the README promise 90 seconds, and the game gives 60. The first stage
+  says that nothing is carried, and in 55 of 100 of its sums something is. For sums
+  of one digit, the hint is the answer.
+- A link at the foot of the page goes to `add.html`, which does not exist. The page
+  has colors of its own, and its tests are not on the project's test page.
+
+**Model 3/5.** A game that works, by a model that tries its work out and believes the
+result. What it did not try is wrong in small ways, and it did not say what that was.
+
+**Harness 4/5.** With a window of 32,768 tokens there were four trims, and the work
+went on after each. Opening the page found the one fault that the tests could not.
+But the last word was a false alarm. *"When the model last opened index.html, its
+script failed, so it may not work"*: the script had clicked the new card, and the page
+had gone on to the game, as it should. And nothing said that a file had changed whose
+test was never run.
+
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 2, harness 2
+
+**It was still at work when this was written.** The same model had built its whole
+game on CTB Code's loop in 29 minutes, with half the window. Here, after 3 h 12 min,
+four files were on disk: the sums, the game, its page and its style, 799 lines.
+There was no test and no card on the home page yet.
+
+**The window was too small for this harness.** Claude Code's own instructions and
+tools take 9,832 tokens of it, and at 36,152 it asks for a summary. There were nine,
+and they took 143 of the 193 minutes. Five of them came before the first file.
+Each was longer than the last, since it took the last one along. After the sixth and
+the seventh, a single request was enough to fill the window again: one request in a
+quarter of an hour ([Context for a long
+task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+
+**And the computer was slow, or asleep.** For two hours it read and wrote at about a
+quarter of its speed, and a summary took up to 39 minutes. Twice it did not answer for
+some minutes, by all signs asleep. The lane tried again until it was back, and went on,
+but both times a summary was lost ([A model on your own
+computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
+
+**Checked so far:**
+
+- **The page opens, and there is no question on it.** Its script looks for a part of
+  the page named `form`, which is named `answer-form`, and stops. The script and the
+  page were written forty minutes and two summaries apart. One of these says that the
+  names match.
+- None of 100,000 sums was wrong. But the stage in which nothing is carried begins
+  with 37 + 24, where something is.
+- The word for *and* is wrong in the first story, *"사과과 배"*. Its one edit had been
+  meant to put that right.
+
+**Model 2/5.** The parts are there, and they do not fit together yet.
+
+**Harness 2/5.** The other lane shows what this model can do. The window that the
+profile asked for and the summaries that came of it decided this one, and nothing
+said so.
+
+### Qwen4-35B-A3B, on CTB Code's loop and in Claude Code's harness: not scored
+
+The computer that had served it the day before was short of memory. Its server
+refused every request with error 507: the model takes 21.9 GB, and other programs had
+left 20.7. On CTB Code's loop the lane gave up after three tries and 19 seconds.
+Claude Code tried eleven times, for three minutes. Both ended with the server's own
+words, which say what is missing and what to do about it. The model never saw the
+task, so neither lane gets a score.
+
+### What changed in CTB Code after this run
+
+- **A profile keeps up with its server.** The two profiles for Muse were older than
+  what CTB Code had learned about its server since. One asked for a quarter of its
+  window, the other for half, and neither for a level of thinking, so the model
+  thought as hard as it can. Now the window, the longest answer and the effort that
+  CTB Code filled in change when the server says something else, and what you typed
+  stays ([A model on your own
+  computer](a-model-on-your-computer.md#what-a-server-says-of-itself)).
+- **A lane that only sums up is stopped.** When another model than Claude has filled
+  its window three times in Claude Code, and no file has changed in between, the lane
+  ends its turn and says why ([Context for a long
+  task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+- **A model that has become slow is named.** A lane on a server of your own says so
+  when two answers in a row were written at less than two fifths of the usual speed
+  ([A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
+- **The note on a summary says how long it took**: *"auto, in 270 s"*.
+- **A published session does not name the folder of a model's file.** llama.cpp's
+  server gives its model the whole path as a name, and the lanes, their folders and
+  their branches had it from there ([what an export takes out](#adding-a-run)).
 
 ## 2026-12-28 · A speed game for addition, five lanes
 
@@ -1251,7 +1445,8 @@ and each lane's diff, with your home folder, user name, host name, git email,
 API keys and cookies taken out. So are the account, plan and limits that Claude
 Code reports about your login, and what your own slash commands are for, and
 thinking that comes sealed. For a model server of your own, its address, its
-name and the variable that holds its key are replaced. Read it before you
+name, the variable that holds its key and the folder with its model's file are
+replaced. Read it before you
 commit it, since tool results hold whatever the commands printed. The site
 then shows it at `sessions/<date-and-name>/`, drawn by the app's own
 components ([viewer.tsx](../src/renderer/src/viewer.tsx)).

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '@shared/types'
-import { AgentLoop, type LoopHost } from '../src/main/agent/loop'
+import { WritingSpeed } from '@shared/writing-speed'
+import { AgentLoop, type LoopConfig, type LoopHost } from '../src/main/agent/loop'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
@@ -28,7 +29,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function makeLoop(host: LoopHost) {
+function makeLoop(host: LoopHost, more: Partial<LoopConfig> = {}) {
   return new AgentLoop(
     {
       provider: new OpenAIProvider('mock-model', { baseURL: mock.url, apiKey: '', flavor: 'generic' }),
@@ -40,7 +41,8 @@ function makeLoop(host: LoopHost) {
       maxTokens: 1000,
       contextWindow: 32768,
       env: process.env,
-      canTrimHistory: true
+      canTrimHistory: true,
+      ...more
     },
     host
   )
@@ -72,6 +74,17 @@ describe('AgentLoop', () => {
     // The second request carried the tool result back.
     const second = mock.requests.at(-1)!
     expect(JSON.stringify(second['messages'])).toContain('hello')
+  })
+
+  it('passes on what a slower model means, and times only the writing', async () => {
+    const { host, items } = recordingHost()
+    const answers: number[][] = []
+    const speed = Object.assign(new WritingSpeed(), { add: (tokens: number, ms: number) => (answers.push([tokens, ms]) === 2 ? 'The model has become slow.' : null) })
+    const started = performance.now()
+    await makeLoop(host, { speed }).runTurn('What is in the README?', new AbortController().signal)
+    expect(answers.map(([tokens]) => tokens)).toEqual([40, 40])
+    expect(answers.every(([, ms]) => ms! >= 0 && ms! < performance.now() - started)).toBe(true)
+    expect([...items.values()].flatMap((i) => (i.kind === 'notice' ? [i.text] : []))).toEqual(['The model has become slow.'])
   })
 
   it('asks before running a command, and tells the model when you deny', async () => {

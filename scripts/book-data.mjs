@@ -143,8 +143,10 @@ function extractLane(lane) {
 
 /**
  * Claude Code's summaries of the conversation, each on the request after it.
- * Its requests then also get the time from what was sent to the end of the
- * answer, reading the prompt included: `ms` begins with the answer.
+ * Its requests then also get the time from what was sent (last, when a server
+ * did not answer at first) to the end of the answer, reading the prompt
+ * included (`ms` begins with the answer), and how much of the prompt the server
+ * had, where it says so.
  */
 function addSummaries(entries, requests) {
   if (!entries.some((entry) => entry.data?.subtype === 'compact_boundary')) return
@@ -165,7 +167,10 @@ function addSummaries(entries, requests) {
         pending = null
       }
       const request = requests[answers.length - 1]
-      if (request) request.fullMs = Math.round(entry.at - sent)
+      if (request) {
+        request.fullMs = Math.round(entry.at - sent)
+        request.cached ??= data.message.usage?.cache_read_input_tokens || null
+      }
     } else if (data?.type === 'user') {
       const parts = Array.isArray(data.message.content) ? data.message.content : [{ type: 'text', text: String(data.message.content ?? '') }]
       const count = parts.filter((part) => part.type === 'tool_result').length
@@ -179,6 +184,8 @@ function addSummaries(entries, requests) {
       const kept = (meta.preserved_messages?.all_uuids ?? []).reduce((sum, uuid) => sum + (results.get(uuid) ?? 0), 0)
       pending = { ms: Math.round(meta.duration_ms), before: meta.pre_tokens, after: meta.post_tokens, results: read, kept, says: null }
       sent = entry.at
+    } else if (data?.subtype === 'api_retry') {
+      sent = entry.at + (data.retry_delay_ms ?? 0)
     }
   }
 }

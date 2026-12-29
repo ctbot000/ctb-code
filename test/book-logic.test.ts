@@ -5,6 +5,7 @@ import { clip } from '@shared/clip'
 import { maxReadChars, NOTES_AT_LEAST } from '@shared/loop-limits'
 import { PromptSize } from '@shared/prompt-size'
 import type { PermissionMode } from '@shared/types'
+import { SLOW, type SlowRule } from '@shared/writing-speed'
 import { notesRequest, startNow } from '../src/main/agent/reminders'
 import { parseArguments } from '../src/main/providers/text-tool-calls'
 import { TOOLS as REAL_TOOLS } from '../src/main/tools'
@@ -17,6 +18,7 @@ import {
   GLM,
   HAIKU,
   HAIKU_5,
+  MUSE_LANES,
   NOTES,
   ORNITH,
   ORNITH_2,
@@ -50,12 +52,30 @@ import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/l
 import { purpose, roundsOf } from '../src/renderer/src/book/logic/protocol'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
+import { judgeAnswers, readSlowly } from '../src/renderer/src/book/logic/speed'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
 import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
 import { replay } from '../src/renderer/src/book/logic/trim'
 import { doneBy, exchanges, whoseTime } from '../src/renderer/src/book/logic/turn'
 import { filled } from '../src/renderer/src/book/logic/window'
 import { FORMATS, PARTS, PLACES } from '../src/renderer/src/book/logic/wire'
+
+describe('a computer that slows down', () => {
+  const under = (rule: Partial<SlowRule> = {}) => judgeAnswers(MUSE_LANES.map((lane) => lane.requests), { ...SLOW, ...rule })
+  const warned = (rule?: Partial<SlowRule>) => under(rule).flatMap((a) => (a.warn ? [`${a.lane ? 'Claude Code' : 'loop'} #${a.n}${readSlowly(a) ? '' : ', false'}`] : []))
+
+  it('is noticed twice in the run, and never when it read its prompts as fast as ever', () => {
+    expect(warned()).toEqual(['Claude Code #12', 'Claude Code #15'])
+    expect(under().filter(readSlowly).map((a) => a.n)).toEqual([11, 12, 14, 15])
+    expect(under().filter((a) => a.slow).map((a) => a.n)).toEqual([11, 12, 14, 15])
+  })
+
+  it('needs a rule with some room: a stricter one takes a long thought for a slow computer', () => {
+    expect(warned({ share: 0.5, inARow: 1 })).toEqual(['loop #31, false', 'Claude Code #11', 'Claude Code #14'])
+    expect(warned({ share: 0.6 }).filter((w) => w.endsWith('false'))).toHaveLength(2)
+    expect(warned({ share: 0.2 })).toEqual([])
+  })
+})
 
 describe('sampling', () => {
   const candidates = [

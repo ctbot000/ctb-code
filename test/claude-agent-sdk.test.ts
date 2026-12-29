@@ -1,13 +1,18 @@
+import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
 import type { AppSettings, ModelProfile, SessionSnapshot } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
 import type { LaneHost } from '../src/main/engines/types'
+import type { Workdir } from '../src/main/workspace'
 
 // The lane that runs Claude Code, with a stand-in for Claude Code itself: it
 // says what a test has it say, and notes how it was started and what it was
@@ -23,7 +28,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     return Object.assign(says(interrupted), { interrupt: async () => stop(), stopTask, close() {} })
   }
 }))
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 const retries = (status: number) => ({ type: 'system', subtype: 'api_retry', error_status: status, attempt: 1, max_retries: 10, retry_delay_ms: 1000 })
 const result = (more: object = {}) => ({
@@ -31,7 +39,9 @@ const result = (more: object = {}) => ({
   ...more
 })
 
-async function turn(generator: typeof says, more: Partial<ModelProfile> = {}) {
+const plain: Workdir = { path: tmpdir(), isolation: 'shared', isGitRepo: false }
+
+async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, workdir = plain) {
   says = generator
   stopTask.mockClear()
   vi.stubEnv('ZAI_API_KEY', 'k')
@@ -41,7 +51,7 @@ async function turn(generator: typeof says, more: Partial<ModelProfile> = {}) {
     get: (known, name) => (name in known ? known[name as keyof LaneHost] : () => undefined)
   })
   const profile = { ...DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!, ...more }
-  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3 } as unknown as AppSettings, tmpdir(), undefined)
+  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined)
   const stats = await engine.send('Hello', new AbortController().signal)
   return { notices, trace, stopReason: stats?.stopReason, url: profile.baseUrl }
 }
@@ -127,6 +137,75 @@ it('stops at the limit of requests per message, and says so as the other loop do
   expect(started.maxTurns).toBe(3)
   expect(notices).toEqual(['Stopped after 3 model requests in one turn. Send "continue" to let it go on.'])
   expect(stopReason).toBe('max_steps')
+})
+
+it('says when the model writes much slower than before, and does not count the time it reads', async () => {
+  // A server of your own, which is asked first whether it is an Ollama.
+  const server = createServer((_, res) => void res.writeHead(404).end('{}')).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let now = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const event = (type: string, more: object = {}) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type, ...more } })
+  const { notices } = await turn(async function* () {
+    for (const seconds of [4, 4, 4, 20, 20]) {
+      yield event('message_start', { message: { id: `m${now}` } })
+      now += 60_000
+      yield event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'A' } })
+      now += seconds * 1000
+      yield event('message_delta', { usage: { output_tokens: 100 } })
+      yield event('message_stop')
+    }
+    yield result()
+  }, { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, apiKeyEnv: undefined })
+  server.closeAllConnections()
+  server.close()
+  expect(notices.filter((text) => text.includes('slow'))).toEqual([expect.stringContaining('it now writes about 5 tokens a second, and wrote about 25 before.')])
+})
+
+it('stops when the window is full for the third time in a row and no file has changed', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ctb-circles-'))
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim()
+  git('init', '-q')
+  git('-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '--allow-empty', '-m', 'Base')
+  const repository: Workdir = { path: folder, isolation: 'worktree', isGitRepo: true, baseCommit: git('rev-parse', 'HEAD') }
+  const window = { contextWindow: 65536, maxOutputTokens: 16384 }
+  /** The window fills once for each step, which comes first. How many times until the lane stops? */
+  const fills = async (steps: (() => void)[], more: Partial<ModelProfile> = window, workdir = repository) => {
+    let filled = 0
+    const { notices, stopReason } = await turn(async function* (interrupted) {
+      let stopped = false
+      void interrupted.then(() => (stopped = true))
+      // A first answer takes a moment, too.
+      await sleep(150)
+      for (const step of steps) {
+        step()
+        filled++
+        // As Claude Code says it: again every half minute.
+        yield* [0, 900, 1800].map((compact_output_chars) => ({ type: 'system', subtype: 'status', status: 'compacting', compact_output_chars }))
+        await sleep(150)
+        if (stopped) return yield result({ subtype: 'error_during_execution', is_error: true, errors: ['[ede_diagnostic] …'] })
+        yield { type: 'system', subtype: 'status', status: null, compact_result: 'success' }
+      }
+      yield result()
+    }, more, workdir)
+    return { filled, notices, stopReason }
+  }
+  const [read, write] = [() => {}, () => writeFileSync(join(folder, 'game.js'), String(Math.random()))]
+  try {
+    expect(await fills([read, read, read, read])).toEqual({
+      filled: 3,
+      notices: [expect.stringMatching(/^Stopped: this conversation has filled the window 3 times in a row with no file changed in between.* of 65,536 tokens it happens at 36,152\..* Send “continue”/)],
+      stopReason: 'no_progress'
+    })
+    // A file that Bash wrote counts, and starts the count again. So does the same file, changed.
+    expect(await fills([read, read, write, read, read, write, read, read])).toEqual({ filled: 8, notices: [], stopReason: 'end_turn' })
+    expect((await fills([write, read, read, read, read])).filled).toBe(4)
+    // Claude itself has a large window. Without git, there is only what Claude Code's own tools changed.
+    expect((await fills([read, read, read, read], { ...window, model: 'claude-sonnet-5-6', baseUrl: undefined })).filled).toBe(4)
+    expect((await fills([read, read, read, read], window, plain)).filled).toBe(3)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 it('stops a subagent that has made as many requests as a lane may, and no other', async () => {

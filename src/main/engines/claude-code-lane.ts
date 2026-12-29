@@ -88,6 +88,25 @@ export function smallestWindow(maxOutputTokens: number): number {
   return Math.ceil(tokens / 4096) * 4096
 }
 
+/**
+ * How many times in a row the window may be full with no file changed in
+ * between. A summary takes the place of all that the model has read, so a model
+ * that reads before it writes can go round in a circle: it reads, sums up, and
+ * reads the same files again. In the fifth scored run one did so 13 times, for
+ * 142 minutes, and wrote nothing. In the sixth one wrote its first file after
+ * five summaries and 147 minutes; in CTB Code's own loop it was done in 29.
+ */
+export const FULL_IN_VAIN = 3
+
+export function goesInCircles(contextWindow: number, maxOutputTokens: number): string {
+  const tokens = (n: number) => n.toLocaleString('en-US')
+  return (
+    `Stopped: this conversation has filled the window ${FULL_IN_VAIN} times in a row with no file changed in between, and Claude Code was about to sum it up again. ` +
+    `After that the model has to read its files anew. With a window of ${tokens(contextWindow)} tokens it happens at ${tokens(summarizesAt(contextWindow, maxOutputTokens))}. ` +
+    'A larger window in this model’s profile helps, if the server has one. So does CTB Code’s own loop, which needs less room. Send “continue” to let this lane go on.'
+  )
+}
+
 // ── files that are longer than a small window can take ───────────────────────
 
 /** The most one Read returns when nobody says otherwise, by Claude Code's own count. */

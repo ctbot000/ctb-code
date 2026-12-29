@@ -21,6 +21,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'window-overflow': lazy(() => import('./widgets/WindowOverflow')),
   'memory-fit': lazy(() => import('./widgets/MemoryFit')),
   'speed-limit': lazy(() => import('./widgets/SpeedLimit')),
+  'slow-computer': lazy(() => import('./widgets/SlowComputer')),
   'time-split': lazy(() => import('./widgets/TimeSplit')),
   'who-does-what': lazy(() => import('./widgets/WhoDoesWhat')),
   'loop-round': lazy(() => import('./widgets/LoopRound')),

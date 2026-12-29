@@ -60,6 +60,12 @@ export interface ModelProfile {
   /** Tokens the model can attend to. For Ollama this is also sent as num_ctx. */
   contextWindow: number
   maxOutputTokens: number
+  /**
+   * On a server of your own: what CTB Code filled in from the server's word. A
+   * value that is still the same follows the server, and any other is your own
+   * (followServers in servers.ts).
+   */
+  filledIn?: Pick<ModelProfile, 'contextWindow' | 'maxOutputTokens' | 'effort'>
   pricing?: Pricing
   /** Free-form badge: "local", "server" (one of your own), "cloud", "harness". */
   badge?: string

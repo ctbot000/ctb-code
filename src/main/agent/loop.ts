@@ -35,6 +35,7 @@ import {
 } from '@shared/loop-limits'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { PromptSize } from '@shared/prompt-size'
+import type { WritingSpeed } from '@shared/writing-speed'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
 import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
 import { leftOut } from '../tools/files'
@@ -121,6 +122,8 @@ export interface LoopConfig {
    * and cut results that have not gone out yet.
    */
   canTrimHistory: boolean
+  /** Tells when a model on a server of your own has become slow. */
+  speed?: WritingSpeed | null
 }
 
 const SUMMARY_PROMPT =
@@ -504,6 +507,8 @@ export class AgentLoop {
           summary: view.firstByteMs !== null ? `first token after ${Math.round(view.firstByteMs - started)} ms` : undefined,
           durationMs
         })
+        const slower = view.firstByteMs !== null && this.config.speed?.add(response.usage.outputTokens, started + durationMs - view.firstByteMs)
+        if (slower) this.notice('warn', slower)
         return { response, durationMs }
       } catch (error) {
         view.abandon()

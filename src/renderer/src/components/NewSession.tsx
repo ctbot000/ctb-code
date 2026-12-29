@@ -24,6 +24,7 @@ export function NewSession() {
   const setError = useStore((s) => s.setError)
   const setSession = useStore((s) => s.setSession)
   const setView = useStore((s) => s.setView)
+  const checkConnections = useStore((s) => s.checkConnections)
 
   const [folder, setFolder] = useState<FolderInfo | null>(null)
   const [selected, setSelected] = useState<string[]>(DEFAULT_SESSION_PROFILES)
@@ -33,8 +34,8 @@ export function NewSession() {
   const [creating, setCreating] = useState(false)
 
   useEffect(() => {
-    void window.ctb.providerStatus().then(setFound)
-  }, [])
+    void checkConnections().then(setFound)
+  }, [checkConnections])
 
   useEffect(() => {
     if (folder) setIsolation(folder.isGitRepo ? 'worktree' : 'copy')

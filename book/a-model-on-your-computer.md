@@ -298,6 +298,13 @@ not. So a profile for it asks for the whole window
 ([serverProfile](../src/shared/servers.ts#export%20function%20serverProfile)), and
 not for 65,536 tokens at most.
 
+But a profile keeps what the server said on the day it was made. In the sixth
+scored run, two profiles from before that change were still in use. One asked for
+a quarter of the window, the other for half of it, and neither for a level of
+thinking. Now a profile remembers what CTB Code filled in by itself. When the
+start page or Settings asks your servers, that part follows them. What you typed
+stays ([followServers](../src/shared/servers.ts#export%20function%20followServers)).
+
 Now Claude Code could work with this model, too. It made the same quiz game, at the
 same level, *high*:
 
@@ -337,6 +344,67 @@ costs](the-window-and-the-cache.md#what-a-trim-costs)). In this window it aims a
 39,000 tokens, and reading all of those again would take five minutes. In a window
 half as large that takes half as long, but comes twice as often.
 
+## When the computer slows down
+
+In the sixth scored run this model had two lanes, one after the other. The one on CTB
+Code's loop was done after 29 minutes. The one in Claude Code's harness was still at work
+after three hours. For the most part that was its window's fault ([Context for a long
+task](context-for-a-long-task.md#a-lane-that-only-sums-up)). But for two hours the
+computer was also a slow one:
+
+| Tokens a second | 09:36 to 09:56 | 09:56 to 11:58 | After 11:58 |
+|---|---|---|---|
+| Reading the prompt | 111 to 138 | 29 to 46 | 124 to 134 |
+| Writing the answer | 19 to 43 | 4 to 9 | 22 to 38 |
+
+It was the same model, on the same server, at the same task. Reading had become
+slow together with writing, and by as much. So it was the computer. (One answer in
+these two hours was as quick as before: the first one after the server had been gone
+for a while.)
+
+From here we could not see why. A computer that has to save power does the same
+work more slowly, which is what a Mac's [Low Power
+Mode](https://support.apple.com/en-us/101613) is for. One that is too hot does so,
+too, and one that is short of memory, or busy with something else.
+
+And twice the server was gone, for seven minutes and for six. The second time we
+could look while it lasted. The computer still answered when we asked it ten times a
+second whether it was there, but only in bunches, one about every 300 milliseconds.
+That is a Wi-Fi card saving power: it listens now and then. Then, from one moment to
+the next, each answer took about 6 milliseconds, and the server was back, with all it
+had read before still in its memory. So nothing had crashed. By all signs, the
+computer had been asleep.
+
+A Mac goes to sleep when nobody touches it for a while, even with a server at work on
+it. To keep it awake, start the server through `caffeinate`, a program that comes with
+every Mac: `caffeinate -i llama-server …`. Or set it to stay awake on its power adapter
+while the display is off ([Apple's
+guide](https://support.apple.com/guide/mac-help/set-sleep-and-wake-settings-mchle41a6ccd/mac)).
+
+Nor did the lane say anything. It showed that the model was at work, and that was
+true. But a summary that takes 39 minutes looks just like one that hangs.
+
+So CTB Code now times each answer, from its first token to its last. It knows what
+is usual for the model: the middle one of its last eight speeds, in all lanes that
+use it. An answer at less than two fifths of that is slow. After two in a row the
+lane says so, once
+([WritingSpeed](../src/shared/writing-speed.ts#export%20class%20WritingSpeed)).
+Here that would have been at 10:07, and again at 11:19:
+
+> The model has become slow: it now writes about 4 tokens a second, and wrote
+> about 25 before. Look at the computer it runs on.
+
+Why two fifths, and why twice? The speed of this model goes up and down all the
+time, since some things are [easier to guess](#guessing-ahead) than others. While
+the computer was well, it wrote its answers at 19 to 63 tokens a second. A rule
+with too little patience takes a long thought for a slow computer:
+
+```widget slow-computer
+The answers of both lanes, one after the other, and how fast each was written.
+Move the limit, and see which warnings would come, and how many of them for
+nothing.
+```
+
 ## Local or hosted
 
 From the first run:
@@ -364,3 +432,7 @@ is done. Whether it can is what the next runs on the scorecard are for.
   attention layout, and the vocabulary.
 - In Settings, a local model's profile sets its window. Try a smaller one on
   a big task and watch the trims in the Trace tab.
+- On the Mac that runs the model, `pmset -g` says in one line whether it saves power
+  (`lowpowermode 1`). `pmset -g therm` says whether heat has slowed it down, where
+  the Mac keeps track of that. `pmset -g log` has a line for each time it went to sleep
+  or woke up.

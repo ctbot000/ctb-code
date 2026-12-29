@@ -363,6 +363,14 @@ The slip in the function was a small one. It turns seconds into minutes and
 seconds, and made `0:60` of 59.7. The test for that was there from the start.
 It only had to be run.
 
+One kind of test is not on the list yet. In the sixth run the same model built a
+whole game. It ran its own 23 tests until they passed, and opened its page until it
+worked. It also put the game on the project's list of games, in `js/progress.js`,
+under a name that the game itself does not use. The project has a test for that list,
+`js/progress.test.js`, and it has failed ever since. The model never ran it, and the
+loop did not name it: it goes by the tests that the model has written or changed, and
+this was neither.
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare

@@ -497,8 +497,58 @@ days before, its lane in Claude Code had gone the same way for as long as it
 lasted: 8 requests, 3 summaries, nothing written.
 
 A list of things to do that comes back unchanged is a sign that the work goes
-round in a circle. Neither harness looks for it. You can: read two summaries of
-a lane one after the other.
+round in a circle. You can see it when you read two summaries of a lane one after
+the other.
+
+## A lane that only sums up
+
+A day later another model went the same way. Muse-Glimmer-1.5-30B is three times
+as large as ornith, and got the same task in both harnesses. On CTB Code's loop it
+had a window of 32,768 tokens, and wrote its first file 7 minutes after it began.
+In Claude Code its window was twice as large. There it wrote its first file after
+147 minutes. Five summaries had taken 108 of them, and one of the five was lost,
+when the server could not be reached.
+
+This time the summaries were not to blame. From the second on, each named every
+file to make: *"implement a standalone addition-speed game following the
+`near`/`sumdiff` pattern"*. Each time the model looked at that pattern once more
+before it began, because a summary has the names of the files in it and not the
+text. Twice the window was full again before it had written a line.
+
+Then it did write, and the window filled even faster. Each summary took the one
+before along and added to it, so they grew: 15,500 characters at first, and 71,900
+at last. After the last two, a single request was enough to fill the window again.
+
+And what a summary says is taken for true. The model wrote the game's script first.
+That script looks for a part of the page named `form`. The page did not exist yet, but
+the summary says of the script: *"all ids it produces match the planned `add.html`
+shell ids."* Nobody had checked that. In the project's other games the part is named
+`answer-form`, and the same summary says so, further up. Two requests later the model
+wrote the page, with `answer-form` in it. The page opens, its script stops at that very
+place, and no question appears. (The published session shows only the start of each
+summary. These words are from Claude Code's own record of the lane.)
+
+Reading, summing up, and reading again can go on for hours, and nothing in it is an
+error. So a lane that runs another model than Claude in Claude Code now watches for
+it. Whenever the window is full, it compares the files of its folder with the time
+before. When that has happened three times in a row and no file has changed, it
+stops, before the next summary begins, and says why
+([onWindowFull](../src/main/engines/claude-agent-sdk.ts#private%20async%20onWindowFull)).
+Send *continue*, and it goes on, with a new count.
+
+Is three the right number? Of our recorded lanes, only three with such a model ever
+filled their window in Claude Code, so it is little more than a guess. None of them
+had changed a file by the third time, and two never did. This rule would have
+stopped the one of the fifth run after 15 of its 142 minutes, and this one after 31.
+More than three hours after it began, it was still at work.
+
+What would have helped more is room. Claude Code sums up when it has less left than
+an answer and 13,000 tokens take
+([summarizesAt](../src/main/engines/claude-code-lane.ts#export%20function%20summarizesAt)).
+In this lane that was at 36,152 tokens, and after a summary 11,000 to 21,000 of
+them were in use again. The server had a window of 131,072, where it would have
+been at 101,688. The profile did not ask for it ([A larger window, and another
+harness](a-model-on-your-computer.md#a-larger-window-and-another-harness)).
 
 ## Try it
 
@@ -515,6 +565,8 @@ a lane one after the other.
   What it says at request 14 is still in the prompt of request 40.
 - Compare ornith's two lanes in
   [the fifth run](https://ctbot000.github.io/ctb-code/sessions/2026-12-28-addition-speed-game/).
-  In the second, look for *compacted* and see what it reads after each one.
+  In the second, look for *compacted* and see what it reads after each one. Then do
+  the same with Muse's, in
+  [the sixth](https://ctbot000.github.io/ctb-code/sessions/2026-12-29-addition-speed-game/).
 - Type `/compact` in a lane of CTB Code's own loop between two pieces of
   work, and compare the Context tab before and after.

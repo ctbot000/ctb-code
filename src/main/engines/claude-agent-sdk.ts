@@ -16,13 +16,15 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
+import type { WritingSpeed } from '@shared/writing-speed'
 import { stoppedAfter } from '../agent/loop'
 import { harnessEnv } from '../env'
-import { isOwnServer } from '../providers/local-server'
+import { isOwnServer, writingSpeedOf } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
 import { abortIn, ProviderError, rejectedKey } from '../providers/types'
-import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
+import { workdirDiff, type Workdir } from '../workspace'
+import { BEYOND_THE_LANE, FULL_IN_VAIN, goesInCircles, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
 import type { Engine, LaneHost } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -119,8 +121,12 @@ interface Turn {
   requests: number
   toolCalls: number
   interrupted: boolean
-  /** The server rejected the key, and the lane ended the turn. */
-  keyRejected: boolean
+  /** The lane itself ended the turn, and has said why. This is the turn's stop reason. */
+  ended?: 'error' | 'no_progress'
+  /** What the lane had changed when the turn began, or when the window was last full. */
+  changes?: Promise<string>
+  /** How many times in a row the window was full with nothing changed since the time before. */
+  fullInVain: number
 }
 
 /** Claude Code's own permission modes that CTB Code also has. */
@@ -144,30 +150,36 @@ export class ClaudeAgentEngine implements Engine {
   /** Subagents by the call that started each: its task, and the requests it has made. */
   private readonly subagents = new Map<string, { task: string; requests: number; answer?: string }>()
   /** The model request being streamed, and its divider in the transcript. */
-  private request: { usage: Usage; marker?: string; started: number } | null = null
+  private request: { usage: Usage; marker?: string; started: number; firstToken?: number } | null = null
   /** Lines that only said how an answer was coming along, by their type, since the last one that is shown. */
   private readonly skippedLines = new Map<string, number>()
   private stderrTail = ''
+  /** Claude Code is summing up the conversation. */
+  private summing = false
+  /** How many times its own tools changed a file. */
+  private edits = 0
+  private readonly speed: WritingSpeed | null
 
   private constructor(
     private readonly host: LaneHost,
     private readonly profile: ModelProfile,
     private readonly settings: AppSettings,
-    private readonly cwd: string,
+    private readonly workdir: Workdir,
     /** Points Claude Code at another Anthropic-compatible server (Z.ai, Ollama); empty for your login. */
     private readonly backend: Record<string, string>,
-    /** The model's name on that server. */
-    private readonly model: string,
+    /** The model's name on that server, and the window it has there. */
+    private readonly served: WindowedModel,
     saved: SdkState | undefined
   ) {
     this.sessionId = saved?.sessionId
     this.mode = host.permissionMode
+    this.speed = writingSpeedOf(profile, settings)
   }
 
   /** `contextWindow`: what the lane should have, when the model runs on an Ollama of your own (providers/ollama-window.ts). */
-  static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, cwd: string, saved: unknown): Promise<ClaudeAgentEngine> {
+  static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, workdir: Workdir, saved: unknown): Promise<ClaudeAgentEngine> {
     const { baseUrl, maxOutputTokens } = profile
-    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, cwd, {}, profile.model, saved as SdkState | undefined)
+    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, saved as SdkState | undefined)
 
     const key = apiKeyFor(profile)
     const local = isOwnServer(baseUrl, settings)
@@ -195,7 +207,7 @@ export class ClaudeAgentEngine implements Engine {
     }
     host.setContextWindow(served.contextWindow)
     const backend = otherModelEnv({ baseUrl, key, local, maxOutputTokens, ...served })
-    return new ClaudeAgentEngine(host, profile, settings, cwd, backend, served.model, saved as SdkState | undefined)
+    return new ClaudeAgentEngine(host, profile, settings, workdir, backend, served, saved as SdkState | undefined)
   }
 
   private get isClaudeModel(): boolean {
@@ -224,8 +236,8 @@ export class ClaudeAgentEngine implements Engine {
       return updatedToolOutput ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } } : {}
     }
     const options: Options = {
-      cwd: this.cwd,
-      model: this.model,
+      cwd: this.workdir.path,
+      model: this.served.model,
       permissionMode: this.mode,
       allowDangerouslySkipPermissions: true,
       canUseTool: this.canUseTool,
@@ -234,7 +246,7 @@ export class ClaudeAgentEngine implements Engine {
       // notes and your account need more than that, so that every lane gets
       // the same, project-only instructions, and works in its own folder only.
       settingSources: sources,
-      ...(yours ? {} : { settings: projectOnlySettings(this.cwd), disallowedTools: BEYOND_THE_LANE }),
+      ...(yours ? {} : { settings: projectOnlySettings(this.workdir.path), disallowedTools: BEYOND_THE_LANE }),
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       // It counts anew with each message of yours. A subagent's requests are not in it (onSubagent).
       maxTurns: this.settings.maxStepsPerTurn,
@@ -252,7 +264,7 @@ export class ClaudeAgentEngine implements Engine {
     this.host.trace({
       kind: 'sdk',
       title: this.sessionId ? `query() — resuming session ${this.sessionId.slice(0, 8)}` : 'query() — starting Claude Code',
-      summary: `model ${this.model} · settings from ${sources.join(', ')} · ${this.profile.baseUrl ? `backend ${this.profile.baseUrl}` : 'your Claude Code login'}`,
+      summary: `model ${this.served.model} · settings from ${sources.join(', ')} · ${this.profile.baseUrl ? `backend ${this.profile.baseUrl}` : 'your Claude Code login'}`,
       data: {
         ...options,
         env: {
@@ -298,7 +310,8 @@ export class ClaudeAgentEngine implements Engine {
   async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
     if (!this.q) this.start()
     const done = new Promise<TurnStats | null>((resolve) => {
-      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, keyRejected: false }
+      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, fullInVain: 0 }
+      if (this.profile.baseUrl) this.turn.changes = this.changes()
     })
     const onAbort = () => {
       if (this.turn) this.turn.interrupted = true
@@ -425,7 +438,12 @@ export class ClaudeAgentEngine implements Engine {
         )
         return
       case 'status':
-        if (m.status === 'compacting') this.host.setStatus('compacting')
+        if (m.status === 'compacting') {
+          this.host.setStatus('compacting')
+          // It says so again every half minute, for as long as it takes.
+          if (!this.summing) void this.onWindowFull()
+        }
+        this.summing = m.status === 'compacting'
         if (m.permissionMode && KNOWN_MODES.includes(m.permissionMode as PermissionMode) && m.permissionMode !== this.mode) {
           this.mode = m.permissionMode as PermissionMode
           this.host.notice('info', `Claude Code switched its permission mode to ${m.permissionMode}.`)
@@ -437,7 +455,7 @@ export class ClaudeAgentEngine implements Engine {
       case 'compact_boundary':
         this.host.notice(
           'info',
-          `Claude Code compacted the conversation (${m.compact_metadata.trigger}): ${m.compact_metadata.pre_tokens} tokens before` +
+          `Claude Code compacted the conversation (${m.compact_metadata.trigger}${m.compact_metadata.duration_ms ? `, in ${Math.round(m.compact_metadata.duration_ms / 1000)} s` : ''}): ${m.compact_metadata.pre_tokens} tokens before` +
             (m.compact_metadata.post_tokens ? `, ${m.compact_metadata.post_tokens} after.` : '.')
         )
         return
@@ -453,10 +471,33 @@ export class ClaudeAgentEngine implements Engine {
     }
   }
 
+  /** What the lane has changed so far. Where git cannot say, as in a folder without it, Claude Code's own edits count. */
+  private changes(): Promise<string> {
+    const { edits } = this
+    return workdirDiff(this.workdir).then(
+      ({ patch }) => `${edits} ${patch}`,
+      () => `${edits}`
+    )
+  }
+
+  /** The window is full, and a summary begins. Another model than Claude may only read, until it is full again (FULL_IN_VAIN). */
+  private async onWindowFull(): Promise<void> {
+    const { turn } = this
+    if (!turn?.changes) return
+    const before = turn.changes
+    turn.changes = this.changes()
+    const changed = (await before) !== (await turn.changes)
+    turn.fullInVain = changed ? 0 : turn.fullInVain + 1
+    if (turn.fullInVain < FULL_IN_VAIN || turn !== this.turn || turn.interrupted || turn.ended) return
+    turn.ended = 'no_progress'
+    this.host.notice('warn', goesInCircles(this.served.contextWindow, this.profile.maxOutputTokens))
+    void this.q?.interrupt().catch(() => {})
+  }
+
   /** Claude Code would try ten times, longer apart each time. The key does not get better by that. */
   private onKeyRejected(baseUrl: string): void {
-    if (!this.turn || this.turn.keyRejected) return
-    this.turn.keyRejected = true
+    if (!this.turn || this.turn.ended) return
+    this.turn.ended = 'error'
     const { message, hint } = rejectedKey(baseUrl, apiKeyFor(this.profile))
     this.host.notice('error', `${message} ${hint}`)
     void this.q?.interrupt().catch(() => {})
@@ -498,6 +539,7 @@ export class ClaudeAgentEngine implements Engine {
         return
       }
       case 'content_block_delta': {
+        if (this.request) this.request.firstToken ??= Date.now()
         const target = event.index !== undefined ? this.blocks.get(event.index) : undefined
         const delta = event.delta
         if (!target || !delta) return
@@ -528,6 +570,8 @@ export class ClaudeAgentEngine implements Engine {
           this.turn.usage = addUsage(this.turn.usage, usage)
           this.turn.costUsd += costUsd
         }
+        const slower = this.speed?.add(usage.outputTokens, Date.now() - (this.request.firstToken ?? Date.now()))
+        if (slower) this.host.notice('warn', slower)
         this.request = null
         return
       }
@@ -580,13 +624,15 @@ export class ClaudeAgentEngine implements Engine {
       if (!itemId) continue
       this.openTools.delete(block.tool_use_id!)
       const denied = this.denied.has(block.tool_use_id!)
+      // The structured result (a diff for edits) belongs to a lone result.
+      const display = results.length === 1 ? displayFor(structured) : undefined
+      if (display) this.edits++
       this.host.patchItem(itemId, {
         status: denied ? 'denied' : block.is_error ? 'error' : 'done',
         result: resultText(block.content),
         isError: Boolean(block.is_error),
         permission: undefined,
-        // The structured result (a diff for edits) belongs to a lone result.
-        display: results.length === 1 ? displayFor(structured) : undefined
+        display
       })
     }
     if (results.length === 0) return
@@ -601,7 +647,7 @@ export class ClaudeAgentEngine implements Engine {
     const aborted = m.subtype === 'success' && this.profile.baseUrl ? abortIn(m.result) : ''
     const failed = m.subtype === 'success' && (m.is_error || aborted !== '')
     const atLimit = m.subtype === 'error_max_turns'
-    if (turn?.keyRejected) {
+    if (turn?.ended) {
       // It has been said.
     } else if (atLimit && !turn?.interrupted) {
       this.host.notice('warn', stoppedAfter(this.settings.maxStepsPerTurn))
@@ -634,7 +680,7 @@ export class ClaudeAgentEngine implements Engine {
           reasoningTokens: 0,
           costUsd: turn.costUsd,
           durationMs: Date.now() - turn.started,
-          stopReason: turn.keyRejected || failed ? 'error' : turn.interrupted ? 'interrupted' : atLimit ? 'max_steps' : (m.stop_reason ?? m.subtype)
+          stopReason: turn.ended ? turn.ended : failed ? 'error' : turn.interrupted ? 'interrupted' : atLimit ? 'max_steps' : (m.stop_reason ?? m.subtype)
         }
       : null
     this.finishTurn(stats)

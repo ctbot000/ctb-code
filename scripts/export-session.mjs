@@ -88,7 +88,7 @@ export function ownServers(settings, profiles) {
  * replacement], most specific first), and the plain `needles` that must not
  * be left anywhere afterwards.
  */
-export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email, servers = [] } = {}) {
+export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email, servers = [], profiles = [] } = {}) {
   if (email === undefined) {
     try {
       email = execFileSync('git', ['config', '--global', 'user.email'], { encoding: 'utf8' }).trim()
@@ -111,10 +111,15 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
     replacements.push([new RegExp(`\\b${escapeRegExp(user)}\\b`, 'g'), 'user'])
     needles.push(user)
   }
+  // A model called by its file, and what is made of that name: a profile's id, and a lane's folder.
+  for (const { label, model } of profiles) {
+    const folder = /^(\/.*\/)[^/]+\.gguf$/.exec(model)?.[1]
+    if (!folder) continue
+    replacements.push([folder, ''], [cutOff(folder), ''], [`${dashed(folder)}-`, ''], [laneSlug(label), laneSlug(label.replace(folder, ''))])
+    needles.push(folder, dashed(folder))
+  }
   for (const { name, url, apiKeyEnv } of servers) {
-    // A lane's folder and branch begin with the start of its name (slug in workspace.ts).
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)
-    for (const [text, replacement] of [[hostOf(url), 'own-server'], [apiKeyEnv, 'OWN_SERVER_KEY'], [name, 'Own server'], [slug, 'own-server']]) {
+    for (const [text, replacement] of [[hostOf(url), 'own-server'], [apiKeyEnv, 'OWN_SERVER_KEY'], [name, 'Own server'], [laneSlug(name), 'own-server']]) {
       if (!text) continue
       replacements.push([new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(text)}(?![A-Za-z0-9])`, 'g'), replacement])
       needles.push(text)
@@ -124,7 +129,17 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
 }
 
 /** Where a model's file lies on the computer that runs it: llama.cpp's server names the model so, in every piece of an answer. */
-const MODEL_FOLDER = /(^|")\/[^"\n]*\/(?=[^"/\n]+\.gguf("|$))/g
+const MODEL_FOLDER = /(^|[\s"'=(])\/(?:(?!\.gguf)[^"\n])*\/(?=[^"/\n]+\.gguf\b)/g
+
+/** A folder of which only one end is left, because the trace leaves out the middle of a long text (lane.ts). */
+function cutOff(folder) {
+  const ends = (pick) => Array.from({ length: folder.length - 3 }, (_, i) => escapeRegExp(pick(folder.length - 1 - i))).join('|')
+  return new RegExp(`(${ends((n) => folder.slice(0, n))})(?=\\n… \\[\\d+ characters not shown\\])|(?<=characters not shown\\] …\\n)(${ends((n) => folder.slice(-n))})`, 'g')
+}
+
+const dashed = (text) => text.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
+/** What a lane's folder and branch begin with: the start of its name (slug in workspace.ts). */
+const laneSlug = (name) => dashed(name.toLowerCase()).slice(0, 24).replace(/-$/, '')
 
 /** The first needle still in `text` (case ignored, slashes escaped or not), with some context, or null. */
 export function leftover(text, needles) {
@@ -196,8 +211,8 @@ function main() {
   const maxStepsPerTurn = settings.maxStepsPerTurn ?? 40 // the app's default (settings.ts)
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
-  const servers = ownServers(settings, saved.lanes.map((lane) => lane.snapshot.profile))
-  const { replacements, needles } = personalDetails({ servers })
+  const profiles = saved.lanes.map((lane) => lane.snapshot.profile)
+  const { replacements, needles } = personalDetails({ servers: ownServers(settings, profiles), profiles })
   const log = readTraceLog(traceLogPath(file))
   const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }, log), replacements))
   // Belt and braces: nothing personal may survive, not even inside a word.

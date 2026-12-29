@@ -18,6 +18,7 @@ export function SettingsView() {
   const settings = useStore((s) => s.settings)
   const setSettings = useStore((s) => s.setSettings)
   const setError = useStore((s) => s.setError)
+  const checkConnections = useStore((s) => s.checkConnections)
   const info = useStore((s) => s.info)
   const [found, setFound] = useState<Connections | null>(null)
   const [editing, setEditing] = useState<ModelProfile | null>(null)
@@ -25,7 +26,7 @@ export function SettingsView() {
 
   const refresh = () => {
     setFound(null)
-    void window.ctb.providerStatus().then(setFound)
+    void checkConnections().then(setFound)
   }
   useEffect(refresh, [])
 
@@ -391,6 +392,11 @@ function ProfileEditor({ profile, servers, runsOn, onCancel, onSave }: ProfileEd
           <input className={FIELD} type="number" step="0.01" value={draft.pricing?.output ?? 0} onChange={(e) => setDraft(withPrice(draft, 'output', Number(e.target.value)))} />
         </label>
         <p className="col-span-2 -mt-1.5 text-[12px] leading-snug text-muted">{priceNote(draft.pricing)}</p>
+        {draft.filledIn && serverAt(draft.baseUrl, servers) && (
+          <p className="col-span-2 -mt-1.5 text-[12px] leading-snug text-muted">
+            The window, the longest answer and the effort come from your server, and change when it says something else. One that you change here stays as you set it.
+          </p>
+        )}
         <label className="col-span-2">
           <span className="mb-1 block text-muted">Description</span>
           <input className={FIELD} value={draft.description} onChange={(e) => set('description', e.target.value)} />

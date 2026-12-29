@@ -22,6 +22,7 @@ export const WIDGET_NAMES = [
   'window-overflow',
   'memory-fit',
   'speed-limit',
+  'slow-computer',
   'time-split',
   'who-does-what',
   'loop-round',
