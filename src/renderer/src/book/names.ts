@@ -42,6 +42,7 @@ export const WIDGET_NAMES = [
   'thinking-stretches',
   'hand-count',
   'window-fill',
+  'long-result',
   'reread-map',
   'room-to-work',
   'next-step',
@@ -56,6 +57,7 @@ export const WIDGET_NAMES = [
   'type-or-set',
   'hidden-message',
   'bent-test',
+  'rule-in-words',
   'test-verdict'
 ] as const
 

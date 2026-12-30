@@ -160,7 +160,21 @@ subagent alone, and the main conversation goes on with what it has
 
 One thing is still different. CTB Code's loop tells the model how many requests
 are left. In Claude Code the turn just stops, and the model has no say in how
-it ends.
+it ends. The eighth run shows what that is worth. Muse-Glimmer-1.5-30B built the same
+game in both harnesses on one evening, under the same cap of 40:
+
+| | On CTB Code's loop | In Claude Code |
+|---|---|---|
+| Told when five were left | to open the two pages that it had changed, mend what does not work, and sum up | nothing |
+| What it did then | played both pages with a script | ran its tests for the first time, and mended what they found |
+| The end | its summary, with the 39th request | cut off after an `Edit`, with the 40th |
+| Pages opened | 6 times | never |
+| The game is on the project's lists | on all five | on none |
+| Its word on what is left | *"nothing pending"* | none |
+
+It is one turn of each, and in Claude Code Muse also had to read again what a summary had taken
+away. But there it was in the middle of its list when the turn was over, and nobody had told it
+that there was an end.
 
 And a cap on requests does not see everything. A lane can spend most of its time on
 summaries, which count for none. That has a stop of its own since the sixth run

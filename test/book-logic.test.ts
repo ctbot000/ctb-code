@@ -18,6 +18,8 @@ import {
   GLM,
   HAIKU,
   HAIKU_5,
+  HAIKU_8,
+  MUSE_8,
   MUSE_LANES,
   NOTES,
   ORNITH,
@@ -50,9 +52,11 @@ import { isRight, qwenConverter, rightFor, type Name } from '../src/renderer/src
 import { CHECKS, look, qwenGame, type GamePage } from '../src/renderer/src/book/logic/feedback'
 import { spanAt, spans, timeOf } from '../src/renderer/src/book/logic/harnesses'
 import { at, jsonLines, shows } from '../src/renderer/src/book/logic/json-lines'
+import { HAIKU_PAGE, MUSE_PAGE, pricesWith, waitsWith } from '../src/renderer/src/book/logic/long-result'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
 import { purpose, roundsOf } from '../src/renderer/src/book/logic/protocol'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
+import { byRule, HINT_TEST, RULE } from '../src/renderer/src/book/logic/rule'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
 import { judgeAnswers, readSlowly } from '../src/renderer/src/book/logic/speed'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
@@ -995,11 +999,11 @@ describe('the test runs of the recorded lanes', () => {
     expect(read(RUNS[3]!)!.signs).toEqual(['ℹ fail 1', '✖ failing tests:', '✖ test/ranking.test.js (131.112125ms)'])
     expect(read({ command: 'ls js | tail -5', exitCode: 0, output: '' })).toBeNull()
   })
-  it('failed 17 times, and nine of those commands ended with 0', () => {
+  it('failed 22 times, and twelve of those commands ended with 0', () => {
     const failed = commands.filter((run) => read(run)?.result === 'failed')
-    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(9)
-    // In one of the other nine it was sed that failed, before the tests. Six are Qwen's, of 30 December: it ran its test bare.
-    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, ...Array(8).fill(false)])
+    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(12)
+    // In one more it was sed that failed, before the tests. Six are Qwen's, of 30 December: it ran its test bare.
+    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, ...Array(10).fill(false)])
     expect(failed.filter(({ command }) => command === 'node js/fastadd.test.js')).toHaveLength(6)
   })
 })
@@ -1089,5 +1093,68 @@ describe('the test that was changed to fit', () => {
   it('is not right for every sum, even as first written: with a full last column, somebody writes 115 for 58 + 67', () => {
     expect(byHand(58, 67).columns.map(({ sum, write }) => [sum, write])).toEqual([[15, 5], [11, 11]])
     expect([byHand(58, 67).written, STANDS[0]!.missCarry(58, 67)]).toEqual([115, 15])
+  })
+})
+
+describe('one long result', () => {
+  const sum = (xs: number[]) => xs.reduce((total, x) => total + x, 0)
+  const cost = (chars: number) => sum(pricesWith(chars).map(({ total }) => total))
+
+  it('is the text of the test page, in both lanes', () => {
+    expect([HAIKU_PAGE, MUSE_PAGE]).toEqual([
+      { request: 26, chars: 39_899, tokens: 35_451 },
+      { request: 36, chars: 59_898, tokens: 28_230 }
+    ])
+    // No other page in the recorded lanes had nearly as much to say.
+    const folder = join(__dirname, '../docs/sessions')
+    const lengths = readdirSync(folder).flatMap((file) => {
+      const { session } = JSON.parse(readFileSync(join(folder, file), 'utf8')) as { session: SessionSnapshot }
+      return session.lanes.flatMap(({ items }) => items.flatMap((item) => (item.kind === 'tool' && item.name === 'OpenPage' ? [(item.result ?? '').length] : [])))
+    })
+    expect(lengths.toSorted((a, b) => b - a).slice(0, 3)).toEqual([59_898, 39_899, 3655])
+  })
+  it('costs Haiku what Claude Code says the turn cost', () => {
+    const rows = pricesWith(Infinity)
+    expect(cost(Infinity)).toBeCloseTo(HAIKU_8.turn.costUsd, 7)
+    expect(sum(rows.map(({ cached }) => cached)) / 0.01e-6).toBeCloseTo(HAIKU_8.turn.cacheRead, 3)
+    expect(rows.filter(({ long }) => long).map(({ n }) => n)).toEqual([26])
+    expect([rows.at(-1)!.total, rows.at(-1)!.total / cost(Infinity)].map((x) => x.toFixed(3))).toEqual(['0.042', '0.453'])
+  })
+  it('would have cost far less if it were short, and more than it should at 8,000 characters', () => {
+    expect([1000, 3500, 4000, 8000].map((chars) => [cost(chars).toFixed(3), pricesWith(chars).at(-1)!.long > 0])).toEqual([
+      ['0.053', false],
+      ['0.053', false],
+      ['0.062', true],
+      ['0.065', true]
+    ])
+  })
+  it('keeps Muse reading for minutes', () => {
+    const at = (chars: number) => waitsWith(chars).find(({ n }) => n === 36)!
+    expect([Infinity, 8000, 1000].map((chars) => Math.round(at(chars).reading / 1000))).toEqual([280, 37, 5])
+    expect(sum(waitsWith(Infinity).map(({ reading, writing }) => reading + writing))).toBeLessThanOrEqual(MUSE_8.turn.ms)
+  })
+})
+
+describe('the rule on the page of Muse’s game', () => {
+  const { session, diffs } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-30-addition-speed-game-2.json'), 'utf8')) as {
+    session: SessionSnapshot
+    diffs: Record<string, { patch: string }>
+  }
+  const work = diffs[session.lanes[3]!.id]!.patch
+
+  it('stands there word for word, and in the hint, whose test asks for one word of it', () => {
+    expect(work.replace(/<\/?b>/g, '')).toContain(RULE.before + RULE.digit.tens + RULE.after)
+    expect(work).toContain(`'일의 자리부터 더해요. 10이 넘으면 ${RULE.digit.tens} 자리 수만 쓰고 1을 십의 자리에 올림해요.'`)
+    expect(work).toContain(HINT_TEST)
+  })
+  it('gives the wrong sum whenever something is carried, but for a column that makes 11', () => {
+    expect([byRule(47, 38, 'tens').written, byRule(58, 67, 'tens').written, byRule(47, 34, 'tens').written]).toEqual([81, 111, 81])
+    for (let a = 0; a < 500; a += 7) {
+      for (let b = 0; b < 500; b += 11) {
+        expect(byRule(a, b, 'ones').written, `${a} + ${b}`).toBe(a + b)
+        const { columns, written } = byRule(a, b, 'tens')
+        expect(written === a + b, `${a} + ${b}`).toBe(columns.every(({ sum }) => sum < 10 || sum === 11))
+      }
+    }
   })
 })

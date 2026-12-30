@@ -84,8 +84,8 @@ first token where the draw goes differently. In an agent, one different
 token early on can mean another file read, and everything after it
 changes. One run is one sample. The [scorecard](scorecard.md)
 scores each lane on one run, so a 4 or a 1 there says what happened, not
-what always happens. [Four runs of one
-model](comparing-models.md#one-model-four-runs) show how far apart they can be.
+what always happens. [Five runs of one
+model](comparing-models.md#one-model-five-runs) show how far apart they can be.
 
 On a hosted service, even a temperature of 0 does not make a run
 repeatable. Your request is computed together with other people's, and the
@@ -112,8 +112,14 @@ for the word outside the turn, it was right 12 times out of 12, and four of thos
 were to mend that very line. But with the turn's prompt in front of it, sent
 again five times, it wrote the title twice, and both had the slip.
 
-So when an agent makes one slip over and over, another try helps little. A new
-session may, since none of the old tries are in its prompt.
+In the eighth run it happened to Qwen again. In a Korean comment it had written *them* in
+Chinese, 它们. It saw that, and wrote the line anew in three requests, each time with the Chinese
+word in it. Then it tried one version after the other in a single script, 24 of them. In 21 the
+word was Chinese, and in two it was English. The last one leaves that half of the sentence out,
+and is clean. Slips like this one took ten of the turn's 40 requests.
+
+So when an agent makes one slip over and over, another try helps little. Saying it without
+that word helps. So may a new session, since none of the old tries are in its prompt.
 
 ## How an answer ends
 

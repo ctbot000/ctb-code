@@ -54,6 +54,32 @@ up. In a small window they have to go, and what the model wrote takes their
 place. Your own words are there every time, too small to see.
 ```
 
+## One long result
+
+Most results are short, and now and then one is not. In the eighth run two lanes opened the
+project's test page, to see whether all of its tests pass. The first line says so. The rest of
+the page names every test, a thousand of them and more.
+
+```widget long-result
+Two turns that opened the project's test page. Cut the page's text, and see what the next
+request costs Haiku, or how long it takes Muse.
+```
+
+Haiku got 39,899 characters, as many as a result may have in its lane. They came to 35,451
+tokens, and the prompt grew from 96,593 tokens to 132,325. That it had to read them is the
+smaller part of the price. Over 100,000 tokens, everything in a request costs five times as
+much: the new text, what comes from the cache, and the answer. So this one request, the last of
+the turn, cost $0.042. The 25 before it cost $0.051 together. With 3,500 characters of that page
+the prompt would have stayed under the mark, and the whole turn would have cost $0.053.
+
+Muse runs on a computer of our own, and pays in time. It had written a script to get two numbers
+from the page, and the script returned them, in one line. The page's text came along, 59,898
+characters, and Muse read for 4 minutes and 40 seconds before it could go on.
+
+The cap on a result did what it is for, and kept the window from running over. But a result can
+fit the window and still be much longer than it is worth. In all the lanes that we have recorded,
+a model has opened a page 23 times. The other 21 texts have 753 to 3,655 characters.
+
 ## How full is it?
 
 Only the model's server can say, and only afterwards: each answer comes with

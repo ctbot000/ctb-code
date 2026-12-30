@@ -276,8 +276,16 @@ describe('the tests that failed', () => {
         mkdirSync(cwd)
       }
     }
-    // GLM's needed a package that was missing. Haiku said of its own that it had failed before, too. Qwen was out of requests.
-    expect(left).toEqual(['2026-12-16 test/e2e.test.js', '2026-12-28 js/korean-number.test.js', '2026-12-30 js/fastadd.test.js'])
+    expect(left).toEqual([
+      // It needed a package that was missing.
+      '2026-12-16 test/e2e.test.js',
+      // It runs in a browser only, and has failed in Node all along, as Haiku said, and Muse.
+      '2026-12-28 js/korean-number.test.js',
+      '2026-12-30 js/korean-number.test.js',
+      // Muse was cut off right after it had mended the cause, and Qwen before it had found it.
+      '2026-12-30 js/addspeed.test.js',
+      '2026-12-30 js/fastadd.test.js'
+    ])
   })
 })
 

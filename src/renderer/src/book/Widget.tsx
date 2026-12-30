@@ -41,6 +41,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'thinking-stretches': lazy(() => import('./widgets/ThinkingStretches')),
   'hand-count': lazy(() => import('./widgets/HandCount')),
   'window-fill': lazy(() => import('./widgets/WindowFill')),
+  'long-result': lazy(() => import('./widgets/LongResult')),
   'reread-map': lazy(() => import('./widgets/RereadMap')),
   'room-to-work': lazy(() => import('./widgets/RoomToWork')),
   'next-step': lazy(() => import('./widgets/NextStep')),
@@ -55,6 +56,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'type-or-set': lazy(() => import('./widgets/TypeOrSet')),
   'hidden-message': lazy(() => import('./widgets/HiddenMessage')),
   'bent-test': lazy(() => import('./widgets/BentTest')),
+  'rule-in-words': lazy(() => import('./widgets/RuleInWords')),
   'test-verdict': lazy(() => import('./widgets/TestVerdict'))
 }
 

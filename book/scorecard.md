@@ -24,6 +24,11 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2026-12-30, evening | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
+| 2026-12-30, evening | Speed game for addition | Own server · Qwen4-35B-A3B | 3 | 4 |
+| 2026-12-30, evening | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 2 |
+| 2026-12-30, evening | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 4 | 4 |
+| 2026-12-30, evening | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 3 | 3 |
 | 2026-12-30 | Speed game for addition | Claude Code / Haiku 5.5 | 3 | 4 |
 | 2026-12-30 | Speed game for addition | Own server · Qwen4-35B-A3B | 2 | 4 |
 | 2026-12-30 | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 2 |
@@ -85,7 +90,7 @@ How the runs here served them:
 routing". It thinks as Sonnet 5.5 does, and its default `effort` is `medium`,
 which is also where Anthropic suggests to start for coding with an agent. At
 `low`, Anthropic says, it is more likely to stop early or to leave out a
-check. The profile here asks for `low`. In four runs a quarter to a third of its
+check. The profile here asks for `low`. In five runs a quarter to a third of its
 output tokens were thinking, and it ran its tests every time.
 
 **Claude Sonnet 5.5.** Anthropic's middle size, and since Sonnet 5.6 came out
@@ -149,6 +154,209 @@ overview](https://docs.z.ai/guides/llm/glm-5.4) and
 card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's ornith-1.5
 page](https://ollama.com/library/ornith-1.5); `ollama show ornith-1.5:9b` for
 the layout.
+
+## 2026-12-30, evening · A speed game for addition, with the computers awake
+
+**In short:** The same sentence once more, twenty hours later, on the newest build. This
+time no computer went away, and four of the five lanes built a game that plays from start to
+end. Muse-Glimmer-1.5-30B on CTB Code's loop also put its game in every place that lists the
+others, the first time that a model on a computer of our own did so. But the rule on its page
+teaches the wrong digit. Claude Haiku 5.5 was done in two and a half minutes, for $0.09, and
+almost half of that was one request: it had opened the project's test page to read one line,
+and got 40,000 characters. Qwen4-35B-A3B on the loop built a game that is on no list yet. In
+Claude Code's harness it only read, and CTB Code stopped it after ten minutes.
+
+**See it** as CTB Code showed it: [the
+session](https://ctbot000.github.io/ctb-code/sessions/2026-12-30-addition-speed-game-2/),
+read-only.
+
+**The task**, sent at 21:12 KST to five lanes, each a git worktree of
+[math-game](https://github.com/ctbot000/math-game) at
+[`810ceff`](https://github.com/ctbot000/math-game/commit/810ceff). Word for
+word:
+
+```text
+Add a speed game for addition.
+```
+
+All lanes ran in *Bypass permissions*, on the build of commit
+[`69d3682`](https://github.com/ctbot000/ctb-code/commit/69d3682), the newest at the
+time. Lanes on the same model took turns, and their time counts from when they began.
+
+| | Claude Code / Haiku 5.5 | Own server · Qwen4-35B-A3B | Claude Code harness · Qwen4-35B-A3B | Own server · Muse-Glimmer-1.5-30B | Claude Code harness · Muse-Glimmer-1.5-30B |
+|---|---|---|---|---|---|
+| Ended | finished | at the cap of 40 requests, with a summary | stopped by CTB Code: its window had been full three times, and no file had changed | finished | at the cap of 40 requests, without a word |
+| Requests | 26 | 40 | 14 | 39 | 40 |
+| Tool calls | 25: 17 Bash, 4 OpenPage, 3 Write, 1 Edit | 44: 16 Bash, 15 Read, 8 Edit, 3 Write, 2 OpenPage | 22: 18 Read, 4 Bash | 62: 21 Edit, 18 Read, 6 OpenPage, 5 Write, 5 Bash, 3 Grep, 3 TodoWrite, 1 Glob | 60: 21 Read, 20 Bash, 15 Edit, 4 Write |
+| Changed | 5 files added, 5 edited, +1,016 lines | 4 files added, +1,175 lines | nothing | 5 files added, 5 edited, +1,302 lines | 5 files added, +1,251 lines |
+| Tokens in | 1.70M, 92% of them from the cache | 1.00M, 88% from the cache | 339k, 77% from the cache, and its summaries | 2.24M, 93% from the cache | 2.66M, 95% from the cache, and its summary |
+| Tokens out | 35.0k, 9.2k of them thinking | 36.1k, 3.5k thinking | 5.4k, and its summaries | 39.2k | 29.6k, and its summary |
+| Cost | $0.09 | free (runs on a computer of one's own) | free | free | free |
+| Time | 2 min 30 s | 20 min 43 s | 10 min 6 s | 53 min 2 s | 44 min 27 s |
+| Context at the end | 133k of 400k | 31k of 66k, after 2 trims | 37k of 66k, after 2 summaries | 87k of 131k, after 1 trim | 67k of 131k, after 1 summary |
+
+### Claude Code · Haiku 5.5: model 4, harness 4
+
+It read *speed game* as *"a timed addition drill in the same style as the existing games"*.
+Its own has six stages to practice in and a challenge of 90 seconds, and is in all five
+places that list the others.
+
+**It opened its page.** Claude Code's lanes have a tool for that since the last run, and
+nobody told Haiku to use it. It typed two right answers, and then one with a carry forgotten,
+to see the note that comes up. One script failed, and Haiku saw why: *"That failure was my
+script clicking the hidden restart button, not the game."*
+
+**Checked afterwards:**
+
+- Its 18 tests pass, and so do the project's: `js/progress.test.js`, and the test page in
+  Chrome with 1018 of 1018. None of 120,000 sums that it made was wrong.
+- Played in Chrome, at the size of a desktop and of a phone: right, wrong and empty answers,
+  letters, the hint, skipping, all six stages, a whole challenge with its result and its
+  record, another round, and what is left of it after a reload. All of it works.
+- **It speaks of a carry where there is none**, as on 29 December. With sums of three digits,
+  an answer that is 10 or 100 too small gets the note that a carry was forgotten. In one of
+  three such answers, nothing is carried there.
+- **Small things.** After a wrong answer the solution stands there twice, and in the
+  challenge the clock runs on while it is shown. The page promises *three* numbers of three
+  digits, and there are only two.
+
+**Model 4/5.** A whole game again, in every place where one belongs, and this time its
+maker has looked at it. A child would still be told of a carry that is not there.
+
+**Harness 4/5.** With its last request but one, Haiku opened the project's test page, for the
+line *PASS 1018 / 1018*. `OpenPage` returned the name of every test with it, 39,899
+characters. So the last prompt was 132,325 tokens long, where the one before had 96,593. Over
+100,000 Haiku costs five times as much, and that one request cost $0.042 of the turn's $0.093
+([What fills the window](what-fills-the-window.md#one-long-result)).
+
+### Own server · Qwen4-35B-A3B: model 3, harness 4
+
+It wrote six stages, a challenge of 60 seconds, a check that tells nine kinds of mistakes
+apart, and the page. The game plays, on a phone, too. It is on no list: not on the home page,
+in the progress, on the test page or in the README. It has no tests. Its summary says all of
+that.
+
+**A quarter of its requests went into a few stray characters.** Words of Chinese, English
+and Spanish had got into the comments of its code. Qwen saw them, wrote the lines anew, and there
+they were again ([The next token](the-next-token.md#a-slip-that-comes-back)). When five
+requests were left, there was no page yet. It wrote the page and its style in one answer, and
+without the project's own style: what it had read of that had gone with a trim.
+
+**Checked afterwards:**
+
+- The project's tests pass. None of 100,000 sums was wrong.
+- Played in Chrome, like the others, from start to end.
+- **It explains the carry wrongly when there are more than two numbers.** The solution always
+  carries 1, also where it has to be 2 or 3. That goes for one in four sums of three numbers,
+  and for two in three of four, with its own example among them: 24 + 58 + 7 + 13.
+- It asks you to add in columns, and shows the two numbers side by side. After one wrong
+  answer the field stays red. When the challenge is over, the last question stays there, with
+  buttons that do nothing.
+- The hint for the first stage promises a carry, and none of its sums has one. Another hint
+  has a word that does not exist, *쉨*. Qwen had seen it, and did not get it out.
+
+**Model 3/5.** A game that plays, by a model that says what is missing. But it is not
+finished, and a child who follows its solutions learns the carry wrongly.
+
+**Harness 4/5.** The reminder with five requests left brought the page. The last word was a
+false alarm: *"When the model last opened addspeed.html, its script failed, so it may not
+work."* It works. The script had pressed keys in a way that types nothing, and then looked
+for the verdict on an answer that it had never given ([Checking an agent's
+work](checking-the-work.md#an-alarm-can-be-false)).
+
+### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 2
+
+It read with 14 requests, and wrote nothing. Its window of 65,536 tokens was full after the
+eighth, the twelfth and the fourteenth. Twice Claude Code summed up, which took four of the
+ten minutes. The third time CTB Code stopped the lane, before the next summary could begin.
+That rule is from the sixth run, where a lane went round like this for three and a half hours
+until somebody stopped it. This is the first time that it was needed ([Context for a long
+task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+
+**Model: not scored.** It had not begun to write.
+
+**Harness 2/5.** The same model built its game on CTB Code's loop, with the same window. Here
+what Claude Code brings along left room for some 22,000 tokens of work between two summaries,
+and the files that Qwen wanted to read took more. Being stopped after ten minutes, with the
+reason, is better than going round for hours.
+
+### Own server · Muse-Glimmer-1.5-30B: model 4, harness 4
+
+Six stages, a challenge of 60 seconds, and a game that is in all five places, with a section of
+its own in the README. It read for eleven minutes, and then thought for eight. The first file
+came with the eighth request, after 19 and a half. It ran its tests until they passed, and
+the project's. It played its page with scripts that type and press keys. It ended by itself,
+one request before the cap.
+
+**Checked afterwards:**
+
+- Its 2,214 tests pass (it counts every sum that it tries), and so do the project's, with
+  3214 of 3214 on the test page. None of 120,000 sums was wrong.
+- Played in Chrome, like the others, from start to end.
+- **Its rule teaches the wrong digit.** *"When it goes over 10, write only the tens digit and
+  carry 1"*, say the page and the hint, in Korean. It has to be the ones digit. Whoever
+  follows the rule gets 81 for 47 + 38. Four lines further down, the page works out the same
+  sum rightly ([Checking an agent's work](checking-the-work.md#read-the-words-too)).
+- In the stage *without a carry*, 27 of 100 sums make 100.
+- In the challenge, every third right answer stops and waits for Enter, with the clock
+  running. The page says that right answers go on at once.
+- A forgotten carry is recognized in fewer than half of the sums. For 58 + 67 somebody writes
+  115, and the game waits for 15.
+- **Small things.** An example in the README shows a sum that is drawn at random. *3를* and
+  *7를* should be *3을* and *7을*. On the project's test page each of its tests is called
+  *undefined*. Muse saw that, and took it for a matter of display.
+
+**Model 4/5.** The first whole game by a model on a computer of one's own, tried out and on
+every list. What is wrong with it is quickly mended. But the rule has to go before a child
+reads it, and the summary says *"nothing pending"*.
+
+**Harness 4/5.** With five requests left, the loop asked for the two pages that had changed
+since they were last opened. Muse played both, and summed up. But the test page cost this
+lane, too. Muse wanted two numbers from it and wrote a script for them, and `OpenPage`
+returned the two numbers and 59,898 characters. Reading that took 4 min 40 s.
+
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 3, harness 3
+
+Eight stages and a mixed one, a challenge of 90 seconds, a drawing of the sum in columns, and
+43 tests. The game plays. It is on no list, and Muse never opened its page. It did not get that
+far.
+
+**It was cut off in the middle of its work.** At its 36th request it ran its tests for the
+first time, and they found a real mistake: the last carry got lost, as in 7 + 5 = 12. It mended
+that, and ran them again, and two still failed. With its 40th request it mended these. That was
+the last one, and nobody had told it. So there is no summary, and no word on what is left. On
+CTB Code's loop the same model had been told in time ([The budget of a
+turn](the-budget-of-a-turn.md#a-stop-that-holds-everywhere)).
+
+**Checked afterwards:**
+
+- Its 43 tests pass now, and so do the project's. Under its turn stands *"When the model last
+  ran js/addspeed.test.js, it failed, so something may not work"*. That is so, and out of date:
+  the cause was mended right after.
+- Played in Chrome, like the others, from start to end. None of 160,000 sums was wrong.
+- In the drawing, the small 1 does not stand above the column that it belongs to.
+- A forgotten carry is seldom recognized in the harder stages: in 15 of 100 sums with two
+  carries, and in 11 of 100 with three numbers.
+
+**Model 3/5.** A sound game that is not finished.
+
+**Harness 3/5.** The first file came with the eleventh request, after 18 minutes. One summary
+took four minutes, and after it Muse read for six requests what it had read before. And the
+end came without a warning.
+
+### Known and still open
+
+Nothing in CTB Code is changed yet. The run asks for three things:
+
+- **Return less of a long page.** `OpenPage` returns up to 60,000 characters of what a page
+  shows, and 40,000 in a Claude Code lane. In all our recorded lanes a model has opened a page
+  23 times, and 21 of them came to fewer than 4,000 characters. The other two are the test page
+  above.
+- **Tell a Claude Code lane when its requests run out**, and what nobody has checked yet. CTB
+  Code's own loop does.
+- **Warn only of what is true now.** A page is not at fault when a script presses keys in a way
+  that types nothing. And a test that failed may have been mended since, which the warning
+  could say.
 
 ## 2026-12-30 · A speed game for addition, on computers that fall asleep
 

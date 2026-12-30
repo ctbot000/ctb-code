@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
 import type { AppSettings, ModelProfile, SessionSnapshot, TranscriptItem } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
@@ -57,7 +57,9 @@ const result = (more: object = {}) => ({
   ...more
 })
 
-const plain: Workdir = { path: tmpdir(), isolation: 'shared', isGitRepo: false }
+// A folder of its own: the tests that run beside these keep files in the one for all, and take them away again.
+const plain: Workdir = { path: mkdtempSync(join(tmpdir(), 'ctb-sdk-')), isolation: 'shared', isGitRepo: false }
+afterAll(() => rmSync(plain.path, { recursive: true }))
 
 async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, workdir = plain) {
   says = generator

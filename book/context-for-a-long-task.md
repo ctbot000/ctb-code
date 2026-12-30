@@ -82,22 +82,23 @@ return a tenth of the window, whatever its size, so twice the window is full
 after about as many of them.
 
 Five days later the same thing showed with another model. Muse-Glimmer-1.5-30B got the
-same sentence on two days in a row, the second time with four times the window:
+same sentence three times in two days, and from the second time on it had four times the window:
 
-| | 29 December | 30 December |
-|---|---|---|
-| Window | 32,768 tokens | 131,072 tokens |
-| Read with the first files it opened | 15,600 tokens, of four files | 31,200 tokens, of three |
-| Files read by the first `Write` | 6 | 12, and there was none |
-| The prompt by then | 25,384 tokens | 73,143 tokens |
-| The time by then | 2 min 38 s | 10 min 26 s |
+| | 29 December | 30 December | 30 December, evening |
+|---|---|---|---|
+| Window | 32,768 tokens | 131,072 tokens | 131,072 tokens |
+| Read with the first files it opened | 15,600 tokens, of four files | 31,200 tokens, of three | 31,400 tokens, of three |
+| Files read by the first `Write` | 6 | 12, and there was none | 13 |
+| The prompt by then | 25,384 tokens | 73,143 tokens | 78,040 tokens |
+| The time by then | 2 min 38 s | 10 min 26 s | 19 min 36 s |
 
 In the small window it had to begin, and in the large one there was always room for one
-more file. It was one turn each, and with a little less thinking the second time, so this
-proves nothing. But on a computer of your own, reading takes time: this one reads 100 to
-150 tokens a second, and nine of the ten minutes went into that. Then the [computer fell
-asleep](a-model-on-your-computer.md#when-the-computer-falls-asleep), and there was no file
-yet.
+more file. These are single turns, and with a little less thinking from the second time on, so
+this proves nothing. But on a computer of your own, reading takes time: this one reads 100 to
+150 tokens a second, and nine of the ten minutes went into that the second time. Then the
+[computer fell asleep](a-model-on-your-computer.md#when-the-computer-falls-asleep), and there
+was no file yet. The third time it stayed awake. Muse read for eleven minutes, planned for
+eight, and then wrote a whole game, with a single trim on the way.
 
 The turn can be replayed under other rules, with the model's answers as they
 were. With the rules of the run, the replay makes the run's 15 trims, at the
@@ -559,6 +560,12 @@ filled their window in Claude Code, so it is little more than a guess. None of t
 had changed a file by the third time, and two never did. This rule would have
 stopped the one of the fifth run after 15 of its 142 minutes, and this one after 31.
 It was stopped by hand after 207.
+
+In the eighth run the rule was needed for the first time. Qwen4-35B-A3B had the addition game to
+build in Claude Code, in a window of 65,536 tokens. That was full after 8 requests, after 12 and
+after 14, with not a line written, and the lane stopped after ten minutes. On CTB Code's loop the
+same model built its game in the same window. And the rule kept out of the way of Muse, which
+filled its larger window once that evening, and had begun to write long before.
 
 What would have helped more is room. Claude Code sums up when it has less left than
 an answer and 13,000 tokens take

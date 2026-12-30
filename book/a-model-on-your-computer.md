@@ -248,6 +248,30 @@ answers from one turn:
 Code is easier to guess than thoughts. So a model that thinks less is done sooner
 for two reasons: it writes less, and it writes faster.
 
+## Why one takes longer
+
+In the eighth run both models built the same game on CTB Code's loop, on the same evening, each
+on its own computer. They had about the same amount of work:
+
+| | Qwen4-35B-A3B | Muse-Glimmer-1.5-30B |
+|---|---|---|
+| Requests | 40 | 39 |
+| Tokens written | 36,090 | 39,214 |
+| Writing them | 11 min 15 s, 53 tokens a second | 29 min 42 s, 22 tokens a second |
+| Waiting for the first token, all requests together | 9 min 24 s | 23 min 3 s |
+| Reading speed, where more than 5,000 tokens were new | some 310 tokens a second | some 130 tokens a second |
+| The whole turn | 20 min 43 s | 53 min 2 s |
+
+Muse is the smaller of the two, and took two and a half times as long. How many parameters a model
+has says little about its speed. What counts is how many of them work on each token: 3 billion of
+Qwen's 35, and all 27.9 billion of Muse's. Guessing ahead makes up for some of that, and least of
+all when Muse thinks. Its longest thought, right before the first file, came at some 15 tokens a
+second and took eight minutes. Its files came at 23 to 32.
+
+The two computers are not the same, so part of the difference may be theirs. And the slower one was
+not the worse one: Muse's game is on every list of the project, and Qwen's is on none ([the
+scorecard](scorecard.md)).
+
 ## What a server says of itself
 
 CTB Code needs a server's address, and a key if the server wants one. The rest it

@@ -88,7 +88,7 @@ export function ownServers(settings, profiles) {
  * replacement], most specific first), and the plain `needles` that must not
  * be left anywhere afterwards.
  */
-export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email, servers = [], profiles = [] } = {}) {
+export function personalDetails({ home = homedir(), user = userInfo().username, host = hostname(), email, servers = [], profiles = [], folders = [] } = {}) {
   if (email === undefined) {
     try {
       email = execFileSync('git', ['config', '--global', 'user.email'], { encoding: 'utf8' }).trim()
@@ -112,10 +112,9 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
     needles.push(user)
   }
   // A model called by its file, and what is made of that name: a profile's id, and a lane's folder.
-  for (const { label, model } of profiles) {
-    const folder = /^(\/.*\/)[^/]+\.gguf$/.exec(model)?.[1]
-    if (!folder) continue
-    replacements.push([folder, ''], [cutOff(folder), ''], [`${dashed(folder)}-`, ''], [laneSlug(label), laneSlug(label.replace(folder, ''))])
+  for (const folder of folders) {
+    replacements.push([folder, ''], [cutOff(folder), ''], [`${dashed(folder)}-`, ''])
+    for (const { label } of profiles) if (label.includes(folder)) replacements.push([laneSlug(label), laneSlug(label.replace(folder, ''))])
     needles.push(folder, dashed(folder))
   }
   for (const { name, url, apiKeyEnv } of servers) {
@@ -131,10 +130,16 @@ export function personalDetails({ home = homedir(), user = userInfo().username, 
 /** Where a model's file lies on the computer that runs it: llama.cpp's server names the model so, in every piece of an answer. */
 const MODEL_FOLDER = /(^|[\s"'=(])\/(?:(?!\.gguf)[^"\n])*\/(?=[^"/\n]+\.gguf\b)/g
 
-/** A folder of which only one end is left, because the trace leaves out the middle of a long text (lane.ts). */
+/** The folders with models' files that a recording names. A profile may have only the model's own name: then they are in the server's answers. */
+export function modelFolders(text) {
+  return [...new Set([...text.matchAll(MODEL_FOLDER)].map(([found, before]) => found.slice(before.length)))]
+}
+
+/** A folder of which only one end is left, because the trace leaves out the middle of a long text, or its end (lane.ts). */
 function cutOff(folder) {
   const ends = (pick) => Array.from({ length: folder.length - 3 }, (_, i) => escapeRegExp(pick(folder.length - 1 - i))).join('|')
-  return new RegExp(`(${ends((n) => folder.slice(0, n))})(?=\\n… \\[\\d+ characters not shown\\])|(?<=characters not shown\\] …\\n)(${ends((n) => folder.slice(-n))})`, 'g')
+  const start = `(?:${ends((n) => folder.slice(0, n))})`
+  return new RegExp(`${start}(?=\\n… \\[\\d+ characters not shown\\])|(?<="model":")${start}$|(?<=characters not shown\\] …\\n)(?:${ends((n) => folder.slice(-n))})`, 'g')
 }
 
 const dashed = (text) => text.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
@@ -212,9 +217,9 @@ function main() {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
   const profiles = saved.lanes.map((lane) => lane.snapshot.profile)
-  const { replacements, needles } = personalDetails({ servers: ownServers(settings, profiles), profiles })
-  const log = readTraceLog(traceLogPath(file))
-  const text = JSON.stringify(scrub(recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }, log), replacements))
+  const recording = recordingOf(saved, diffs, { version: pkg.version, maxStepsPerTurn }, readTraceLog(traceLogPath(file)))
+  const { replacements, needles } = personalDetails({ servers: ownServers(settings, profiles), profiles, folders: modelFolders(JSON.stringify(recording)) })
+  const text = JSON.stringify(scrub(recording, replacements))
   // Belt and braces: nothing personal may survive, not even inside a word.
   const left = leftover(text, needles)
   if (left) throw new Error(`A personal detail survived scrubbing: ${left}. Not writing the file.`)
