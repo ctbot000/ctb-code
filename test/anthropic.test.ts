@@ -71,3 +71,24 @@ describe('a call that Claude did not finish', () => {
     }
   })
 })
+
+describe('a connection that breaks', () => {
+  const ask = (fetch: typeof globalThis.fetch) =>
+    new AnthropicProvider('m', { baseURL: 'http://127.0.0.1:1', apiKey: 'test', fetch })
+      .stream({ system: '', messages: [], tools: [], maxTokens: 100, signal: new AbortController().signal }, { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} })
+      .catch((e: unknown) => e)
+
+  it('is worth another try, and says where', async () => {
+    const half = DONE.slice(0, DONE.indexOf('event: content_block_stop'))
+    const breaks = new ReadableStream({
+      start: (controller) => controller.enqueue(new TextEncoder().encode(half)),
+      // What undici says of it.
+      pull: (controller) => controller.error(new TypeError('terminated'))
+    })
+    expect(await ask(async () => new Response(breaks, { headers: { 'content-type': 'text/event-stream' } }))).toMatchObject({
+      message: 'The connection to http://127.0.0.1:1 broke in the middle of the answer.',
+      retryable: true
+    })
+    expect(await ask(async () => Promise.reject(new TypeError('fetch failed')))).toMatchObject({ message: 'Could not reach http://127.0.0.1:1.', retryable: true })
+  })
+})

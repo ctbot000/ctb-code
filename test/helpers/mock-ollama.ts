@@ -21,7 +21,9 @@ export interface MockModel {
 export async function startMockOllama(
   models: Record<string, MockModel>,
   version: unknown = { version: '0.40.22' },
-  answer: (body: Record<string, any>) => { content?: string; tool_calls?: unknown[] } = () => ({ content: 'Hello.' })
+  answer: (body: Record<string, any>) => { content?: string; tool_calls?: unknown[] } = () => ({ content: 'Hello.' }),
+  /** Its port, for one that comes back. */
+  at = 0
 ): Promise<MockOllama> {
   const requests: MockOllama['requests'] = []
   const server = createServer((req, res) => {
@@ -37,13 +39,14 @@ export async function startMockOllama(
         const { capabilities = ['completion', 'tools'], maxContext = 262144, parameters } = model
         return reply(200, { capabilities, parameters, model_info: { 'general.architecture': 'qwen35', 'qwen35.context_length': maxContext } })
       }
+      if (req.url === '/v1/models') return reply(200, { data: Object.keys(models).map((id) => ({ id })) })
       requests.push({ path: req.url!, body })
       if (req.url === '/api/create') return reply(200, { status: 'success' })
       if (req.url === '/api/chat') return reply(200, { model: body.model, message: { role: 'assistant', content: '', ...answer(body) }, done: true, done_reason: 'stop', prompt_eval_count: 900, eval_count: 3 })
       return reply(404, { error: 'not found' })
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => server.listen(at, '127.0.0.1', resolve))
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests,

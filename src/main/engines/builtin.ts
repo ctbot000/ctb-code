@@ -5,8 +5,9 @@ import { PermissionGate } from '../agent/permissions'
 import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
 import { openPage } from '../open-page'
-import { writingSpeedOf } from '../providers/local-server'
+import { ownServer, writingSpeedOf } from '../providers/local-server'
 import { createProvider, isZai } from '../providers/registry'
+import { ServerWatch } from '../providers/server-watch'
 import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
 import { openPageTool } from '../tools/page'
@@ -50,6 +51,7 @@ export class BuiltinEngine implements Engine {
       response: (request, response) => engine?.traceResponse(request, response)
     }
     const provider = await createProvider(profile, settings, tap)
+    const server = ownServer(profile, settings)
     const gate = new PermissionGate(host.permissionMode)
     const env = toolEnv()
 
@@ -98,7 +100,8 @@ export class BuiltinEngine implements Engine {
         pricing: profile.pricing,
         env,
         canTrimHistory,
-        speed: writingSpeedOf(profile, settings)
+        speed: writingSpeedOf(profile, settings),
+        server: server && new ServerWatch(server, host)
       },
       loopHost
     )

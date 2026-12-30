@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { parseContents } from '../src/shared/book'
+import { startMockAnthropic } from '../test/helpers/mock-anthropic'
 import { startMockOllama } from '../test/helpers/mock-ollama'
 import { startMockOpenAI, type MockServer } from '../test/helpers/mock-openai'
 
@@ -29,7 +30,8 @@ test.beforeAll(async () => {
 
   app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, CTB_CODE_USER_DATA: join(root, 'user-data'), CTB_CODE_HOME: join(root, 'home') }
+    // Claude Code keeps its conversations here too, and finds no login of yours.
+    env: { ...process.env, CTB_CODE_USER_DATA: join(root, 'user-data'), CTB_CODE_HOME: join(root, 'home'), CLAUDE_CONFIG_DIR: join(root, 'claude') }
   })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1500, height: 950 })
@@ -386,6 +388,51 @@ test('a server of your own needs only its address, and runs a lane', async () =>
   await again.close()
   await page.evaluate("window.dispatchEvent(new Event('focus'))")
   await expect(off).toBeVisible()
+})
+
+test('a Claude Code lane waits for a server that goes away, and has a tool to open a page', async () => {
+  const mac = await startMockAnthropic(() => ({ text: 'Let me open the', breaks: true }))
+  try {
+    const workdir = await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const profile = { id: 'claude-code', label: 'Claude Code on the Mac', description: '', engine: 'claude-agent-sdk' as const, provider: 'anthropic' as const, model: 'mock-model', baseUrl: url, contextWindow: 200_000, maxOutputTokens: 8192 }
+        await window.ctb.setSettings({ ...settings, servers: [...settings.servers, { id: 'upstairs', name: 'Mac upstairs', url: url!, apiKeyEnv: '' }], profiles: [...settings.profiles, profile] })
+        const { lanes } = await window.ctb.createSession({ folder: folder!, title: 'Upstairs', profileIds: ['claude-code'], isolation: 'worktree', permissionMode: 'default' })
+        return lanes[0]!.workdir
+      },
+      [mac.url, repo]
+    )
+    writeFileSync(join(workdir, 'sum.html'), '<!doctype html><title>Sum</title><input id="a"><p id="say"></p><script>a.oninput = () => (say.textContent = a.value === "5" ? "Right!" : "Wrong.")</script>')
+    await page.getByText('Upstairs', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Does the page work?')
+    await composer.press('Enter')
+    await expect(page.getByText('Waiting for its server · Mac upstairs')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('This lane waits for it, and then goes on by itself.')).toBeVisible()
+    await page.screenshot({ path: 'test-results/02h-away.png' })
+  } finally {
+    await mac.close()
+  }
+
+  const answers = [
+    { text: 'Let me open the page.', call: { name: 'mcp__ctb-code__OpenPage', input: { file_path: 'sum.html', script: "await userEvent.type('#a', '5'); return document.querySelector('#say').textContent" } } },
+    { text: 'I typed the answer, and it works.' }
+  ]
+  const back = await startMockAnthropic((n) => answers[n - 1]!, Number(new URL(mac.url).port))
+  try {
+    await expect(page.getByText('I typed the answer, and it works.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(/^Mac upstairs is back after \d+ s\. The lane goes on\.$/)).toBeVisible()
+    await expect(page.getByText(/ of it waiting for its server/)).toBeVisible()
+    // It asked nobody for permission, and shows as it does in CTB Code's own loop.
+    await expect(page.getByText('OpenPage', { exact: true })).toBeVisible()
+    await expect(page.getByText('no errors', { exact: true })).toBeVisible()
+    await page.screenshot({ path: 'test-results/02i-back.png' })
+    const { content } = back.requests[1]!['messages'].findLast(({ role }: { role: string }) => role === 'user')
+    expect(JSON.stringify(content)).toMatch(/Opened sum\.html\. No errors\..*The script returned: Right!/)
+  } finally {
+    await back.close()
+  }
 })
 
 /** The book's list of chapters, and a chapter's button in it. */

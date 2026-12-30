@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import type { OpenedPage } from '@shared/types'
 import { displayPath, resolveInside } from './paths'
-import { clip, ToolError, type Tool } from './types'
+import { clip, ToolError, type Tool, type ToolContext, type ToolResult } from './types'
 
 // OpenPage: open a page of the project and say what a user would see.
 //
@@ -52,7 +52,12 @@ const PageInput = z.object({
 /** The most lines of one kind in a report. */
 const MOST = 10
 
-export function openPageTool(open: OpenPage): Tool<z.infer<typeof PageInput>> {
+export interface PageTool extends Tool<z.infer<typeof PageInput>> {
+  schema: typeof PageInput
+  run(input: z.infer<typeof PageInput>, ctx: Pick<ToolContext, 'cwd' | 'signal' | 'maxResultChars'>): Promise<ToolResult>
+}
+
+export function openPageTool(open: OpenPage): PageTool {
   return {
     name: 'OpenPage',
     kind: 'read',

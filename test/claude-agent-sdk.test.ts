@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
-import type { AppSettings, ModelProfile, SessionSnapshot } from '@shared/types'
+import type { AppSettings, ModelProfile, SessionSnapshot, TranscriptItem } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
 import type { LaneHost } from '../src/main/engines/types'
 import type { Workdir } from '../src/main/workspace'
@@ -50,7 +50,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const retries = (status: number) => ({ type: 'system', subtype: 'api_retry', error_status: status, attempt: 1, max_retries: 10, retry_delay_ms: 1000 })
+const event = (type: string, more: object = {}) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type, ...more } })
+const retries = (status: number | null) => ({ type: 'system', subtype: 'api_retry', error_status: status, attempt: 1, max_retries: 10, retry_delay_ms: 1000 })
 const result = (more: object = {}) => ({
   ...{ type: 'result', subtype: 'success', is_error: false, result: 'Done.', num_turns: 1, total_cost_usd: 0, duration_ms: 1, duration_api_ms: 1, stop_reason: 'end_turn' },
   ...more
@@ -64,13 +65,20 @@ async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, wo
   vi.stubEnv('ZAI_API_KEY', 'k')
   const notices: string[] = []
   const trace: { kind: string; title: string; summary?: string; data?: unknown }[] = []
-  const host = new Proxy({ notice: (_level: string, text: string) => notices.push(text), trace: (entry: (typeof trace)[number]) => trace.push(entry) } as unknown as LaneHost, {
-    get: (known, name) => (name in known ? known[name as keyof LaneHost] : () => undefined)
-  })
+  const items = new Map<string, TranscriptItem>()
+  const known = {
+    notice: (_level: string, text: string) => notices.push(text),
+    trace: (entry: (typeof trace)[number]) => trace.push(entry),
+    newId: () => `i${items.size}`,
+    addItem: (item: TranscriptItem) => items.set(item.id, item),
+    patchItem: (id: string, patch: object) => items.set(id, { ...items.get(id)!, ...patch } as TranscriptItem)
+  }
+  const host = new Proxy(known as unknown as LaneHost, { get: (_target, name) => (name in known ? known[name as keyof typeof known] : () => undefined) })
   const profile = { ...DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!, ...more }
-  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined)
+  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined, new AbortController().signal)
   const stats = await engine.send('Hello', new AbortController().signal)
-  return { notices, trace, stopReason: stats?.stopReason, url: profile.baseUrl }
+  await engine.dispose()
+  return { notices, trace, items: [...items.values()], stopReason: stats?.stopReason, url: profile.baseUrl }
 }
 
 it('ends the turn when another server rejects the key, instead of trying it ten times', async () => {
@@ -173,7 +181,6 @@ it('says when the model writes much slower than before, and does not count the t
   await once(server, 'listening')
   let now = 0
   vi.spyOn(Date, 'now').mockImplementation(() => now)
-  const event = (type: string, more: object = {}) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type, ...more } })
   const { notices } = await turn(async function* () {
     for (const seconds of [4, 4, 4, 20, 20]) {
       yield event('message_start', { message: { id: `m${now}` } })
@@ -278,4 +285,52 @@ it('says at the end which tests failed when they were last run', async () => {
   expect(await notices(piped, ran('npm test', 'ℹ pass 2\nℹ fail 0', { subagent: 'agent' }))).toEqual([])
   // You did not allow it, or stopped it: it ran no tests.
   expect(await notices(ran('npm test', "The user doesn't want to proceed with this tool use.", { failed: true }))).toEqual([])
+})
+
+describe('on a server of your own', () => {
+  /** One turn on a server that answers every request with this. */
+  async function onServer(status: number, body: object, generator: (ask: () => Promise<number>) => AsyncGenerator<object>) {
+    const server = createServer((_, res) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const { port } = server.address() as AddressInfo
+    const ask = async () => (await fetch(`${started.env!['ANTHROPIC_BASE_URL']}/v1/messages`, { method: 'POST', body: '{}' })).status
+    const said = await turn(() => generator(ask), { baseUrl: `http://127.0.0.1:${port}`, apiKeyEnv: undefined })
+    server.closeAllConnections()
+    server.close()
+    return { ...said, port }
+  }
+
+  it('goes through the relay, says what the server complains of, and says each error once', async () => {
+    const { notices, stopReason, port, trace } = await onServer(507, { error: { message: 'No memory left' } }, async function* (ask) {
+      yield retries(await ask())
+      // Claude Code says it as an answer, and as the result of the turn. It knows the relay only.
+      const words = `API Error: 507 No memory left. This is a server-side issue. Check your inference gateway (${new URL(started.env!['ANTHROPIC_BASE_URL']!).host}).`
+      yield { type: 'assistant', error: 'server_error', parent_tool_use_id: null, message: { id: 'm', content: [{ type: 'text', text: words }] } }
+      yield result({ is_error: true, result: words })
+    })
+    expect(notices).toEqual([
+      'API request failed (507: No memory left); Claude Code retries (1/10) in 1 s.',
+      `API Error: 507 No memory left. This is a server-side issue. Check your inference gateway (127.0.0.1:${port}).`
+    ])
+    expect(stopReason).toBe('error')
+    expect(started.env!['ANTHROPIC_BASE_URL']).not.toContain(String(port))
+    expect(started.env!['NO_PROXY']).toMatch(/(^|,)127\.0\.0\.1$/)
+    const { env } = trace.find(({ title }) => title.startsWith('query()'))!.data as { env: Record<string, string> }
+    expect(env['ANTHROPIC_BASE_URL']).toBe(`${started.env!['ANTHROPIC_BASE_URL']} (a relay to http://127.0.0.1:${port}, which keeps a request while that server is gone)`)
+  })
+
+  it('says that the connection broke, and leaves nothing as if it were still being written', async () => {
+    const { notices, items } = await onServer(404, {}, async function* () {
+      yield event('message_start', { message: { id: 'm1' } })
+      yield event('content_block_start', { index: 0, content_block: { type: 'text' } })
+      yield event('content_block_stop', { index: 0 })
+      yield event('content_block_start', { index: 1, content_block: { type: 'tool_use', id: 't1', name: 'Write' } })
+      yield retries(null)
+      yield event('message_start', { message: { id: 'm2' } })
+      yield event('content_block_start', { index: 0, content_block: { type: 'text' } })
+      yield result()
+    })
+    expect(notices).toEqual(['The connection to 127.0.0.1 broke; Claude Code retries (1/10) in 1 s.'])
+    expect(items.filter(({ kind }) => kind !== 'step')).toMatchObject([{ kind: 'assistant', streaming: false }, { name: 'Write', status: 'interrupted' }, { kind: 'assistant', streaming: false }])
+  })
 })

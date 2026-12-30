@@ -46,7 +46,9 @@ tab is divided the same way.
 
 Requests fail sometimes: a server is overloaded, a connection drops. The loop
 retries what is worth retrying, with a growing pause
-([`callModel`](../src/main/agent/loop.ts#private%20async%20callModel)).
+([`callModel`](../src/main/agent/loop.ts#private%20async%20callModel)). For a
+server of your own that is gone it waits, as long as it takes ([A model on your
+own computer](a-model-on-your-computer.md#a-lane-that-waits)).
 
 ## 4. Parse
 

@@ -36,6 +36,7 @@ import {
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import { PromptSize } from '@shared/prompt-size'
 import type { WritingSpeed } from '@shared/writing-speed'
+import type { ServerWatch } from '../providers/server-watch'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
 import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
 import { leftOut } from '../tools/files'
@@ -124,6 +125,8 @@ export interface LoopConfig {
   canTrimHistory: boolean
   /** Tells when a model on a server of your own has become slow. */
   speed?: WritingSpeed | null
+  /** Waits for such a server when it is gone. */
+  server?: ServerWatch | null
 }
 
 const SUMMARY_PROMPT =
@@ -214,6 +217,7 @@ export class AgentLoop {
       stopReason: ''
     }
     let turnUsage = emptyUsage()
+    const awayBefore = this.awayMs
     /** Answers in a row, up to the last one, that were cut off before they could do anything. */
     let cutOff = 0
     /** Whether the model may think before the next answer. */
@@ -225,12 +229,15 @@ export class AgentLoop {
     this.pages.startTurn()
     this.tests.startTurn()
     const asked = userText(prompt)
+    /** Whether that is part of the conversation yet. */
+    let told = false
 
     try {
-      await this.prepare()
+      await this.prepare(signal)
       // Between turns is the safe moment to shrink a long conversation.
       if (this.lastPromptTokens > this.config.contextWindow * 0.8) await this.compact(signal, 'auto')
       this.history.push(asked)
+      told = true
 
       for (let step = 1; ; step++) {
         if (step > this.config.maxSteps) {
@@ -393,6 +400,8 @@ export class AgentLoop {
         }
       }
       this.repairHistory()
+      // It ended before it began. Your next message may be a mere "continue".
+      if (!told) this.history.push(asked)
     } finally {
       this.step = 0
       this.host.setPhase('done')
@@ -409,12 +418,25 @@ export class AgentLoop {
     stats.cacheWriteTokens = turnUsage.cacheWriteTokens
     stats.reasoningTokens = turnUsage.reasoningTokens
     stats.durationMs = Date.now() - started
+    const awayMs = Math.round(this.awayMs - awayBefore)
+    if (awayMs) stats.awayMs = awayMs
     return stats
   }
 
-  private async prepare(): Promise<void> {
+  /** How long this lane has waited for its server so far. */
+  private get awayMs(): number {
+    return this.config.server?.awayMs ?? 0
+  }
+
+  /** Have the model's server do something. One of your own that is gone is waited for, and then does it again. */
+  private onServer<T>(work: () => Promise<T>, signal: AbortSignal, lost?: () => void): Promise<T> {
+    const { server } = this.config
+    return server ? server.patiently(work, signal, lost) : work()
+  }
+
+  private async prepare(signal: AbortSignal): Promise<void> {
     if (this.prepared) return
-    const notes = (await this.config.provider.prepare?.()) ?? []
+    const notes = await this.onServer(async () => (await this.config.provider.prepare?.()) ?? [], signal)
     this.prepared = true
     for (const note of notes) this.notice('info', note)
     const window = this.config.provider.contextWindow
@@ -444,7 +466,7 @@ export class AgentLoop {
     for (let attempt = 1; ; attempt++) {
       const chars = this.promptChars(request.system, request.messages)
       try {
-        const response = await this.config.provider.stream(request, sink)
+        const response = await this.onServer(() => this.config.provider.stream(request, sink), request.signal, () => sink.restart())
         this.size.counted(chars, promptTokensOf(response.usage))
         this.longest = Math.max(this.longest, this.size.tokens(chars))
         return response
@@ -489,26 +511,30 @@ export class AgentLoop {
     step: number
   ): Promise<{ response: ModelResponse; durationMs: number }> {
     for (let attempt = 0; ; attempt++) {
-      this.host.setPhase('request')
-      this.host.setStatus('requesting', `request #${step}`)
-      const view = new StreamView(
-        this.host,
-        (itemId) => this.streamedToolItems.push(itemId),
-        () => (this.streamedToolItems = [])
-      )
+      const asking = () => {
+        this.streamedToolItems = []
+        this.host.setPhase('request')
+        this.host.setStatus('requesting', `request #${step}`)
+      }
+      asking()
+      const view = new StreamView(this.host, (itemId) => this.streamedToolItems.push(itemId), asking)
       const started = performance.now()
+      const awayBefore = this.awayMs
       try {
         const response = await this.send(request, view)
         view.finish(response)
-        const durationMs = performance.now() - started
+        const ended = performance.now()
+        // While there is no server, the model takes no time.
+        const awayMs = this.awayMs - awayBefore
+        const durationMs = ended - started - awayMs
         this.host.trace({
           kind: 'note',
           step,
           title: `Streamed answer #${step} in ${Math.round(durationMs)} ms`,
-          summary: view.firstByteMs !== null ? `first token after ${Math.round(view.firstByteMs - started)} ms` : undefined,
+          summary: view.firstByteMs !== null ? `first token after ${Math.round(view.firstByteMs - started - awayMs)} ms` : undefined,
           durationMs
         })
-        const slower = view.firstByteMs !== null && this.config.speed?.add(response.usage.outputTokens, started + durationMs - view.firstByteMs)
+        const slower = view.firstByteMs !== null && this.config.speed?.add(response.usage.outputTokens, ended - view.firstByteMs)
         if (slower) this.notice('warn', slower)
         return { response, durationMs }
       } catch (error) {
@@ -518,7 +544,7 @@ export class AgentLoop {
         const retryable = error instanceof ProviderError ? error.retryable : isMalformedStream(error)
         if (!retryable || attempt >= 2) throw error
         const wait = 2000 * (attempt + 1)
-        this.notice('warn', `Request failed (${error instanceof Error ? error.message : String(error)}); retrying in ${wait / 1000} s.`)
+        this.notice('warn', `${asSentence(error)} Trying again in ${wait / 1000} s.`)
         await sleep(wait, undefined, { signal })
       }
     }
@@ -1036,6 +1062,7 @@ class StreamView implements StreamSink {
 
   restart(): void {
     this.abandon()
+    this.firstByteMs = null
     this.current = null
     this.opened.length = 0
     this.tools.clear()
@@ -1282,6 +1309,11 @@ export function announcesAction(text: string): boolean {
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'AbortError' || error.name === 'APIUserAbortError' || /aborted/i.test(error.message))
+}
+
+function asSentence(error: unknown): string {
+  const words = error instanceof ProviderError ? error.message : `Request failed: ${error instanceof Error ? error.message : String(error)}`
+  return /[.!?]$/.test(words) ? words : `${words}.`
 }
 
 /** A stream that ended mid-answer or with unparseable tool JSON is worth one more try. */

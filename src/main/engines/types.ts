@@ -30,6 +30,8 @@ export interface LaneHost {
   appendText(id: string, field: 'text' | 'inputPreview', text: string): void
   notice(level: 'info' | 'warn' | 'error', text: string): void
   setStatus(status: LaneStatus, detail?: string): void
+  /** The server that the lane waits for, or null when it waits no more. Until then this goes before any status. */
+  setAway(server: string | null): void
   setPhase(phase: LoopPhase): void
   trace(entry: Omit<TraceEntry, 'id' | 'seq' | 'at'>): void
   /** One model request finished: add its usage; contextUsed is how full the window was. */

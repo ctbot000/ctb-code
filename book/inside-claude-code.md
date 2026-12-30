@@ -65,7 +65,7 @@ message to see what it is for and what was in it.
 | Concern | Claude Code lanes | CTB Code lanes |
 |---|---|---|
 | The loop | inside the `claude` process | [loop.ts](../src/main/agent/loop.ts) |
-| Tools | Claude Code's ~25 | CTB Code's 8 |
+| Tools | Claude Code's ~25, and `OpenPage` | CTB Code's 8 |
 | System prompt | Claude Code's (`preset: "claude_code"`) | [system-prompt.ts](../src/main/agent/system-prompt.ts) |
 | Permission rules | Claude Code's settings and rules; it asks CTB Code only when they say *ask* | [permissions.ts](../src/main/agent/permissions.ts) |
 | Step mode | before tools only, through a `PreToolUse` hook | before requests and tools |
@@ -74,8 +74,9 @@ message to see what it is for and what was in it.
 
 That last row is the main limit: CTB Code sees the protocol, not Claude
 Code's own HTTP requests, so it cannot pause before them or show their
-bodies. The stream events and the `result` message still give the tokens,
-cost and timing.
+bodies. (Those to a server of your own do pass through CTB Code, which hands
+them on as they are.) The stream events and the `result` message still give the
+tokens, cost and timing.
 
 ## Settings the lane sets
 
@@ -110,6 +111,16 @@ From `start()` in the engine:
   With another model than Claude, the lane also ends a turn that only reads and sums
   up ([Context for a long
   task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+- `mcpServers: {"ctb-code": …}`: one tool more than Claude Code has by itself,
+  [OpenPage](tools.md#opening-a-page). Claude Code takes tools from others over
+  the [Model Context
+  Protocol](https://modelcontextprotocol.io/docs/getting-started/intro). As a rule
+  they are in a program of their own, or on a server. This one is in CTB Code
+  itself, and its calls come over the same `stdin` and `stdout` as everything else
+  ([laneTools](../src/main/engines/claude-code-tools.ts#export%20function%20laneTools)).
+  Claude Code calls it `mcp__ctb-code__OpenPage`, and so does the model.
+  `allowedTools` names it, too: like Claude Code's own `Read`, it only looks, and
+  asks nobody.
 - `includePartialMessages: true`: send the stream events.
 - `canUseTool`: called when Claude Code's rules say *ask*.
 - `resume`: the saved session id, so a lane picks up its conversation after
@@ -135,7 +146,7 @@ That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
 
-A model on a server of your own needs four things more:
+A model on a server of your own needs five things more:
 
 - **Its window.** Claude Code cannot ask Ollama for one, so there the lane
   runs on a copy of the model that has it written in
@@ -146,6 +157,14 @@ A model on a server of your own needs four things more:
   tool call, which Ollama sends only once it is whole. So the lane turns
   those limits off
   ([NEVER_HANG_UP](../src/main/engines/claude-code-lane.ts#const%20NEVER_HANG_UP)).
+- **Somebody who waits.** When nobody answers, Claude Code tries eleven times and
+  ends the turn. A computer of your own may only be asleep. So `ANTHROPIC_BASE_URL`
+  is not the server's address but one in CTB Code itself, which keeps a request
+  until the server is back ([A model on your own
+  computer](a-model-on-your-computer.md#a-lane-that-waits)). If your environment
+  names a proxy, Claude Code would send even that there. So `NO_PROXY` names this
+  computer
+  ([noProxyHere](../src/main/engines/claude-code-lane.ts#function%20noProxyHere)).
 - **The same start.** Claude Code puts a line before its instructions that is
   meant for Anthropic: its version, and a fingerprint of your first message.
   Anthropic takes the line out. Any other server reads it as part of the prompt

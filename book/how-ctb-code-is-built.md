@@ -118,9 +118,11 @@ Settings shows the build too.
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
 | [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence, and lanes that share its model |
 | [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, or why it says nothing, and the profile that comes of it |
+| [main/providers/server-watch.ts](../src/main/providers/server-watch.ts), [relay.ts](../src/main/providers/relay.ts) | waiting for such a server while it is gone, and what keeps Claude Code's requests until it is back |
 | [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
+| [main/engines/claude-code-tools.ts](../src/main/engines/claude-code-tools.ts) | the tool that Claude Code gets from CTB Code: OpenPage |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |
 | [main/model-queue.ts](../src/main/model-queue.ts) | whose turn it is, among lanes on one model of your own |
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
@@ -165,7 +167,8 @@ Settings shows the build too.
   behind its figures.
 - `npm run e2e`: Playwright starts the built app with a mock
   OpenAI-compatible server, creates a session, approves a command, and checks
-  the transcript and the inspector.
+  the transcript and the inspector. The real Claude Code runs there, too, on a
+  server that goes away and comes back.
 - `CTB_LIVE=1 npx playwright test e2e/live.spec.ts`: the same with real
   models (costs a little; needs the keys).
 

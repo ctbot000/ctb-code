@@ -308,7 +308,8 @@ a server that is stuck. After five seconds
 of it CTB Code calls once more, and only listens for somebody to pick up
 ([whyNoAnswer](../src/main/providers/own-servers.ts#async%20function%20whyNoAnswer)). So
 now the card says which of the two needs you: *"Mac mini is off or asleep"*, or *"Mac mini
-is on, but its server is off"*.
+is on, but its server is off"*. A lane that loses its server says the same, and [waits for
+it](#a-lane-that-waits).
 
 And the start page keeps asking. What gave no answer is asked again every five seconds, and
 all the servers when you come back to the window, since one that was there may have gone
@@ -455,7 +456,7 @@ Yet the address was right, there was no firewall, and both servers were running.
 anybody refused. We gave the same Claude Code, 2.1.358, an address where no computer is. After
 75 seconds it said the same words, and its debug log said why: *"A connection failed to open
 with ETIMEDOUT; reported as ECONNREFUSED"*. The first means that nobody answered, the second
-that somebody said no.
+that somebody said no. ([We reported it](https://github.com/anthropics/claude-code/issues/121469).)
 
 Rules like these are made for a service that many people share. Either it is back in a moment, or it is
 down and somebody is at work on it. A computer of your own knows a third way to be gone.
@@ -481,12 +482,44 @@ it. Choose how long a lane keeps asking, and see which lanes would have gone on.
 After the 56 seconds of CTB Code's loop, none of the five was back. Ten minutes would have
 been enough for all four that we know of. The fifth was gone for longer than anybody asked.
 
+## A lane that waits
+
 Waiting costs next to nothing here. Whoever else wants this model needs the same computer,
-and when it wakes up, its server still has all that it had read. So a lane on a computer of
-your own could wait until it is back, or until you stop it, and say what it is waiting for.
-CTB Code does not do that yet. Until then, keep the computer awake, with `caffeinate -i` as
-above. And if a lane has ended like this, send it *continue*: it still has the whole
-conversation.
+and when it wakes up, its server still has all that it had read. So a lane on a server of
+your own now waits until that is back, or until you stop it
+([ServerWatch](../src/main/providers/server-watch.ts#export%20class%20ServerWatch)). Every
+five seconds it looks again, and it says what it is waiting for:
+
+> Mac mini is off or asleep, or not in this network (192.0.2.1). This lane waits for it, and
+> then goes on by itself.
+
+Then it sends the same request once more. What the model was writing is lost, but not what it
+had read. The line under the turn says how much of the time went into waiting, and the
+model's speed does not suffer for it.
+
+One kind of server is not worth the wait: one that this very request brings down, for lack of
+memory, say. It would go down each time that it came back. So when a server is gone four times
+in a row while its computer is on, the lane gives up, and says why.
+
+Claude Code sends its own requests, and has its own patience. It can be told to try [up to 300
+times](https://code.claude.com/docs/en/errors#tune-retry-behavior). But then it does so for
+every error of a server, also for one that never gets better, and only at the end does it say
+what the server complains of. So we put something in between instead: a small server in CTB
+Code, on this computer, which Claude Code takes for the model's own. It hands on every request
+and every answer as they are. While the real server is gone, it keeps the request, and to
+Claude Code the answer is only slow in coming
+([openRelay](../src/main/providers/relay.ts#export%20async%20function%20openRelay)). We kept
+one for 20 minutes, and Claude Code was still there to take the answer.
+
+An answer that breaks off in the middle cannot be hidden like that. Claude Code says so, and
+asks again after a second. That is the request that is kept.
+
+Then we stopped a real Ollama while it was writing, and started it again 15 seconds later,
+once for each harness. Both lanes went on by themselves.
+
+Keep the computer awake all the same, with `caffeinate -i` as above: each time that it sleeps,
+an answer is lost. And if you stop a lane that waits, send it *continue* later. It still has
+the whole conversation.
 
 ## Local or hosted
 
@@ -523,5 +556,5 @@ is done. Whether it can is what the next runs on the scorecard are for.
   (`lowpowermode 1`). `pmset -g therm` says whether heat has slowed it down, where
   the Mac keeps track of that. `pmset -g log` has a line for each time it went to sleep
   or woke up.
-- Turn the Wi-Fi of that Mac off for two minutes while a lane is at work. How long does the
-  lane ask, and what does it think is wrong?
+- Turn the Wi-Fi of that Mac off for two minutes while a lane is at work. What does the lane
+  say is wrong, and what does it do when the Mac is back?

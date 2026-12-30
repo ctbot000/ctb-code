@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { ProviderError } from './types'
+import { brokenOff, ProviderError } from './types'
 
 // Claude through the Anthropic Messages API (POST /v1/messages).
 //
@@ -129,7 +129,7 @@ export class AnthropicProvider implements Provider {
       }
       final = await stream.finalMessage()
     } catch (error) {
-      throw toProviderError(error)
+      throw toProviderError(error, this.baseURL)
     }
 
     // After a fallback, only blocks after the last boundary are the answer.
@@ -233,9 +233,12 @@ export function echoAfterFallback<T extends { type: string }>(content: T[]): T[]
   return content.filter((block, i) => i >= last || !dropped.has(block.type))
 }
 
-function toProviderError(error: unknown): Error {
+function toProviderError(error: unknown, baseURL: string): Error {
   // An interrupt is not an error to explain; let the loop see it as an abort.
   if (error instanceof Anthropic.APIUserAbortError) return error
+  if (error instanceof Anthropic.APIConnectionError) {
+    return brokenOff(error.cause, baseURL) ?? new ProviderError(`Could not reach ${baseURL}.`, 'Check the URL and your network connection.', true)
+  }
   if (error instanceof Anthropic.AuthenticationError) {
     return new ProviderError('Anthropic rejected the credentials (401).', 'Check ANTHROPIC_API_KEY or run `ant auth login`.')
   }
@@ -254,5 +257,5 @@ function toProviderError(error: unknown): Error {
   if (error instanceof Anthropic.APIError) {
     return new ProviderError(`Anthropic API error ${error.status ?? ''}: ${error.message}`, undefined, (error.status ?? 0) >= 500)
   }
-  return error instanceof Error ? error : new Error(String(error))
+  return brokenOff(error, baseURL) ?? (error instanceof Error ? error : new Error(String(error)))
 }

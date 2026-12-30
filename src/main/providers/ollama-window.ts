@@ -56,7 +56,7 @@ export async function withWindow(options: { host: string; model: string; context
   } catch (error) {
     // Another server answers this question with an error of its own.
     if (!(error instanceof TypeError)) return null
-    throw new ProviderError(`Nothing answers at ${host}.`, 'Start the server there. For Ollama, run `ollama serve` or open the Ollama app.', true)
+    throw new ProviderError(`Nothing answers at ${host}.`, undefined, true)
   }
   try {
     const info = await modelInfo(client, model)

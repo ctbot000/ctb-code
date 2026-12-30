@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net'
-import { fileName, serverAt } from '@shared/servers'
-import type { AppSettings, ModelProfile } from '@shared/types'
+import { fileName, serverAt, tidyServer } from '@shared/servers'
+import type { AppSettings, ModelProfile, ModelServer } from '@shared/types'
 import { WritingSpeed } from '@shared/writing-speed'
 import { Agent, fetch as undiciFetch } from 'undici'
 
@@ -44,14 +44,22 @@ export function isOwnServer(url: string | undefined, { servers }: Servers): bool
   return isLocalServer(url) || serverAt(url, servers) !== undefined
 }
 
-/** The server and the model a lane runs on, when the server is your own; null when it is not. */
-export function ownModel(profile: ModelProfile, settings: Servers): string | null {
+/** Whether a URL's host is this computer. */
+export const isThisComputer = (hostname: string): boolean => /^(localhost|127\..*|\[::1\])$/.test(hostname)
+
+/** The server a lane's model runs on, when it is your own; null when it is not. One that you have not listed in Settings goes by its address. */
+export function ownServer(profile: ModelProfile, settings: Servers): ModelServer | null {
   const url = profile.baseUrl || (profile.provider === 'ollama' ? settings.ollamaUrl : '')
   if (profile.provider !== 'ollama' && !isOwnServer(url, settings)) return null
-  const address = url.includes('://') ? url : `http://${url}`
-  if (!URL.canParse(address)) return null
-  const { hostname, port, protocol } = new URL(address)
-  const host = /^(127\..*|\[::1\])$/.test(hostname) ? 'localhost' : hostname
+  return serverAt(url, settings.servers) ?? tidyServer({ id: '', name: '', url, apiKeyEnv: profile.apiKeyEnv ?? '' })
+}
+
+/** The server and the model a lane runs on, when the server is your own; null when it is not. */
+export function ownModel(profile: ModelProfile, settings: Servers): string | null {
+  const server = ownServer(profile, settings)
+  if (!server) return null
+  const { hostname, port, protocol } = new URL(server.url)
+  const host = isThisComputer(hostname) ? 'localhost' : hostname
   const model = fileName(profile.model)
   return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${model.includes(':') ? model : `${model}:latest`}`
 }
@@ -70,15 +78,17 @@ export function writingSpeedOf(profile: ModelProfile, settings: Servers & Pick<A
   return new WritingSpeed(usual)
 }
 
-const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
-
 /**
- * `fetch` that never hangs up on a silent server. Node's own gives an answer
- * up after five minutes without a byte, before its headers or in the middle,
- * and has no option to change that. It is undici inside, so this is undici
- * itself with both limits off. A server that is gone still ends the request,
- * because the connection breaks; one that is stuck ends when you interrupt.
+ * Connections that never hang up on a silent server. Node's own `fetch` gives
+ * an answer up after five minutes without a byte, before its headers or in the
+ * middle, and has no option to change that. It is undici inside, so this is
+ * undici itself with both limits off. A server that is gone still ends the
+ * request, because the connection breaks; one that is stuck ends when you
+ * interrupt.
  */
+export const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
+
+/** `fetch` over such a connection. */
 export const patientFetch = ((input: Parameters<typeof undiciFetch>[0], init?: Parameters<typeof undiciFetch>[1]) =>
   undiciFetch(input, { ...init, dispatcher: patient })) as unknown as typeof fetch
 

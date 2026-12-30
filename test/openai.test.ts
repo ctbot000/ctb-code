@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Effort } from '@shared/types'
 import { OpenAIProvider } from '../src/main/providers/openai'
-import { ContextOverflowError, OutOfMemoryError, type StreamSink } from '../src/main/providers/types'
+import { ContextOverflowError, OutOfMemoryError, ProviderError, type StreamSink } from '../src/main/providers/types'
 import { TOOLS } from '../src/main/tools'
 import { startMockOpenAI, type MockScript, type MockServer } from './helpers/mock-openai'
 
@@ -48,6 +48,15 @@ describe('an effort level', () => {
     const answer = await ask((body) => ('reasoning_effort' in body ? { error: { status: 400, body: { error: { message: 'reasoning_effort: Extra inputs are not permitted' } } } } : { text: 'Hello.' }), { effort: 'max' })
     expect(answer.notes).toEqual(['This server refuses the effort "max", so the model thinks as much as it does by itself.'])
     expect(mock!.requests.map((r) => r['reasoning_effort'])).toEqual(['max', undefined])
+  })
+})
+
+describe('a connection that breaks', () => {
+  it('in the middle of an answer is said to have done so, and is worth another try', async () => {
+    const answer = ask(() => ({ text: 'On and on. '.repeat(2000) }))
+    await expect.poll(() => shown.length).toBeGreaterThan(5)
+    void mock!.vanish()
+    expect(await answer.catch((e: unknown) => e)).toEqual(new ProviderError(`The connection to ${mock!.url} broke in the middle of the answer.`, undefined, true))
   })
 })
 

@@ -115,6 +115,25 @@ export function rejectedKey(baseUrl: string, key: string | undefined): ProviderE
     : new ProviderError(`The server at ${baseUrl} asks for an API key (401).`, "Put it in an environment variable, and type that variable's name in this model's profile, in Settings.")
 }
 
+/** A connection that broke in the middle of an answer, in the words of undici, of Anthropic's SDK or of Ollama's client; null for any other error. */
+export function brokenOff(error: unknown, url: string): ProviderError | null {
+  const words = error instanceof Error ? error.message : ''
+  return /^terminated$|^(stream|request) ended without|^Did not receive done or success/.test(words)
+    ? new ProviderError(`The connection to ${url} broke in the middle of the answer.`, undefined, true)
+    : null
+}
+
+/** What a server says is wrong, in the body of its answer. Not all have the same place for it. */
+export function wordsIn(body: string): string | undefined {
+  try {
+    const { error, detail } = JSON.parse(body) as { error?: string | { message?: string }; detail?: unknown }
+    const words = (typeof error === 'object' ? error?.message : error) ?? detail
+    return typeof words === 'string' && words ? words : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** The prompt fits the window, but the server has no memory left for it: it is too long after all, or something else there has the memory. */
 export class OutOfMemoryError extends ContextOverflowError {
   constructor(hint: string) {

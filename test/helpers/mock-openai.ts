@@ -8,7 +8,8 @@ import type { AddressInfo } from 'node:net'
 //   - otherwise: call Read on README.md
 // so tests exercise the whole agent loop without a real model. A test can
 // pass its own script instead, which picks each answer from the request.
-// Asked for its models, it lists one.
+// Asked for its models, it lists one. `at`: the port, for a server that comes
+// back.
 
 export interface MockServer {
   url: string
@@ -16,6 +17,8 @@ export interface MockServer {
   /** What it lists, for a test to change. */
   models: Array<Record<string, unknown>>
   close(): Promise<void>
+  /** Goes away at once, in the middle of its answers. */
+  vanish(): Promise<void>
 }
 
 interface MockCall {
@@ -114,10 +117,16 @@ export async function startMockOpenAI(script: MockScript = defaultScript, interv
   })
   await new Promise<void>((resolve) => server.listen(at, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
+  const close = () => new Promise<void>((resolve) => server.close(() => resolve()))
   return {
     url: `http://127.0.0.1:${port}/v1`,
     requests,
     models,
-    close: () => new Promise((resolve) => server.close(() => resolve()))
+    close,
+    vanish: () => {
+      const closed = close()
+      server.closeAllConnections()
+      return closed
+    }
   }
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES, emptyUsage } from '@shared/models'
 import type { LaneSnapshot, TraceEntry, TranscriptItem } from '@shared/types'
 import type { Lane } from '../src/main/lane'
@@ -14,6 +14,12 @@ import { startMockOllama, type MockOllama } from './helpers/mock-ollama'
 // Saving a session: its trace goes, whole, to the trace log beside the
 // session file, and only the entries the log lacks are appended. And lanes on
 // one local model: they agree on its window.
+
+// A lane whose server is gone asks for it every five seconds. Here, that is every twentieth of one.
+vi.mock('node:timers/promises', async (original) => {
+  const real = await original<typeof import('node:timers/promises')>()
+  return { ...real, setTimeout: (ms: number, value: unknown, options: object) => real.setTimeout(ms / 100, value, options) }
+})
 
 const entry = (n: number): TraceEntry => ({ id: `t${n}`, seq: n, at: n, kind: 'note', title: `#${n}` })
 
@@ -86,7 +92,7 @@ afterEach(() => ollama?.close())
 /** Sessions with these windows to choose from, one profile for each; and a way to send lanes one message at once. */
 function setUp(windows: Record<string, number>, more: object = {}) {
   const profiles = Object.entries(windows).map(([id, contextWindow]) => ({ ...LOCAL, id, contextWindow, baseUrl: ollama.url }))
-  const settings = { get: () => ({ maxStepsPerTurn: 5, ollamaUrl: ollama.url, profiles, ...more }), profile: (id: string) => profiles.find((p) => p.id === id) }
+  const settings = { get: () => ({ maxStepsPerTurn: 5, ollamaUrl: ollama.url, servers: [], profiles, ...more }), profile: (id: string) => profiles.find((p) => p.id === id) }
   const sessions = new SessionManager(dir, settings as unknown as SettingsStore, () => undefined)
   opened.push(sessions)
   return {
@@ -249,6 +255,21 @@ describe('lanes on one local model', () => {
     expect(said(1).at(-1)).toBe('Interrupted while it was waiting. The message was not sent.')
     await done(0)
     expect(lengths()).toEqual([2, 4])
+  })
+
+  it('keep their places while their server is gone', async () => {
+    const { sessions, id, lane, said, send, done } = await twoAtWork(true)
+    for (const n of [0, 1]) await sessions.setPermissionMode(id, lane(n).id, 'bypassPermissions')
+    const port = Number(new URL(ollama.url).port)
+    await ollama.close()
+    send()
+    await expect.poll(() => lane(0).status).toBe('away')
+    expect([lane(0).statusDetail, lane(1).status]).toEqual(['127.0.0.1', 'waiting'])
+    expect(said(0).at(-1)).toBe(`No server runs at port ${port} of this computer. This lane waits for it, and then goes on by itself.`)
+    ollama = await startMockOllama({ [LOCAL_MODEL]: {} }, undefined, undefined, port)
+    await done(0)
+    await done(1)
+    expect(lengths()).toEqual([2, 2])
   })
 
   it('share the model instead when Settings say so', async () => {

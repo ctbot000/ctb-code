@@ -183,6 +183,14 @@ describe('an answer cut off in the middle of a tool call', () => {
     await expect(ask(fakeOllama(cutOff(broken)))).rejects.toThrow(new ProviderError(`Ollama error: ${broken}`))
   })
 
+  it('is told apart from a connection that broke, which is worth another try', async () => {
+    // The client misses the last chunk, whose `done` says that there is no more.
+    const error = await ask(fakeOllama(chatOf({}).slice(0, 1))).catch((e: unknown) => e)
+    expect(error).toEqual(new ProviderError('The connection to http://127.0.0.1:11434 broke in the middle of the answer.', undefined, true))
+    const refused = (async (input: string) => (String(input).endsWith('/api/show') ? Response.json({}) : Promise.reject(new TypeError('fetch failed')))) as typeof globalThis.fetch
+    await expect(ask(refused)).rejects.toMatchObject({ message: 'Could not reach Ollama at http://127.0.0.1:11434.', retryable: true })
+  })
+
   const cutIn = (tool: string) => cutOff(`llama-server returned invalid tool call arguments for "${tool}": unexpected end of JSON input`)
 
   it('does not end the turn: the model hears how to go on', async () => {

@@ -1,3 +1,4 @@
+import { roughly } from '@shared/duration'
 import type { BuildInfo, LaneStatus } from '@shared/types'
 
 export { formatCost, formatTokens } from '@shared/models'
@@ -5,6 +6,7 @@ export { formatCost, formatTokens } from '@shared/models'
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`
+  if (ms >= 3600_000) return roughly(ms)
   const minutes = Math.floor(ms / 60_000)
   return `${minutes} min ${Math.round((ms % 60_000) / 1000)} s`
 }
@@ -35,6 +37,7 @@ export const STATUS_LABEL: Record<LaneStatus, string> = {
   idle: 'Idle',
   starting: 'Starting',
   waiting: 'Waiting its turn',
+  away: 'Waiting for its server',
   requesting: 'Waiting for the model',
   streaming: 'Writing',
   running_tool: 'Running a tool',
@@ -56,6 +59,7 @@ export function statusDot(status: LaneStatus): string {
       return 'bg-faint/50'
     case 'error':
       return 'bg-bad'
+    case 'away':
     case 'awaiting_permission':
     case 'paused':
       return 'bg-warn pulse'

@@ -10,6 +10,7 @@ import {
   type PermissionMode as SdkPermissionMode,
   type PermissionUpdate,
   type Query,
+  type SDKAssistantMessageError,
   type SDKMessage,
   type SDKUserMessage,
   type SpawnedProcess,
@@ -22,12 +23,16 @@ import { stoppedAfter } from '../agent/loop'
 import { leftFailing } from '../agent/reminders'
 import { FailedTests } from '../agent/tests'
 import { harnessEnv } from '../env'
-import { isOwnServer, writingSpeedOf } from '../providers/local-server'
+import { openPage } from '../open-page'
+import { ownServer, writingSpeedOf } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
 import { apiKeyFor } from '../providers/registry'
+import { openRelay, type Relay } from '../providers/relay'
+import { ServerWatch } from '../providers/server-watch'
 import { abortIn, ProviderError, rejectedKey } from '../providers/types'
 import { workdirDiff, type Workdir } from '../workspace'
 import { BEYOND_THE_LANE, FULL_IN_VAIN, goesInCircles, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
+import { displayIn, laneTools, plainName } from './claude-code-tools'
 import type { Engine, LaneHost } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,9 +120,17 @@ class MessageQueue<T> implements AsyncIterable<T> {
   }
 }
 
+/** A server of your own, the lane's way to it, and what to do while it is gone. */
+interface Own {
+  watch: ServerWatch
+  relay: Relay
+}
+
 interface Turn {
   resolve(stats: TurnStats | null): void
   started: number
+  /** How long the lane had waited for its server when it began. */
+  awayBefore: number
   usage: Usage
   /** What its requests cost, each at its own price. */
   costUsd: number
@@ -130,6 +143,8 @@ interface Turn {
   changes?: Promise<string>
   /** How many times in a row the window was full with nothing changed since the time before. */
   fullInVain: number
+  /** The last error that the lane has shown. The turn's result says it once more. */
+  error?: string
 }
 
 /** Claude Code's own permission modes that CTB Code also has. */
@@ -152,7 +167,7 @@ export class ClaudeAgentEngine implements Engine {
   /** The tests that failed when the model last ran them, once every result so far has been looked at. */
   private readonly tests: FailedTests
   private testsRead: Promise<unknown> = Promise.resolve()
-  /** Stream content index → item, for the answer being streamed. */
+  /** Stream content index → item, for what is still being written. */
   private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
   private readonly streamedMessages = new Set<string>()
   /** Subagents by the call that started each: its task, and the requests it has made. */
@@ -177,6 +192,7 @@ export class ClaudeAgentEngine implements Engine {
     private readonly backend: Record<string, string>,
     /** The model's name on that server, and the window it has there. */
     private readonly served: WindowedModel,
+    private readonly own: Own | null,
     saved: SdkState | undefined
   ) {
     this.sessionId = saved?.sessionId
@@ -185,16 +201,21 @@ export class ClaudeAgentEngine implements Engine {
     this.tests = new FailedTests(workdir.path)
   }
 
-  /** `contextWindow`: what the lane should have, when the model runs on an Ollama of your own (providers/ollama-window.ts). */
-  static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, workdir: Workdir, saved: unknown): Promise<ClaudeAgentEngine> {
+  /**
+   * `contextWindow`: what the lane should have, when the model runs on an
+   * Ollama of your own (providers/ollama-window.ts). `signal` ends the wait
+   * for a server that is gone.
+   */
+  static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, workdir: Workdir, saved: unknown, signal: AbortSignal): Promise<ClaudeAgentEngine> {
     const { baseUrl, maxOutputTokens } = profile
-    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, saved as SdkState | undefined)
+    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, null, saved as SdkState | undefined)
 
     const key = apiKeyFor(profile)
-    const local = isOwnServer(baseUrl, settings)
-    if (!key && !local) throw new ProviderError(`${baseUrl} needs an API key, and this profile names no environment variable for one.`, 'Type its name in the profile, in Settings.')
+    const server = ownServer(profile, settings)
+    if (!key && !server) throw new ProviderError(`${baseUrl} needs an API key, and this profile names no environment variable for one.`, 'Type its name in the profile, in Settings.')
     const atLeast = smallestWindow(maxOutputTokens)
-    const copy = local ? await withWindow({ host: baseUrl, model: profile.model, contextWindow, atLeast }) : null
+    const watch = server && new ServerWatch(server, host)
+    const copy = watch && (await watch.patiently(() => withWindow({ host: baseUrl, model: profile.model, contextWindow, atLeast }), signal))
     const served: WindowedModel = copy ?? { model: profile.model, contextWindow: profile.contextWindow }
     const tokens = (n: number) => n.toLocaleString('en-US')
     if (copy) {
@@ -215,8 +236,11 @@ export class ClaudeAgentEngine implements Engine {
       )
     }
     host.setContextWindow(served.contextWindow)
-    const backend = otherModelEnv({ baseUrl, key, local, maxOutputTokens, ...served })
-    return new ClaudeAgentEngine(host, profile, settings, workdir, backend, served, saved as SdkState | undefined)
+    let engine: ClaudeAgentEngine | null = null
+    const own = watch && { watch, relay: await openRelay(baseUrl, watch, (error) => engine?.giveUp(error)) }
+    const backend = otherModelEnv({ baseUrl: own?.relay.url ?? baseUrl, key, local: own !== null, maxOutputTokens, ...served })
+    engine = new ClaudeAgentEngine(host, profile, settings, workdir, backend, served, own, saved as SdkState | undefined)
+    return engine
   }
 
   private get isClaudeModel(): boolean {
@@ -233,7 +257,7 @@ export class ClaudeAgentEngine implements Engine {
     const stepHook: HookCallback = async (hookInput, _toolUseId, { signal }) => {
       if (hookInput.hook_event_name !== 'PreToolUse' || !this.host.stepMode) return {}
       try {
-        await this.host.gate('before_tool', `Run ${hookInput.tool_name}`, { tool: hookInput.tool_name, input: hookInput.tool_input }, signal)
+        await this.host.gate('before_tool', `Run ${plainName(hookInput.tool_name)}`, { tool: hookInput.tool_name, input: hookInput.tool_input }, signal)
         return {}
       } catch {
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Interrupted by the user.' } }
@@ -260,6 +284,7 @@ export class ClaudeAgentEngine implements Engine {
       // It counts anew with each message of yours. A subagent's requests are not in it (onSubagent).
       maxTurns: this.settings.maxStepsPerTurn,
       env: harnessEnv(this.backend),
+      ...(process.versions.electron ? laneTools(openPage, this.workdir.path, this.served.contextWindow) : {}),
       hooks: {
         PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }],
         ...(this.profile.baseUrl ? { PostToolUse: [{ matcher: 'Read', hooks: [readHook] }] } : {})
@@ -279,9 +304,11 @@ export class ClaudeAgentEngine implements Engine {
         env: {
           '(inherited)': 'every variable but a parent session’s; API keys not shown',
           ...this.backend,
+          ...(this.own ? { ANTHROPIC_BASE_URL: `${this.own.relay.url} (a relay to ${this.profile.baseUrl}, which keeps a request while that server is gone)` } : {}),
           ...(this.backend['ANTHROPIC_AUTH_TOKEN'] ? { ANTHROPIC_AUTH_TOKEN: '(not shown)' } : {})
         },
         canUseTool: '[function]',
+        mcpServers: options.mcpServers && Object.keys(options.mcpServers).map((name) => `${name}: runs in CTB Code itself`),
         hooks: this.profile.baseUrl ? '[PreToolUse step-mode hook, PostToolUse hook for long files]' : '[PreToolUse step-mode hook]',
         spawnClaudeCodeProcess: '[function]'
       }
@@ -319,7 +346,7 @@ export class ClaudeAgentEngine implements Engine {
   async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
     if (!this.q) this.start()
     const done = new Promise<TurnStats | null>((resolve) => {
-      this.turn = { resolve, started: Date.now(), usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, fullInVain: 0 }
+      this.turn = { resolve, started: Date.now(), awayBefore: this.awayMs, usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, fullInVain: 0 }
       if (this.profile.baseUrl) this.turn.changes = this.changes()
     })
     const onAbort = () => {
@@ -365,6 +392,12 @@ export class ClaudeAgentEngine implements Engine {
     this.input?.close()
     this.q?.close()
     this.q = null
+    this.own?.relay.close()
+  }
+
+  /** How long this lane has waited for its server so far. */
+  private get awayMs(): number {
+    return this.own?.watch.awayMs ?? 0
   }
 
   // ── permissions ────────────────────────────────────────────────────────────
@@ -413,14 +446,8 @@ export class ClaudeAgentEngine implements Engine {
         if (m.parent_tool_use_id === null) this.onStreamEvent(m.event as unknown as StreamEvent)
         return
       case 'assistant':
-        if (m.error === 'authentication_failed' && !this.profile.baseUrl) {
-          this.host.notice(
-            'error',
-            'Claude Code is not logged in on this computer (Claude Desktop keeps its own, separate login). ' +
-              'Run `claude auth login` in a terminal (or start `claude` and type /login), then send again. ' +
-              'The "Claude Code harness · GLM-5.4" profile runs the same harness without an Anthropic login.'
-          )
-        } else if (m.error) this.host.notice('error', `Claude Code reported an error: ${m.error}`)
+        // Claude Code's own words, and not the model's.
+        if (m.error) return this.onError(m.error, resultText(m.message.content))
         this.noteCommands(m.message.content as unknown as ContentBlock[])
         if (m.parent_tool_use_id === null) this.onAssistant(m.message.id, m.message.content as unknown as ContentBlock[])
         else this.onSubagent(m.parent_tool_use_id, m.message.id, m.message.content as unknown as ContentBlock[])
@@ -432,7 +459,7 @@ export class ClaudeAgentEngine implements Engine {
       case 'result':
         return this.onResult(m)
       case 'tool_progress':
-        this.host.setStatus('running_tool', `${m.tool_name} · ${Math.round(m.elapsed_time_seconds)} s`)
+        this.host.setStatus('running_tool', `${plainName(m.tool_name)} · ${Math.round(m.elapsed_time_seconds)} s`)
         return
       case 'system':
         return this.onSystem(m)
@@ -474,10 +501,16 @@ export class ClaudeAgentEngine implements Engine {
             (m.compact_metadata.post_tokens ? `, ${m.compact_metadata.post_tokens} after.` : '.')
         )
         return
-      case 'api_retry':
-        if (m.error_status === 401 && this.profile.baseUrl) return this.onKeyRejected(this.profile.baseUrl)
-        this.host.notice('warn', `API request failed (${m.error_status ?? 'no response'}); Claude Code retries (${m.attempt}/${m.max_retries}) in ${Math.round(m.retry_delay_ms / 1000)} s.`)
+      case 'api_retry': {
+        // Ten times, longer apart each time. The key does not get better by that.
+        if (m.error_status === 401 && this.profile.baseUrl) return this.giveUp(rejectedKey(this.profile.baseUrl, apiKeyFor(this.profile)))
+        this.closeBlocks()
+        const status = m.error_status ?? 'no response'
+        const complaint = m.error_status && this.own?.relay.complaint()
+        const what = m.error_status === null && this.own ? `The connection to ${this.own.watch.name} broke` : `API request failed (${complaint ? `${status}: ${complaint}` : status})`
+        this.host.notice('warn', `${what}; Claude Code retries (${m.attempt}/${m.max_retries}) in ${Math.round(m.retry_delay_ms / 1000)} s.`)
         return
+      }
       case 'model_refusal_fallback':
         this.host.notice('warn', `${m.original_model} declined; Claude Code ${m.direction === 'retry' ? 'retried with' : 'switched to'} ${m.fallback_model}.`)
         return
@@ -509,13 +542,42 @@ export class ClaudeAgentEngine implements Engine {
     void this.q?.interrupt().catch(() => {})
   }
 
-  /** Claude Code would try ten times, longer apart each time. The key does not get better by that. */
-  private onKeyRejected(baseUrl: string): void {
+  /** Ends the turn, for a reason that Claude Code's next tries would not change. */
+  private giveUp({ message, hint }: ProviderError): void {
     if (!this.turn || this.turn.ended) return
     this.turn.ended = 'error'
-    const { message, hint } = rejectedKey(baseUrl, apiKeyFor(this.profile))
-    this.host.notice('error', `${message} ${hint}`)
+    this.host.notice('error', [message, hint].filter(Boolean).join(' '))
     void this.q?.interrupt().catch(() => {})
+  }
+
+  private onError(error: SDKAssistantMessageError, words: string): void {
+    if (error !== 'authentication_failed' || this.profile.baseUrl) return this.sayError(words || `Claude Code reported an error: ${error}`)
+    if (this.turn) this.turn.error = words
+    this.host.notice(
+      'error',
+      'Claude Code is not logged in on this computer (Claude Desktop keeps its own, separate login). ' +
+        'Run `claude auth login` in a terminal (or start `claude` and type /login), then send again. ' +
+        'The "Claude Code harness · GLM-5.4" profile runs the same harness without an Anthropic login.'
+    )
+  }
+
+  /** What went wrong, in the words of Claude Code or of the server behind it. They come twice when the turn ends with it. */
+  private sayError(words: string): void {
+    if (this.turn?.error === words) return
+    if (this.turn) this.turn.error = words
+    // oMLX's, when it runs out of memory. Claude Code cannot shorten the prompt, as CTB Code's own loop does.
+    const hint = /memory (guard|limit)/.test(words)
+      ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
+      : ''
+    // It knows the server only by the address of the relay.
+    const { own } = this
+    this.host.notice('error', (own ? words.replaceAll(new URL(own.relay.url).host, new URL(this.profile.baseUrl!).host) : words) + hint)
+  }
+
+  /** The answer has ended, or broke off: what was still being written stays as it is. */
+  private closeBlocks(): void {
+    for (const { id, kind } of this.blocks.values()) this.host.patchItem(id, kind === 'tool' ? { status: 'interrupted', inputPreview: undefined } : { streaming: false })
+    this.blocks.clear()
   }
 
   private onStreamEvent(event: StreamEvent): void {
@@ -527,7 +589,8 @@ export class ClaudeAgentEngine implements Engine {
           marker = this.host.newId()
           this.host.addItem({ kind: 'step', id: marker, step: this.turn.requests })
         }
-        this.blocks.clear()
+        this.closeBlocks()
+        if (this.turn) this.turn.error = undefined
         if (event.message?.id) this.streamedMessages.add(event.message.id)
         this.request = { usage: toUsage(event.message?.usage), marker, started: Date.now() }
         this.host.setPhase('stream')
@@ -565,7 +628,9 @@ export class ClaudeAgentEngine implements Engine {
       }
       case 'content_block_stop': {
         const target = event.index !== undefined ? this.blocks.get(event.index) : undefined
-        if (target && target.kind !== 'tool') this.host.patchItem(target.id, { streaming: false })
+        if (!target) return
+        this.blocks.delete(event.index!)
+        if (target.kind !== 'tool') this.host.patchItem(target.id, { streaming: false })
         return
       }
       case 'message_delta': {
@@ -602,7 +667,7 @@ export class ClaudeAgentEngine implements Engine {
         const itemId = this.toolItems.get(block.id) ?? this.addToolItem(block.id, block.name ?? '?', block.input, 'pending')
         this.host.patchItem(itemId, { input: block.input, inputPreview: undefined, status: 'running' })
         this.host.setPhase('execute')
-        this.host.setStatus('running_tool', `${block.name}`)
+        this.host.setStatus('running_tool', plainName(block.name ?? '?'))
       } else if (!streamed && block.type === 'text' && block.text) {
         this.host.addItem({ kind: 'assistant', id: this.host.newId(), text: block.text })
       } else if (!streamed && block.type === 'thinking' && block.thinking) {
@@ -618,7 +683,7 @@ export class ClaudeAgentEngine implements Engine {
    * lane itself, and then the lane goes on without it.
    */
   private onSubagent(parentId: string, answer: string, content: ContentBlock[]): void {
-    const calls = content.filter((b) => b.type === 'tool_use').map((b) => b.name)
+    const calls = content.filter((b) => b.type === 'tool_use').map((b) => plainName(b.name ?? '?'))
     if (this.toolItems.has(parentId) && calls.length) this.host.setStatus('running_tool', `subagent: ${calls.join(', ')}`)
     const subagent = this.subagents.get(parentId)
     if (!subagent) return
@@ -640,8 +705,8 @@ export class ClaudeAgentEngine implements Engine {
       this.openTools.delete(block.tool_use_id!)
       const denied = this.denied.has(block.tool_use_id!)
       // The structured result (a diff for edits) belongs to a lone result.
-      const display = results.length === 1 ? displayFor(structured) : undefined
-      if (display) this.edits++
+      const display = results.length === 1 ? (displayIn(structured) ?? displayFor(structured)) : undefined
+      if (display?.kind === 'diff') this.edits++
       this.host.patchItem(itemId, {
         status: denied ? 'denied' : block.is_error ? 'error' : 'done',
         result: resultText(block.content),
@@ -691,12 +756,7 @@ export class ClaudeAgentEngine implements Engine {
       const errors = (m as { errors?: string[] }).errors
       this.host.notice('error', `Claude Code ended the turn with ${m.subtype}${errors?.length ? `: ${errors.join('; ')}` : ''}.`)
     } else if (failed && m.result) {
-      const words = aborted ? `The server gave up in the middle of this answer: ${aborted}` : m.result
-      // oMLX's, when it runs out of memory. Claude Code cannot shorten the prompt, as CTB Code's own loop does.
-      const hint = /memory (guard|limit)/.test(words)
-        ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
-        : ''
-      this.host.notice('error', words + hint)
+      this.sayError(aborted ? `The server gave up in the middle of this answer: ${aborted}` : m.result)
     }
     if (turn?.interrupted) this.host.notice('warn', 'Interrupted.')
     this.host.trace({
@@ -705,6 +765,7 @@ export class ClaudeAgentEngine implements Engine {
       summary: `Claude Code's own count: $${m.total_cost_usd.toFixed(4)} · ${m.duration_ms} ms (API ${m.duration_api_ms} ms)`,
       data: m
     })
+    const awayMs = turn ? Math.round(this.awayMs - turn.awayBefore) : 0
     const stats: TurnStats | null = turn
       ? {
           steps: turn.requests,
@@ -716,6 +777,7 @@ export class ClaudeAgentEngine implements Engine {
           reasoningTokens: 0,
           costUsd: turn.costUsd,
           durationMs: Date.now() - turn.started,
+          ...(awayMs ? { awayMs } : {}),
           stopReason: turn.ended ? turn.ended : failed ? 'error' : turn.interrupted ? 'interrupted' : atLimit ? 'max_steps' : (m.stop_reason ?? m.subtype)
         }
       : null
@@ -726,7 +788,7 @@ export class ClaudeAgentEngine implements Engine {
   private finishTurn(stats: TurnStats | null): void {
     const turn = this.turn
     this.turn = null
-    this.blocks.clear()
+    this.closeBlocks()
     // Calls still open when a turn ends never got a result: interrupted.
     for (const callId of this.openTools) {
       const itemId = this.toolItems.get(callId)
@@ -771,7 +833,7 @@ export class ClaudeAgentEngine implements Engine {
 
   private addToolItem(callId: string, name: string, input: unknown, status: 'streaming' | 'pending' | 'awaiting_permission'): string {
     const id = this.host.newId()
-    this.host.addItem({ kind: 'tool', id, callId, name, input, status })
+    this.host.addItem({ kind: 'tool', id, callId, name: plainName(name), input, status })
     this.toolItems.set(callId, id)
     this.openTools.add(callId)
     return id

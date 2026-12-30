@@ -4,7 +4,7 @@ import type { Effort, Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { abortIn, contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
+import { abortIn, brokenOff, contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
 // GLM on Z.ai, LM Studio, vLLM, oMLX, llama.cpp's server, OpenRouter…
@@ -345,5 +345,5 @@ function toProviderError(error: unknown, { baseURL, apiKey }: OpenAIOptions): Er
     if (overflow) return overflow
     return new ProviderError(`API error ${error.status ?? ''}: ${words}`, undefined, (error.status ?? 0) >= 500)
   }
-  return error instanceof Error ? error : new Error(String(error))
+  return brokenOff(error, baseURL) ?? (error instanceof Error ? error : new Error(String(error)))
 }

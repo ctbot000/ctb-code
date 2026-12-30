@@ -395,8 +395,19 @@ Haiku could do neither, and it said so: *"Opening `addition.html` and playing a 
 each mode is the check that matters."* That is worth a lot. It tells you where to look, and
 that is where the fault was. But the reason it gave was wrong: *"none is installed here"*, it
 said of a browser. It had asked `which chromium google-chrome`. That finds commands, and on a
-Mac, Chrome is not a command but an app. Haiku had made the same mistake on 25 December. CTB
-Code's loop has a tool that opens a page, and its Claude Code lanes do not have it yet.
+Mac, Chrome is not a command but an app. Haiku had made the same mistake on 25 December.
+
+CTB Code's loop had a tool that opens a page, and its Claude Code lanes had none. Now they
+have the same one
+([claude-code-tools.ts](../src/main/engines/claude-code-tools.ts#export%20function%20laneTools)).
+We tried it with Haiku and a small task: a page that asks the 7 times table, and *"Check that
+it works before you call it done."* Of the tool we said nothing. Haiku opened its page twice,
+and typed answers into it. *"Not quite"*, said the page to one that should have been right.
+The slip was in Haiku's own script, which had answered the question before. It saw that,
+mended the script, and tried again.
+
+That is one try, and it had been told to check. CTB Code's loop also says when nobody has
+opened a page. A Claude Code lane has the tool, and does not say that yet.
 
 ## Name what is not checked
 

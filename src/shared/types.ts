@@ -94,6 +94,8 @@ export type LaneStatus =
   | 'starting'
   /** Another lane is at work on the same model of your own (src/main/model-queue.ts). */
   | 'waiting'
+  /** The server of its model is gone, and the lane waits for it (src/main/providers/server-watch.ts). */
+  | 'away'
   | 'requesting'
   | 'streaming'
   | 'running_tool'
@@ -157,6 +159,8 @@ export interface TurnStats {
   reasoningTokens: number
   costUsd: number
   durationMs: number
+  /** How much of that the lane waited for a server of your own that was gone. */
+  awayMs?: number
   stopReason: string
 }
 

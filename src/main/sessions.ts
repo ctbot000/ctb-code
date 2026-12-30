@@ -231,7 +231,7 @@ export class SessionManager {
     return new Lane(snapshot, engineState, {
       emit: (laneId, seq, body) => this.queue({ sessionId, laneId, seq, body }),
       changed: () => this.markDirty(sessionId),
-      createEngine: (lane) => this.createEngine(session, lane, workdir),
+      createEngine: (lane, signal) => this.createEngine(session, lane, workdir, signal),
       takeTurn: (lane, signal) => this.takeTurn(lane, signal),
       isOutdated: (lane) => this.isOutdated(session, lane),
       build: this.build
@@ -262,7 +262,7 @@ export class SessionManager {
     )
   }
 
-  private async createEngine(session: LiveSession, lane: Lane, workdir: Workdir): Promise<Engine> {
+  private async createEngine(session: LiveSession, lane: Lane, workdir: Workdir, signal: AbortSignal): Promise<Engine> {
     const settings = this.settings.get()
     const { profile } = lane.snapshot
     const contextWindow = this.windowFor(session, lane)
@@ -274,7 +274,7 @@ export class SessionManager {
     if (contextWindow > wantedWindow(profile, settings) && contextWindow !== lane.snapshot.meters.contextWindow) {
       lane.notice('info', `This lane gets a window of ${contextWindow.toLocaleString('en-US')} tokens, as much as another lane on ${profile.model} needs. With two sizes, Ollama would load the model anew every time the lanes take turns.`)
     }
-    if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, contextWindow, settings, workdir, lane.engineState)
+    if (profile.engine === 'claude-agent-sdk') return ClaudeAgentEngine.create(lane, profile, contextWindow, settings, workdir, lane.engineState, signal)
     return BuiltinEngine.create(lane, { ...profile, contextWindow }, settings, { path: workdir.path, isGitRepo: workdir.isGitRepo, branch: workdir.branch }, lane.engineState)
   }
 

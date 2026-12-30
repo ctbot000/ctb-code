@@ -3,7 +3,7 @@ import type { Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import { ContentSplitter, recoverTextToolCalls } from './text-tool-calls'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { contextOverflow, ProviderError } from './types'
+import { brokenOff, contextOverflow, ProviderError } from './types'
 
 // A local model through Ollama's native API (POST /api/chat).
 //
@@ -239,11 +239,9 @@ function cutOffCall(error: unknown): string | null {
 
 export function toProviderError(error: unknown, host: string, model: string): Error {
   const message = error instanceof Error ? error.message : String(error)
-  const overflow = contextOverflow(message)
-  if (overflow) return overflow
-  if (/ECONNREFUSED|fetch failed|connect/i.test(message)) {
-    return new ProviderError(`Ollama is not running at ${host}.`, 'Start it with `ollama serve` (or open the Ollama app).', true)
-  }
+  const known = contextOverflow(message) ?? brokenOff(error, host)
+  if (known) return known
+  if (/ECONNREFUSED|fetch failed|connect/i.test(message)) return new ProviderError(`Could not reach Ollama at ${host}.`, undefined, true)
   if (/not found/i.test(message)) {
     return new ProviderError(`Ollama does not have the model ${model}.`, `Run \`ollama pull ${model}\`.`)
   }

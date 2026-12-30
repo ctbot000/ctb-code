@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, matchesGlob } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mergeUsage, toUsage } from '../src/main/engines/claude-agent-sdk'
 import { BEYOND_THE_LANE, otherModelEnv, projectOnlySettings, readLimit, smallestWindow, summarizesAt, withWhereItStops } from '../src/main/engines/claude-code-lane'
 
@@ -36,6 +36,18 @@ describe('Claude Code on another model', () => {
     const hosted = otherModelEnv({ ...local, baseUrl: 'https://api.z.ai/api/anthropic', key: 'k', local: false })
     expect(hosted).toMatchObject({ API_TIMEOUT_MS: '600000', ANTHROPIC_AUTH_TOKEN: 'k' })
     expect(hosted).not.toHaveProperty('API_FORCE_IDLE_TIMEOUT')
+  })
+
+  describe('on a server of your own, which it reaches through this computer', () => {
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('keeps away from a proxy, and leaves alone what you have said of proxies', () => {
+      for (const name of ['NO_PROXY', 'no_proxy']) vi.stubEnv(name, undefined)
+      expect(otherModelEnv(local)).toMatchObject({ NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' })
+      vi.stubEnv('no_proxy', 'intranet,.local')
+      expect(otherModelEnv(local)).toMatchObject({ NO_PROXY: 'intranet,.local,127.0.0.1', no_proxy: 'intranet,.local,127.0.0.1' })
+      expect(otherModelEnv({ ...local, local: false })).not.toHaveProperty('NO_PROXY')
+    })
   })
 
   it('starts every conversation the same way there, whatever its first message, so that what the server has read of one serves the next', () => {

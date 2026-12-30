@@ -220,7 +220,7 @@ list the others.
 **Model 3/5.** A whole game again, in the project's style, with an honest account. But
 the challenge is what makes it a speed game, and it stops without an end.
 
-**Harness 4/5.** CTB Code has a tool that opens a page, and gives it only to its own loop.
+**Harness 4/5.** CTB Code had a tool that opens a page, and gave it only to its own loop.
 Haiku wanted to look at its game, and had nothing to do it with.
 
 ### Own server · Qwen4-35B-A3B: model 2, harness 4
@@ -298,20 +298,21 @@ Its turn came when the lane before it gave up, and the computer had been gone fo
 minute. *"Nothing answers at …"*, it said after eight seconds, *"Start the server
 there."* It was running. The model never saw the task.
 
-### Known and still open
+### What changed in CTB Code after this run
 
-Nothing in CTB Code is changed yet. The run asks for three things:
-
-- **Wait for a computer of your own.** CTB Code's loop gives a server that is gone about a
-  minute, and a lane that is only beginning gives it eight seconds. That suits a service
-  that is always there. A computer of your own may sleep for some minutes, and the lane
-  could wait until it is back, or until you stop it.
-- **Say what is wrong, as the start page does.** It can tell a computer that is *off or
-  asleep* from one whose server is off
-  ([whyNoAnswer](../src/main/providers/own-servers.ts#async%20function%20whyNoAnswer)).
-  The lanes talk of the URL, of Ollama and of a firewall.
-- **Give Claude Code's lanes a way to open a page.** The model there has to look for a
-  browser by itself, and Haiku has now missed the one that is there twice.
+- **A lane waits for a computer of your own.** CTB Code's loop had given a server that was
+  gone about a minute, and a lane that was only beginning had given it eight seconds. Now
+  every lane waits until the server is back, or until you stop it, and then sends its
+  request again. In Claude Code's harness, too ([A model on your own
+  computer](a-model-on-your-computer.md#a-lane-that-waits)).
+- **It says what is wrong, as the start page does.** That could already tell a computer that
+  is *off or asleep* from one whose server is off
+  ([whyNoAnswer](../src/main/providers/own-servers.ts#async%20function%20whyNoAnswer)), while
+  the lanes spoke of the URL, of Ollama and of a firewall. When a server refuses a request, a
+  Claude Code lane now shows the server's own words at once, and each error once.
+- **Claude Code's lanes can open a page.** They have `OpenPage`, the tool of CTB Code's own
+  loop ([Checking an agent's work](checking-the-work.md#play-it-to-the-end)). Haiku has now
+  missed the browser that is there twice.
 
 ## 2026-12-29 · A speed game for addition, five lanes again
 

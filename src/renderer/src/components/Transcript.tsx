@@ -288,7 +288,7 @@ function TurnLine({ stats }: { stats: TurnStats }) {
     `${formatTokens(stats.outputTokens)} out`,
     stats.cacheReadTokens ? `${formatTokens(stats.cacheReadTokens)} from cache` : null,
     formatCost(stats.costUsd),
-    formatDuration(stats.durationMs)
+    formatDuration(stats.durationMs) + (stats.awayMs ? `, ${formatDuration(stats.awayMs)} of it waiting for its server` : '')
   ].filter(Boolean)
   return (
     <div className="flex items-center gap-2 text-[11.5px] text-faint" title={`Stop reason: ${stats.stopReason}`}>

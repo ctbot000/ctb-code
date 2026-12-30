@@ -10,7 +10,6 @@ import { PermissionGate } from '../src/main/agent/permissions'
 import { OpenAIProvider } from '../src/main/providers/openai'
 import { TOOLS } from '../src/main/tools'
 import { describePage, openPageTool, quoteLine, type PageReport } from '../src/main/tools/page'
-import { FileState, type ToolContext } from '../src/main/tools/types'
 import { recordingHost } from './helpers/loop-host'
 import { startMockOpenAI, type MockAnswer, type MockServer } from './helpers/mock-openai'
 
@@ -409,8 +408,7 @@ describe('OpenPage', () => {
   let report = fine
   const tool = openPageTool(async () => report)
   let cwd: string
-  const run = (file_path: string) =>
-    tool.run({ file_path }, { cwd, signal: new AbortController().signal, fileState: new FileState(), maxResultChars: 5000, readChars: 5000, env: {}, setTodos: () => {} } satisfies ToolContext)
+  const run = (file_path: string) => tool.run({ file_path }, { cwd, signal: new AbortController().signal, maxResultChars: 5000 })
 
   beforeAll(() => {
     cwd = mkdtempSync(join(tmpdir(), 'ctb-open-'))

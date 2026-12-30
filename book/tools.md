@@ -49,8 +49,10 @@ harmless, editing changes your files, running a command can do anything.
 Read-only calls the model asks for together also run in parallel.
 
 Claude Code has more, about 25 (subagents, web fetch and search, notebook
-editing, background shells…). Its Context tab shows how many tokens their
-definitions take before you type a word.
+editing, background shells…), but none that runs a page of the project. So its
+lanes get `OpenPage` from CTB Code ([Inside Claude
+Code](inside-claude-code.md#settings-the-lane-sets)). The Context tab shows how
+many tokens their definitions take before you type a word.
 
 ## The schema is generated from code
 
@@ -227,7 +229,8 @@ A page that needs a build step or a server of its own does not run there, and
 the answer says so. What the build writes does.
 
 The loop knows which pages have changed since they were last opened, and which
-failed then, and asks for both ([The agent loop](the-agent-loop.md)).
+failed then, and asks for both ([The agent loop](the-agent-loop.md)). A Claude
+Code lane has the tool alone: there, nobody asks.
 
 ## Try it
 

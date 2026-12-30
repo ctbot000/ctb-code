@@ -43,11 +43,11 @@ export function otherModelEnv(other: OtherModel): Record<string, string> {
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(other.maxOutputTokens),
     CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: String(readLimit(other.contextWindow, other.maxOutputTokens)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-    ...(other.local ? { ...NEVER_HANG_UP, ...SAME_START } : { API_TIMEOUT_MS: '600000' })
+    ...(other.local ? { ...NEVER_HANG_UP, ...SAME_START, ...noProxyHere() } : { API_TIMEOUT_MS: '600000' })
   }
 }
 
-/** Every limit Claude Code has on how long an answer may be silent, off: 2.1.358 then waits through eleven minutes of it. With any one of them left on, 2.1.337 hung up on a server that was still at work. */
+/** Every limit Claude Code has on how long an answer may be silent, off: 2.1.358 then waited 20 minutes for the first word, which is as long as we tried. With any one of them left on, 2.1.337 hung up on a server that was still at work. */
 const NEVER_HANG_UP = {
   API_TIMEOUT_MS: '0',
   API_FORCE_IDLE_TIMEOUT: '0',
@@ -63,6 +63,12 @@ const NEVER_HANG_UP = {
  * read all the instructions and tools anew for every other task.
  */
 const SAME_START = { CLAUDE_CODE_ATTRIBUTION_HEADER: '0' }
+
+/** It would send what is for this computer, and so for the relay (../providers/relay.ts), to a proxy that the environment names. */
+function noProxyHere(): Record<string, string> {
+  const without = [process.env['NO_PROXY'] ?? process.env['no_proxy'], '127.0.0.1'].filter(Boolean).join(',')
+  return { NO_PROXY: without, no_proxy: without }
+}
 
 // How Claude Code 2.1.358 divides a window: it summarizes the conversation as
 // soon as less is left than the longest answer and a reserve.

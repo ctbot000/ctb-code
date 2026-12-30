@@ -28,7 +28,8 @@ export interface LaneDeps {
   emit(laneId: string, seq: number, body: LaneEventBody): void
   /** Something worth saving changed. */
   changed(): void
-  createEngine(lane: Lane): Promise<Engine>
+  /** `signal`: the lane was interrupted, and need not wait for its server any longer. */
+  createEngine(lane: Lane, signal: AbortSignal): Promise<Engine>
   /**
    * Waits until the local model this lane runs on is free, and resolves with
    * what gives it back. Null for a lane that has its model to itself.
@@ -51,6 +52,9 @@ export class Lane implements LaneHost {
   private pauses: Promise<unknown> = Promise.resolve()
   private traceSeq: number
   private saidBehind = false
+  /** What the engine is at, and the server that it waits for, if any. */
+  private doing: { status: LaneStatus; detail?: string }
+  private awayServer: string | null = null
   /** Gives the local model back, for the next lane in line; null when this lane does not have it. */
   private giveBack: (() => void) | null = null
   busy = false
@@ -62,6 +66,7 @@ export class Lane implements LaneHost {
     private readonly deps: LaneDeps
   ) {
     this.traceSeq = snapshot.trace.at(-1)?.seq ?? 0
+    this.doing = { status: snapshot.status, detail: snapshot.statusDetail }
   }
 
   get laneId(): string {
@@ -99,6 +104,15 @@ export class Lane implements LaneHost {
     this.addItem({ kind: 'notice', id: this.newId(), level, text })
   }
   setStatus(status: LaneStatus, detail?: string): void {
+    this.doing = { status, detail }
+    this.showStatus()
+  }
+  setAway(server: string | null): void {
+    this.awayServer = server
+    this.showStatus()
+  }
+  private showStatus(): void {
+    const { status, detail } = this.awayServer === null ? this.doing : { status: 'away' as const, detail: this.awayServer }
     if (status === this.snapshot.status && detail === this.snapshot.statusDetail) return
     this.emit({ type: 'status', status, detail })
   }
@@ -153,7 +167,7 @@ export class Lane implements LaneHost {
     if (signal?.aborted || this.abort?.signal.aborted) throw abortError()
     this.letNextLaneIn()
     const gateId = this.newId()
-    const previous = this.snapshot.status
+    const previous = this.doing.status
     this.emit({ type: 'pending', pending: { gateId, kind, title, data: shrink(data) } })
     this.setStatus('paused', title)
     try {
@@ -170,13 +184,13 @@ export class Lane implements LaneHost {
 
   // ── commands from the UI ───────────────────────────────────────────────────
 
-  private async ensureEngine(): Promise<Engine> {
+  private async ensureEngine(signal: AbortSignal): Promise<Engine> {
     if (this.engine && this.deps.isOutdated?.(this)) {
       this.saveState()
       await this.engine.dispose()
       this.engine = null
     }
-    if (!this.engine) this.engine = await this.deps.createEngine(this)
+    this.engine ??= await this.deps.createEngine(this, signal)
     return this.engine
   }
 
@@ -188,10 +202,18 @@ export class Lane implements LaneHost {
     this.notice('warn', restartNotice(build.info))
   }
 
-  /** With other lanes on the same local model, wait for this one's turn. `lost` says what does not happen if that is interrupted. */
-  private async takeTurn(signal: AbortSignal, lost: string): Promise<void> {
+  /** With other lanes on the same local model, wait for this one's turn. */
+  private async takeTurn(signal: AbortSignal): Promise<void> {
+    this.giveBack = (await this.deps.takeTurn?.(this, signal)) ?? null
+  }
+
+  /** The engine, once the model is free and its server is there. `lost` says what does not happen if that is interrupted. */
+  private async ready(signal: AbortSignal, lost: string): Promise<Engine> {
     try {
-      this.giveBack = (await this.deps.takeTurn?.(this, signal)) ?? null
+      // The place in line comes first: lanes sent to together then begin in
+      // that order, and not in the one in which git answers them.
+      await Promise.all([this.takeTurn(signal), this.lookForNewerCode()])
+      return await this.ensureEngine(signal)
     } catch (error) {
       if (signal.aborted) this.notice('warn', `Interrupted while it was waiting. ${lost}`)
       throw error
@@ -216,10 +238,7 @@ export class Lane implements LaneHost {
     this.addItem({ kind: 'user', id: this.newId(), text, at: Date.now(), ...(build ? { build: build.info } : {}) })
     try {
       this.setStatus('starting')
-      // The place in line comes first: lanes sent to together then begin in
-      // that order, and not in the one in which git answers them.
-      await Promise.all([this.takeTurn(abort.signal, 'The message was not sent.'), this.lookForNewerCode()])
-      const engine = await this.ensureEngine()
+      const engine = await this.ready(abort.signal, 'The message was not sent.')
       const stats = await engine.send(text, abort.signal)
       if (stats) this.addItem({ kind: 'turn', id: this.newId(), stats })
     } catch (error) {
@@ -235,8 +254,7 @@ export class Lane implements LaneHost {
     const abort = new AbortController()
     this.abort = abort
     try {
-      await this.takeTurn(abort.signal, 'The conversation was not summed up.')
-      const engine = await this.ensureEngine()
+      const engine = await this.ready(abort.signal, 'The conversation was not summed up.')
       await engine.compact(abort.signal)
     } catch (error) {
       this.reportError(error)

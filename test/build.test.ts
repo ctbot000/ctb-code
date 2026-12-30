@@ -91,6 +91,27 @@ describe('a lane', () => {
     expect(line).toEqual(['first', 'second'])
   })
 
+  it('shows the server that it waits for, whatever else goes on, and then where it is', async () => {
+    const seen: string[] = []
+    const lane = new Lane(snapshot(), null, { emit: (_id, _seq, body) => void (body.type === 'status' && seen.push(`${body.status} ${body.detail ?? ''}`)), changed() {}, createEngine: async () => engine })
+    lane.setStatus('requesting', 'request #3')
+    lane.setAway('Mac mini')
+    lane.setStatus('streaming')
+    lane.setAway(null)
+    expect(seen).toEqual(['requesting request #3', 'away Mac mini', 'streaming '])
+  })
+
+  it('does not send a message that was interrupted while it waited for its server', async () => {
+    const createEngine = (_lane: Lane, signal: AbortSignal) => new Promise<Engine>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
+    const lane = new Lane(snapshot(), null, { emit() {}, changed() {}, createEngine })
+    const sent = lane.send('One.')
+    await expect.poll(() => lane.snapshot.status).toBe('starting')
+    lane.interrupt()
+    await sent
+    expect(lane.snapshot.status).toBe('idle')
+    expect(lane.snapshot.items.map((item) => ('text' in item ? item.text : item.kind))).toEqual(['One.', 'Interrupted while it was waiting. The message was not sent.'])
+  })
+
   it('says nothing of a build it does not know', async () => {
     const lane = new Lane(snapshot(), null, { emit() {}, changed() {}, createEngine: async () => engine })
     await lane.send('One.')
