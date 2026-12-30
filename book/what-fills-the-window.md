@@ -72,13 +72,13 @@ much: the new text, what comes from the cache, and the answer. So this one reque
 the turn, cost $0.042. The 25 before it cost $0.051 together. With 3,500 characters of that page
 the prompt would have stayed under the mark, and the whole turn would have cost $0.053.
 
-Muse runs on a computer of our own, and pays in time. It had written a script to get two numbers
+Muse runs on a computer of our own, and pays in time. It had written a script to get two values
 from the page, and the script returned them, in one line. The page's text came along, 59,898
 characters, and Muse read for 4 minutes and 40 seconds before it could go on.
 
 The cap on a result did what it is for, and kept the window from running over. But a result can
 fit the window and still be much longer than it is worth. In all the lanes that we have recorded,
-a model has opened a page 23 times. The other 21 texts have 753 to 3,655 characters.
+a model has opened a page 23 times. None of the other 21 results is longer than 3,655 characters.
 
 ## How full is it?
 

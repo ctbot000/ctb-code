@@ -113,9 +113,9 @@ were to mend that very line. But with the turn's prompt in front of it, sent
 again five times, it wrote the title twice, and both had the slip.
 
 In the eighth run it happened to Qwen again. In a Korean comment it had written *them* in
-Chinese, 它们. It saw that, and wrote the line anew in three requests, each time with the Chinese
-word in it. Then it tried one version after the other in a single script, 24 of them. In 21 the
-word was Chinese, and in two it was English. The last one leaves that half of the sentence out,
+Chinese, 它们. It saw that, and wrote the line anew twice, both times with the Chinese word in it.
+Then it tried one version after the other in a single script, 24 of them. In 21 the word was
+Chinese, and in two it was English. The last one leaves that half of the sentence out,
 and is clean. Slips like this one took ten of the turn's 40 requests.
 
 So when an agent makes one slip over and over, another try helps little. Saying it without

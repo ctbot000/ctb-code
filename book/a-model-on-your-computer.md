@@ -259,7 +259,7 @@ on its own computer. They had about the same amount of work:
 | Tokens written | 36,090 | 39,214 |
 | Writing them | 11 min 15 s, 53 tokens a second | 29 min 42 s, 22 tokens a second |
 | Waiting for the first token, all requests together | 9 min 24 s | 23 min 3 s |
-| Reading speed, where more than 5,000 tokens were new | some 310 tokens a second | some 130 tokens a second |
+| Reading speed, where more than 5,000 tokens were new | some 310 tokens a second | some 120 tokens a second |
 | The whole turn | 20 min 43 s | 53 min 2 s |
 
 Muse is the smaller of the two, and took two and a half times as long. How many parameters a model

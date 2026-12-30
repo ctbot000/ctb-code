@@ -30,8 +30,8 @@ and Qwen on CTB Code's loop. Qwen in Claude Code's harness only read, and was st
 - **A stop for a lane that goes round in circles pays off.** It is from the sixth run, where such a
   lane went on for three and a half hours. This time it took ten minutes. *Explained in* [Context
   for a long task](context-for-a-long-task.md#a-lane-that-only-sums-up).
-- **A slip comes back with every try to mend it.** Ten of Qwen's 40 requests went into some
-  Chinese words in its comments. What got rid of them was a sentence without the word.
+- **A slip comes back with every try to mend it.** Ten of Qwen's 40 requests went into a
+  few foreign words in its comments. The most stubborn one went only with half of its sentence.
   *Explained in* [The next token](the-next-token.md#a-slip-that-comes-back).
 - **An alarm can be false in new ways.** Two games had a warning under them, and both work. One
   script had pressed keys in a way that types nothing. One test had failed, and its cause was

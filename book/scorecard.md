@@ -201,7 +201,7 @@ It read *speed game* as *"a timed addition drill in the same style as the existi
 Its own has six stages to practice in and a challenge of 90 seconds, and is in all five
 places that list the others.
 
-**It opened its page.** Claude Code's lanes have a tool for that since the last run, and
+**It opened its page.** Claude Code's lanes have had a tool for that since the last run, and
 nobody told Haiku to use it. It typed two right answers, and then one with a carry forgotten,
 to see the note that comes up. One script failed, and Haiku saw why: *"That failure was my
 script clicking the hidden restart button, not the game."*
@@ -311,9 +311,9 @@ every list. What is wrong with it is quickly mended. But the rule has to go befo
 reads it, and the summary says *"nothing pending"*.
 
 **Harness 4/5.** With five requests left, the loop asked for the two pages that had changed
-since they were last opened. Muse played both, and summed up. But the test page cost this
-lane, too. Muse wanted two numbers from it and wrote a script for them, and `OpenPage`
-returned the two numbers and 59,898 characters. Reading that took 4 min 40 s.
+since they were last opened. Muse played the game, looked at its card on the front page, and summed up. But the test page cost this
+lane, too. Muse wanted two values from it and wrote a script for them, and `OpenPage`
+returned the two values and 59,898 characters. Reading that took 4 min 40 s.
 
 ### Claude Code harness · Muse-Glimmer-1.5-30B: model 3, harness 3
 

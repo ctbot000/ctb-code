@@ -592,8 +592,8 @@ we can tell, in a way that the alarm could not see. When in doubt, it takes a ru
 passed: **an alarm that is often wrong is soon not read any more.**
 
 It can also be right, and out of date. In the eighth run Muse's tests failed in Claude Code's
-harness. Muse mended the cause with its very last request, and could not run them again. *"It
-failed, so something may not work"*, said the line under the turn. All 43 tests pass now. The line
+harness. Muse mended the cause with its very last request, and could not run them again. Under the
+turn stood that the test had failed, *"so something may not work"*. All 43 tests pass now. The line
 does not say that the code has changed since, and it could.
 
 ## How to check
