@@ -14,7 +14,8 @@ and Qwen on CTB Code's loop. Qwen in Claude Code's harness only read, and was st
 - **One long result can cost as much as the rest of the turn.** Haiku opened the project's test
   page for one line, and got the name of every test with it. That took its prompt over 100,000
   tokens, where each costs five times as much, and the last request of 26 cost 45% of the turn.
-  Muse opened the same page and read for almost five minutes. *Explained in* [What fills the
+  Muse opened the same page and read for almost five minutes. *Changed:* the model gets no more
+  than 4,000 characters of a page, and hears how to see the rest. *Explained in* [What fills the
   window](what-fills-the-window.md#one-long-result).
 - **Read the words, too.** Muse's game is right in every one of 120,000 sums, and the rule on its
   page has a child write the wrong digit. One of its 2,214 tests looks at that rule, and asks
@@ -22,8 +23,14 @@ and Qwen on CTB Code's loop. Qwen in Claude Code's harness only read, and was st
   work](checking-the-work.md#read-the-words-too).
 - **An end that nobody announces cuts the work off.** Muse was at its last request in both
   harnesses. CTB Code's loop had told it five requests before, so it played its pages and summed
-  up. In Claude Code it was mending a test, and there is no summary. *Explained in* [The budget of
-  a turn](the-budget-of-a-turn.md#a-stop-that-holds-everywhere).
+  up. In Claude Code it was mending a test, and there is no summary. *Changed:* a Claude Code lane
+  tells the model, too, and says what nobody has checked. *Explained in* [The budget of
+  a turn](the-budget-of-a-turn.md#a-word-before-the-stop).
+- **Words that help in one harness can harm in another.** *Say what you have learned, and take the
+  first step*: that gets a model going on CTB Code's loop. In Claude Code it made one Haiku in three
+  write one file with each answer, until no request was left to test them. *Changed:* there the
+  model is asked to do as much as it can in one answer. *Explained in* [The budget of
+  a turn](the-budget-of-a-turn.md#a-word-before-the-stop).
 - **A tool gets used when it is there.** Claude Code's lanes have had a tool that opens a page
   since the last run. Haiku took it up unasked, four times, and typed into its game. *Explained in*
   [Checking an agent's work](checking-the-work.md#play-it-to-the-end).
@@ -35,7 +42,8 @@ and Qwen on CTB Code's loop. Qwen in Claude Code's harness only read, and was st
   *Explained in* [The next token](the-next-token.md#a-slip-that-comes-back).
 - **An alarm can be false in new ways.** Two games had a warning under them, and both work. One
   script had pressed keys in a way that types nothing. One test had failed, and its cause was
-  mended right after. *Explained in* [Checking an agent's
+  mended right after. *Changed:* the first warning says that it may be the script, and the second
+  that nobody has run the test since. *Explained in* [Checking an agent's
   work](checking-the-work.md#an-alarm-can-be-false).
 - **A larger model is not always the slower one.** Muse and Qwen wrote about as much on CTB Code's
   loop, with as many requests, and Muse took two and a half times as long. It is the smaller of the

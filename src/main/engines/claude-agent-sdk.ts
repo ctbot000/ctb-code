@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
 import { PassThrough, Writable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   query,
   type CanUseTool,
@@ -16,12 +17,14 @@ import {
   type SpawnedProcess,
   type SpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
+import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
 import type { WritingSpeed } from '@shared/writing-speed'
+import { Checks, type Means } from '../agent/checks'
 import { stoppedAfter } from '../agent/loop'
-import { leftFailing } from '../agent/reminders'
-import { FailedTests } from '../agent/tests'
+import { ALL_AT_ONCE, endIsNear } from '../agent/reminders'
+import { inProject } from '../agent/waiting'
 import { harnessEnv } from '../env'
 import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
@@ -136,6 +139,8 @@ interface Turn {
   costUsd: number
   requests: number
   toolCalls: number
+  /** How many changes Claude Code's own tools had made when it began. */
+  editsBefore: number
   interrupted: boolean
   /** The lane itself ended the turn, and has said why. This is the turn's stop reason. */
   ended?: 'error' | 'no_progress'
@@ -162,11 +167,13 @@ export class ClaudeAgentEngine implements Engine {
   private readonly denied = new Set<string>()
   /** Calls without a result yet. */
   private readonly openTools = new Set<string>()
-  /** The commands without a result yet, by call, those of subagents, too. */
-  private readonly commands = new Map<string, string>()
-  /** The tests that failed when the model last ran them, once every result so far has been looked at. */
-  private readonly tests: FailedTests
-  private testsRead: Promise<unknown> = Promise.resolve()
+  /** The calls without a result yet, those of subagents, too. */
+  private readonly calls = new Map<string, { name: string; input: Record<string, unknown> }>()
+  /** What the model has changed and not checked, once every result so far has been looked at. */
+  private readonly checks: Checks
+  private checked: Promise<unknown> = Promise.resolve()
+  /** When the latest answer began, or the latest result came: the next command had not begun before that. */
+  private quietSince = 0
   /** Stream content index → item, for what is still being written. */
   private readonly blocks = new Map<number, { id: string; kind: 'text' | 'thinking' | 'tool' }>()
   private readonly streamedMessages = new Set<string>()
@@ -198,7 +205,7 @@ export class ClaudeAgentEngine implements Engine {
     this.sessionId = saved?.sessionId
     this.mode = host.permissionMode
     this.speed = writingSpeedOf(profile, settings)
-    this.tests = new FailedTests(workdir.path)
+    this.checks = new Checks(workdir.path)
   }
 
   /**
@@ -268,6 +275,13 @@ export class ClaudeAgentEngine implements Engine {
       const updatedToolOutput = hookInput.hook_event_name === 'PostToolUse' ? withWhereItStops(hookInput.tool_response) : null
       return updatedToolOutput ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } } : {}
     }
+    // Tell the model that the turn's end is near, as CTB Code's own loop does.
+    // Claude Code stops at the limit without a word before.
+    const endHook: HookCallback = async (hookInput) => {
+      if (hookInput.hook_event_name !== 'PostToolBatch' || hookInput.agent_id) return {}
+      const additionalContext = await this.nearTheEnd(hookInput.tool_calls.map((call) => call.tool_use_id))
+      return additionalContext ? { hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext } } : {}
+    }
     const options: Options = {
       cwd: this.workdir.path,
       model: this.served.model,
@@ -287,6 +301,7 @@ export class ClaudeAgentEngine implements Engine {
       ...(process.versions.electron ? laneTools(openPage, this.workdir.path, this.served.contextWindow) : {}),
       hooks: {
         PreToolUse: [{ hooks: [stepHook], timeout: 24 * 3600 }],
+        PostToolBatch: [{ hooks: [endHook] }],
         ...(this.profile.baseUrl ? { PostToolUse: [{ matcher: 'Read', hooks: [readHook] }] } : {})
       },
       spawnClaudeCodeProcess: (spawnOptions) => this.spawnHarness(spawnOptions),
@@ -309,7 +324,7 @@ export class ClaudeAgentEngine implements Engine {
         },
         canUseTool: '[function]',
         mcpServers: options.mcpServers && Object.keys(options.mcpServers).map((name) => `${name}: runs in CTB Code itself`),
-        hooks: this.profile.baseUrl ? '[PreToolUse step-mode hook, PostToolUse hook for long files]' : '[PreToolUse step-mode hook]',
+        hooks: `[PreToolUse step-mode hook, PostToolBatch hook for the end of a turn${this.profile.baseUrl ? ', PostToolUse hook for long files' : ''}]`,
         spawnClaudeCodeProcess: '[function]'
       }
     })
@@ -346,15 +361,16 @@ export class ClaudeAgentEngine implements Engine {
   async send(prompt: string, signal: AbortSignal): Promise<TurnStats | null> {
     if (!this.q) this.start()
     const done = new Promise<TurnStats | null>((resolve) => {
-      this.turn = { resolve, started: Date.now(), awayBefore: this.awayMs, usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, interrupted: false, fullInVain: 0 }
+      this.turn = { resolve, started: Date.now(), awayBefore: this.awayMs, usage: emptyUsage(), costUsd: 0, requests: 0, toolCalls: 0, editsBefore: this.edits, interrupted: false, fullInVain: 0 }
       if (this.profile.baseUrl) this.turn.changes = this.changes()
     })
+    const { turn } = this
     const onAbort = () => {
       if (this.turn) this.turn.interrupted = true
       void this.q?.interrupt().catch(() => {})
     }
     signal.addEventListener('abort', onAbort, { once: true })
-    this.tests.startTurn()
+    this.checks.startTurn()
     this.host.setPhase('compose')
     this.host.setStatus('requesting', 'Claude Code is working')
     this.input!.push({
@@ -365,8 +381,9 @@ export class ClaudeAgentEngine implements Engine {
     })
     try {
       const stats = await done
-      await this.testsRead
-      if (this.tests.names.length) this.host.notice('warn', leftFailing(this.tests.names))
+      await this.checked
+      // Without a request there is nothing new to say: /compact is a turn, too.
+      if (turn?.requests) for (const warning of this.checks.warnings(this.means)) this.host.notice('warn', warning)
       return stats
     } finally {
       signal.removeEventListener('abort', onAbort)
@@ -448,12 +465,12 @@ export class ClaudeAgentEngine implements Engine {
       case 'assistant':
         // Claude Code's own words, and not the model's.
         if (m.error) return this.onError(m.error, resultText(m.message.content))
-        this.noteCommands(m.message.content as unknown as ContentBlock[])
+        this.noteCalls(m.message.content as unknown as ContentBlock[])
         if (m.parent_tool_use_id === null) this.onAssistant(m.message.id, m.message.content as unknown as ContentBlock[])
         else this.onSubagent(m.parent_tool_use_id, m.message.id, m.message.content as unknown as ContentBlock[])
         return
       case 'user':
-        this.noteTests(m.message.content as unknown)
+        this.noteResults(m.message.content as unknown, (m as { tool_use_result?: unknown }).tool_use_result)
         if (m.parent_tool_use_id === null) this.onToolResults(m.message.content as unknown, (m as { tool_use_result?: unknown }).tool_use_result)
         return
       case 'result':
@@ -592,7 +609,8 @@ export class ClaudeAgentEngine implements Engine {
         this.closeBlocks()
         if (this.turn) this.turn.error = undefined
         if (event.message?.id) this.streamedMessages.add(event.message.id)
-        this.request = { usage: toUsage(event.message?.usage), marker, started: Date.now() }
+        this.quietSince = Date.now()
+        this.request = { usage: toUsage(event.message?.usage), marker, started: this.quietSince }
         this.host.setPhase('stream')
         this.host.setStatus('streaming')
         return
@@ -706,7 +724,6 @@ export class ClaudeAgentEngine implements Engine {
       const denied = this.denied.has(block.tool_use_id!)
       // The structured result (a diff for edits) belongs to a lone result.
       const display = results.length === 1 ? (displayIn(structured) ?? displayFor(structured)) : undefined
-      if (display?.kind === 'diff') this.edits++
       this.host.patchItem(itemId, {
         status: denied ? 'denied' : block.is_error ? 'error' : 'done',
         result: resultText(block.content),
@@ -720,25 +737,63 @@ export class ClaudeAgentEngine implements Engine {
     this.host.setStatus('requesting')
   }
 
-  /** The commands that the model runs, or a subagent of its own. */
-  private noteCommands(content: ContentBlock[]): void {
-    for (const { type, id, name, input } of content) {
-      const { command } = (input ?? {}) as { command?: unknown }
-      if (type === 'tool_use' && id && name === 'Bash' && typeof command === 'string') this.commands.set(id, command)
+  /** What the model does, or a subagent of its own. */
+  private noteCalls(content: ContentBlock[]): void {
+    for (const { type, id, name = '', input } of content) {
+      if (type === 'tool_use' && id) this.calls.set(id, { name: plainName(name), input: (input ?? {}) as Record<string, unknown> })
     }
   }
 
-  /** How the tests in those came out. Claude Code gives a failed command its exit code, and one that did not run none. */
-  private noteTests(content: unknown): void {
+  /** What came of it: which files it changed, which pages it opened, and how the tests came out. */
+  private noteResults(content: unknown, structured: unknown): void {
     if (!Array.isArray(content)) return
+    const started = this.quietSince
     for (const { type, tool_use_id: id = '', is_error: isError, content: said } of content as ContentBlock[]) {
-      const command = this.commands.get(id)
-      if (type !== 'tool_result' || !command) continue
-      this.commands.delete(id)
+      const call = this.calls.get(id)
+      if (type !== 'tool_result' || !call) continue
+      this.calls.delete(id)
+      const { name, input } = call
       const output = resultText(said)
-      const exitCode = isError ? /^Exit code (\d+)/.exec(output)?.[1] : 0
-      if (exitCode !== undefined) this.testsRead = this.testsRead.then(() => this.tests.after(command, Number(exitCode), output))
+      const display = isError && name !== 'Bash' ? undefined : (displayIn(structured) ?? this.displayOf(name, input, output, isError))
+      if (display?.kind === 'diff') this.edits++
+      if (display) this.checked = this.checked.then(() => this.checks.after(input, { content: output, display }, started))
+      else if (name === 'Bash' && this.denied.has(id)) this.checked = this.checked.then(() => this.checks.tests.settle(String(input['command'])))
     }
+    this.quietSince = Date.now()
+  }
+
+  /** A change to a file, or a command that ran. Claude Code gives a failed one its exit code, and one that did not run none. */
+  private displayOf(name: string, input: Record<string, unknown>, output: string, failed?: boolean): ToolDisplay | undefined {
+    if (name === 'Bash') {
+      const exitCode = failed ? /^Exit code (\d+)/.exec(output)?.[1] : 0
+      return exitCode === undefined ? undefined : { kind: 'command', exitCode: Number(exitCode), durationMs: 0 }
+    }
+    const path = /^(Write|(Multi|Notebook)?Edit)$/.test(name) && inProject(this.workdir.path, String(input['file_path'] ?? input['notebook_path']))
+    return path ? { kind: 'diff', path, patch: '', added: 0, removed: 0 } : undefined
+  }
+
+  /** What the model has to check its work with. */
+  private get means(): Means {
+    return { open: process.versions.electron !== undefined, run: this.mode !== 'plan' }
+  }
+
+  /** The tools of an answer are done. What to tell the model before its next request, if the turn's end is near. */
+  private async nearTheEnd(calls: string[]): Promise<string | undefined> {
+    const { turn } = this
+    if (!turn) return
+    const step = turn.requests + 1
+    const left = this.settings.maxStepsPerTurn - turn.requests
+    if (left !== WRAP_UP_LEFT && left !== 1) return
+    // The results come before the hook, but not by the same way. One that got lost is not worth more than a second.
+    for (let i = 0; i < 100 && calls.some((id) => this.calls.has(id)); i++) await sleep(10)
+    await this.checked
+    if (turn !== this.turn || turn.interrupted || turn.ended) return
+    const begun = this.edits > turn.editsBefore || this.checks.tests.changes
+    const done = this.mode === 'plan' ? 'plan' : begun ? 'begun' : 'nothing'
+    const [text, notice] = endIsNear(left, done, this.checks.unchecked(this.means), ALL_AT_ONCE)!
+    this.host.notice('info', notice)
+    this.host.trace({ kind: 'note', step, title: `Reminder added to request #${step}`, summary: text, data: { text } })
+    return `[CTB Code: ${text}]`
   }
 
   private onResult(m: Extract<SDKMessage, { type: 'result' }>): void {
@@ -795,7 +850,7 @@ export class ClaudeAgentEngine implements Engine {
       if (itemId) this.host.patchItem(itemId, { status: 'interrupted', inputPreview: undefined, permission: undefined })
     }
     this.openTools.clear()
-    this.commands.clear()
+    this.calls.clear()
     this.toolItems.clear()
     this.denied.clear()
     turn?.resolve(stats)

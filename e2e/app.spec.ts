@@ -283,6 +283,62 @@ test('a link in a page leads on to the next, and each answers for itself', async
   }
 })
 
+test('a script that types nothing is not held against the page, and a long page is shown in part', async () => {
+  const game = `<!doctype html><title>Sum</title><p>20 + 3</p><input id="a" type="number"><button id="ok">OK</button><p id="say"></p><script>
+    a.onkeydown = (event) => { if (event.key === 'Enter') ok.click() }
+    ok.onclick = () => (say.innerHTML = a.value ? '<b class="verdict">' + (a.value === '23' ? 'Right!' : 'Wrong.') + '</b>' : 'Write an answer.')
+  </script>`
+  const report = `<!doctype html><title>Tests</title><ul></ul><p>All passed.</p><script>
+    document.querySelector('ul').innerHTML = Array.from({ length: 9000 }, (_, i) => '<li>test ' + (i + 1) + ' passed').join('')
+  </script>`
+  const open = (script: string, file_path = 'sum.html') => ({ call: { name: 'OpenPage', args: { file_path, script } } })
+  const verdict = "document.querySelector('#ok').click(); return document.querySelector('.verdict').textContent"
+  // As Qwen wrote it in the eighth scored run.
+  const inVain = `const field = document.querySelector('#a'); field.value = ''; for (const d of '23') field.dispatchEvent(new KeyboardEvent('keydown', { key: d, bubbles: true })); ${verdict}`
+  const done = { text: 'The page is done.' }
+  const answers = [
+    { call: { name: 'Write', args: { file_path: 'sum.html', content: game } } },
+    // Keys of its own, and the text with them, as a browser does it.
+    open(`const field = document.querySelector('#a'); for (const d of '23') { field.dispatchEvent(new KeyboardEvent('keydown', { key: d })); field.value += d } ${verdict}`),
+    open("await userEvent.type('#a', '23'); document.querySelector('#a').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); return document.querySelector('.verdict').textContent"),
+    { call: { name: 'Write', args: { file_path: 'tests.html', content: report } } },
+    open("return document.querySelectorAll('li')[4499].textContent", 'tests.html'),
+    open(inVain),
+    done,
+    done
+  ]
+  const model = await startMockOpenAI((_, n) => answers[n - 1] ?? done)
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const mock = settings.profiles.find((p) => p.id === 'mock')!
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, { ...mock, id: 'keys', label: 'Key maker', baseUrl: url }] })
+        await window.ctb.createSession({ folder: folder!, title: 'Keys of its own', profileIds: ['keys'], isolation: 'worktree', permissionMode: 'acceptEdits' })
+      },
+      [model.url, repo]
+    )
+    await page.getByText('Keys of its own', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Make a small game.')
+    await composer.press('Enter')
+    await expect(page.getByText('When the model last opened sum.html, its script failed, perhaps only because the script made key events itself, which type nothing.')).toBeVisible({ timeout: 20_000 })
+
+    const results = (model.requests.at(-1)!['messages'] as { role: string; content: string }[]).filter((m) => m.role === 'tool').map((m) => m.content)
+    const remark = 'It made key events itself and sent them to a field.'
+    for (const result of [results[1], results[2]]) {
+      expect(result).toContain('The script returned: Right!')
+      expect(result).not.toContain(remark)
+    }
+    expect(results[5]).toMatch(/The script failed: Uncaught TypeError: Cannot read properties of null \(reading 'textContent'\)\nIt made key events itself[\s\S]*\[number field #a = ""\][\s\S]*#say: Write an answer\./)
+    // The end is that of the page, and not that of what was kept of it.
+    expect(results[4]).toMatch(/The script returned: test 4500 passed[\s\S]*Title: Tests\ntest 1 passed\n[\s\S]*\ntest 9000 passed\nAll passed\.\n\nThis page shows a lot, and only the start and the end of that are above\./)
+    expect(results[4]!.length).toBeLessThan(4500)
+  } finally {
+    await model.close()
+  }
+})
+
 test('a test that failed is not called done without a word', async () => {
   const done = { text: 'The sum is right now, and the test passes.' }
   const answers = [
@@ -432,6 +488,61 @@ test('a Claude Code lane waits for a server that goes away, and has a tool to op
     expect(JSON.stringify(content)).toMatch(/Opened sum\.html\. No errors\..*The script returned: Right!/)
   } finally {
     await back.close()
+  }
+})
+
+test('a Claude Code lane hears that its requests run out, and what nobody has checked', async () => {
+  const read = { call: { name: 'Read', input: { file_path: 'README.md' } } }
+  const write = (file_path: string, content: string) => ({ call: { name: 'Write', input: { file_path, content } } })
+  const answers = [
+    write('sum.html', '<!doctype html><title>Sum</title><p id="say"></p><script src="sum.js"></script>'),
+    { call: { name: 'mcp__ctb-code__OpenPage', input: { file_path: 'sum.html' } } },
+    write('sum.test.js', "require('node:assert').equal(20 + 3, 24)"),
+    { call: { name: 'Bash', input: { command: 'node sum.test.js', description: 'Run the test' } } },
+    write('sum.js', 'say.textContent = 20 + 3'),
+    // It was told to call none.
+    read
+  ]
+  const mac = await startMockAnthropic((n) => answers[n - 1] ?? { text: 'One too many.' })
+  const cap = (most: number) => page.evaluate(async (most) => {
+    const settings = await window.ctb.getSettings()
+    await window.ctb.setSettings({ ...settings, maxStepsPerTurn: most })
+    return settings.maxStepsPerTurn
+  }, most)
+  const before = await cap(answers.length)
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const profile = { id: 'short-turn', label: 'Claude Code in a hurry', description: '', engine: 'claude-agent-sdk' as const, provider: 'anthropic' as const, model: 'mock-model', baseUrl: url, contextWindow: 200_000, maxOutputTokens: 8192 }
+        await window.ctb.setSettings({ ...settings, servers: [...settings.servers, { id: 'hurry', name: 'Mac in a hurry', url: url!, apiKeyEnv: '' }], profiles: [...settings.profiles, profile] })
+        await window.ctb.createSession({ folder: folder!, title: 'A short turn', profileIds: ['short-turn'], isolation: 'worktree', permissionMode: 'bypassPermissions' })
+      },
+      [mac.url, repo]
+    )
+    await page.getByText('A short turn', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Make a page.')
+    await composer.press('Enter')
+    await expect(page.getByText('Stopped after 6 model requests in one turn. Send "continue" to let it go on.')).toBeVisible({ timeout: 60_000 })
+    for (const text of [
+      '5 requests left in this turn: asked the model to open sum.html, fix what does not work and sum up.',
+      'Last request of this turn: asked the model for its summary.',
+      // What the user hears is what is so now: the test failed before the change.
+      'Nobody has opened sum.html since the last change, so it may not work.',
+      'Nobody has run sum.test.js since the last change. Before that it failed, so it may still not pass.'
+    ]) await expect(page.getByText(text)).toBeVisible()
+    await page.screenshot({ path: 'test-results/02j-short-turn.png' })
+
+    // Claude Code hands it on as a message of its own, after the results of the tools.
+    const said = mac.requests.map(({ messages }) => JSON.stringify(messages.at(-1)))
+    expect(said).toHaveLength(answers.length)
+    expect(said[1]).toMatch(/"role":"system".*\[CTB Code: 5 model requests are left in this turn; .* Nobody has opened sum\.html since the last change, so nobody knows whether it works\. Before anything else that is left, open sum\.html now with OpenPage/)
+    expect(said[5]).toMatch(/\[CTB Code: This is the last model request in this turn\. Do not call any more tools: .* Say, too, that nobody has opened sum\.html since the last change, and nobody has run sum\.test\.js since the last change\.\]/)
+    for (const other of [said[0], said[2], said[3], said[4]]) expect(other).not.toContain('[CTB Code:')
+  } finally {
+    await cap(before)
+    await mac.close()
   }
 })
 

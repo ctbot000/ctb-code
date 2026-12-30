@@ -77,9 +77,9 @@ There are two exceptions:
   asks once for each change, and takes no for an answer: a page may need a
   server. The reminder near the end of a turn names the same files. After the
   turn, CTB Code tells you which are left, whatever the model's own summary says
-  ([UnopenedPages](../src/main/agent/pages.ts#export%20class%20UnopenedPages),
-  [UnrunTests](../src/main/agent/tests.ts#export%20class%20UnrunTests),
-  [FailedTests](../src/main/agent/tests.ts#export%20class%20FailedTests)).
+  ([Checks](../src/main/agent/checks.ts#export%20class%20Checks) keeps the list, for
+  [pages](../src/main/agent/pages.ts#export%20class%20UnopenedPages) and for
+  [tests](../src/main/agent/tests.ts#export%20class%20UnrunTests)).
   A page that does the wrong thing without an error is not among them
   ([Checking an agent's work](checking-the-work.md)).
 

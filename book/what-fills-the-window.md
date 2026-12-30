@@ -62,7 +62,7 @@ the page names every test, a thousand of them and more.
 
 ```widget long-result
 Two turns that opened the project's test page. Cut the page's text, and see what the next
-request costs Haiku, or how long it takes Muse.
+request costs Haiku, or how long it takes Muse. OpenPage cuts it at 4,000 characters now.
 ```
 
 Haiku got 39,899 characters, as many as a result may have in its lane. They came to 35,451
@@ -79,6 +79,26 @@ characters, and Muse read for 4 minutes and 40 seconds before it could go on.
 The cap on a result did what it is for, and kept the window from running over. But a result can
 fit the window and still be much longer than it is worth. In all the lanes that we have recorded,
 a model has opened a page 23 times. None of the other 21 results is longer than 3,655 characters.
+
+So `OpenPage` now shows no more than 4,000 characters of a page, in both harnesses: its start and
+its end. The answer says that there is more, and how to see it: with a script that returns the text
+of just that part ([MOST_SHOWN](../src/main/tools/page.ts#const%20MOST_SHOWN)). We opened the test
+page of that run again. Its first line, the one that both had come for, is still there, in 4,360
+characters for Haiku and 4,476 for Muse. Haiku's turn would have cost $0.062 that way, instead of
+$0.093, and Muse would have read for about 20 seconds.
+
+And if the model needs what is missing? We made a page that runs 3,000 tests. Two of them fail,
+far from the start and from the end. Haiku was asked which ones:
+
+| | Up to 40,000 characters | Up to 4,000 |
+|---|---|---|
+| Found both | 2 times out of 2 | 3 times out of 3 |
+| The first look at the page | 39,900 characters, and the two are not among them | 4,191 characters, and the two are not among them |
+| Then, with a script that picks out what did not pass | the two, and 39,900 characters once more | the two, in 4,383 to 4,740 characters |
+| The turn cost | $0.0078 and $0.0091 | $0.0025 to $0.0035 |
+
+Ten times the text did not hold the answer either. A model that has to ask for a part anyway is
+better off with a short page before it.
 
 ## How full is it?
 
@@ -102,7 +122,9 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    window (between 3,000 and 60,000 characters). A longer one is cut in the
    middle, keeping its start and end, where errors and summaries usually
    are, and a note there says how much is missing
-   ([clip](../src/shared/clip.ts#export%20function%20clip)). A `Read`
+   ([clip](../src/shared/clip.ts#export%20function%20clip)). Of a web
+   page, `OpenPage` shows 4,000 characters at most, however large the window
+   is ([One long result](#one-long-result)). A `Read`
    gets less, about a tenth of the window, in whole lines: in a 32K window
    that is some 9,000 characters, so several files fit at once. A read that
    stops early ends between two functions where it can, and says which

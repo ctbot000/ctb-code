@@ -158,9 +158,15 @@ and money. So the lane counts its requests itself. At the limit it stops the
 subagent alone, and the main conversation goes on with what it has
 ([onSubagent](../src/main/engines/claude-agent-sdk.ts#private%20onSubagent)).
 
-One thing is still different. CTB Code's loop tells the model how many requests
-are left. In Claude Code the turn just stops, and the model has no say in how
-it ends. The eighth run shows what that is worth. Muse-Glimmer-1.5-30B built the same
+And a cap on requests does not see everything. A lane can spend most of its time on
+summaries, which count for none. That has a stop of its own since the sixth run
+([A lane that only sums up](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+
+## A word before the stop
+
+One thing was still different. CTB Code's loop tells the model how many requests
+are left. In Claude Code the turn just stopped, and the model had no say in how
+it ended. The eighth run shows what that is worth. Muse-Glimmer-1.5-30B built the same
 game in both harnesses on one evening, under the same cap of 40:
 
 | | On CTB Code's loop | In Claude Code |
@@ -176,16 +182,51 @@ It is one turn of each, and in Claude Code Muse also had to read again what a su
 away. But there it was in the middle of mending when the turn was over, and nobody had told it
 that there was an end.
 
-And a cap on requests does not see everything. A lane can spend most of its time on
-summaries, which count for none. That has a stop of its own since the sixth run
-([A lane that only sums up](context-for-a-long-task.md#a-lane-that-only-sums-up)).
+Now a Claude Code lane says it, too. Claude Code has **hooks**: points in its loop at which it asks
+a program of yours whether there is something to add, or to forbid. One of them, `PostToolBatch`,
+comes [when all the calls of an answer are done](https://code.claude.com/docs/en/hooks#posttoolbatch),
+before the next request. What the program gives back there, the model reads after the results. So
+with five requests left, and before the last one, CTB Code says there what its own loop would say:
+how many are left, and what nobody has checked
+([nearTheEnd](../src/main/engines/claude-agent-sdk.ts#private%20async%20nearTheEnd)). After the turn,
+it tells you what is still open. We put Muse's recorded turn through it. With five requests left,
+Muse would have heard that nobody had opened its page or run its tests.
+
+Does it change how a turn ends? We gave Haiku a small task: a page that asks the 7 times table, with
+tests. Haiku needs seven or eight requests for that, and got six:
+
+| | Without the word, 3 turns | With it, 3 turns |
+|---|---|---|
+| The end | cut off after a tool call, all three | a summary, all three |
+| What the model says of what is left | nothing | what it had not tried, all three |
+| What CTB Code says under the turn | that the requests ran out | which files nobody has opened or run |
+
+It is not for free. The last request goes into the summary, and no longer into the work. One of the
+three had not linked its new page yet, and said so.
+
+**The words had to be different.** To a model that has written nothing by then, CTB Code's loop
+says: tell me what you have learned, and take the first step. We tried that here first. One Haiku in
+three took it at its word. It wrote one file with each answer, and had none left to run its tests or
+to open its page. Without a word, all six had written their three files in one answer. So here the
+model is asked to make its changes now, *"as many in one answer as you can"*
+([ALL_AT_ONCE](../src/main/agent/reminders.ts#export%20const%20ALL_AT_ONCE)). After that, three out
+of three did.
+
+**Not every model can hear it.** Claude Code sends the words on as a system message in the middle of
+the conversation. The server makes one text of all messages, by the model's template, and ornith's
+skips every system message but those at the start ([One long
+prompt](one-long-prompt.md)). Muse and Qwen hear it. We gave each of them the task with the 7 times
+table, too, and a limit of eight. Both did with their next request what they were told. Qwen ran its
+tests. Muse opened its page, found something to mend, and ran its tests after that. Both had a
+request left for their summary.
 
 ## Try it
 
 - In Settings, *Max model requests per message* sets the cap. Try a low
   one on a big task and read the last answer.
-- Give a Claude Code lane the same low number. It stops there, and *continue*
-  gives it as many again.
+- Give a Claude Code lane the same low number. Notices in its transcript say when
+  the model was told. Does the turn end in a summary? *continue* gives it as many
+  requests again.
 - Search the Trace tab for *Reminder* to see each one as the model read it.
 - Compare a lane's last answer with its diff. Does the summary say
   everything the diff does?

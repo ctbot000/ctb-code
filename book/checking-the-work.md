@@ -409,7 +409,9 @@ mended the script, and tried again.
 That is one try, and it had been told to check. In the next run nobody told it, and Haiku opened
 its new game all the same, three times, and typed right answers and a wrong one. Muse had the
 tool in that harness, too, and did not get to it: its 40 requests were over before. CTB Code's
-loop says when nobody has opened a page. A Claude Code lane does not say that yet.
+loop says when nobody has opened a page. Since that run a Claude Code lane says it as well, when
+few requests are left and when the turn is over ([The budget of a
+turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
 
 ## Read the words, too
 
@@ -533,9 +535,9 @@ wrong name, put it right, and ran the test again, which then passed.
 A model may also run out of requests, or not see what is wrong. So what still fails at
 the end, CTB Code tells you, whatever the summary says: *"When the model last ran
 js/progress.test.js, it failed, so something may not work."* You get this line in Claude
-Code's harness, too. That harness has a loop of its own, so there the model is not asked.
-But CTB Code sees every command, and what came back
-([noteTests](../src/main/engines/claude-agent-sdk.ts#private%20noteTests)).
+Code's harness, too. That harness has a loop of its own, so there the model is not asked
+when it calls its work done. But CTB Code sees every command, and what came back
+([noteResults](../src/main/engines/claude-agent-sdk.ts#private%20noteResults)).
 
 The model is not asked in a turn that has changed no file. Whoever only wants to know how
 the tests come out has not asked to have them mended.
@@ -574,8 +576,14 @@ field.dispatchEvent(new KeyboardEvent('keydown', { key: d, bubbles: true }));
 
 The page hears of such a key, but the browser types nothing. So the field stayed empty, the game
 asked for an answer, and the script looked for a verdict that was not there. `OpenPage` had told
-Qwen just before to use `userEvent.type`, which does type. CTB Code cannot tell this from a fault
-of the page yet.
+Qwen just before to use `userEvent.type`, which does type.
+
+Now the page watches for such keys ([lookForIt](../src/main/page-user.js#function%20lookForIt)). If a
+script sends a character to a field, and it is not in the field when the script goes on, the answer
+says so: *"No browser types anything for those, in any page"*. The same script in the same game gets
+that answer now. And under the turn stands *"its script failed, perhaps only because the script made
+key events itself, which type nothing"*. The page stays on the list, though. That the script is at
+fault does not mean that the page works, and nobody has seen it yet.
 
 The alarm for a test that failed was tried before it was let loose: on turns of other
 work with Claude Code on our computer, in which tests had run. In its first form it went
@@ -594,7 +602,10 @@ passed: **an alarm that is often wrong is soon not read any more.**
 It can also be right, and out of date. In the eighth run Muse's tests failed in Claude Code's
 harness. Muse mended the cause with its very last request, and could not run them again. Under the
 turn stood that the test had failed, *"so something may not work"*. All 43 tests pass now. The line
-does not say that the code has changed since, and it could.
+did not say that the code had changed since. Now it does: *"Nobody has run js/addspeed.test.js since
+the last change. Before that it failed, so it may still not pass."* CTB Code does not run the test
+itself to find out. It says what it knows, and that is that nobody knows
+([outdated](../src/main/agent/tests.ts#get%20outdated)).
 
 ## How to check
 
@@ -629,7 +640,8 @@ does not say that the code has changed since, and it could.
 - Ask a lane on CTB Code's loop to change a file that has a test beside it. Does it
   run the test by itself, or only when the loop names it?
 - Ask a lane to run a test that fails, through `| tail -5`. The card of the command has a
-  green *done*. What does the line under the answer say?
+  green *done*. What does the line under the answer say? Then ask it to change the file that
+  is tested, and to run nothing. What does the line say now?
 - In [the seventh run](https://ctbot000.github.io/ctb-code/sessions/2026-12-30-addition-speed-game/),
   look for what Qwen changed in `fastadd.test.js` after the tests had failed. Which of these
   changes would you have made?

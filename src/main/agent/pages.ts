@@ -14,8 +14,8 @@ export class UnopenedPages {
   /** The files each page asked for when it was last opened, itself included. */
   private readonly loaded = new Map<string, string[]>()
   private readonly waiting = new Waiting()
-  /** What went wrong in each page when the model last opened it, in this turn. */
-  private readonly wrong = new Map<string, { what: string; wantsMore: boolean }>()
+  /** What went wrong in each page when the model last opened it, in this turn, and what else than the page may be behind it. */
+  private readonly wrong = new Map<string, { what: string; perhaps?: string }>()
   /** Of those, the ones that have not changed since. */
   private readonly broken = new Waiting()
 
@@ -40,12 +40,13 @@ export class UnopenedPages {
     return []
   }
 
-  private opened({ path, files, errors }: OpenedPage, { scriptFailed, wantsMore }: { scriptFailed: boolean; wantsMore: boolean }): void {
+  private opened({ path, files, errors }: OpenedPage, { scriptFailed, typedNothing, wantsMore }: { scriptFailed: boolean; typedNothing?: boolean; wantsMore: boolean }): void {
     this.loaded.set(path, files)
     this.waiting.delete(path)
     this.mended(path)
     const what = [errors && `it had ${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'its script failed'].filter(Boolean).join(' and ')
-    if (what) this.wrong.set(path, { what, wantsMore })
+    const perhaps = wantsMore ? 'its window cannot load what is outside the project' : scriptFailed && typedNothing && !errors ? 'the script made key events itself, which type nothing' : undefined
+    if (what) this.wrong.set(path, { what, perhaps })
     // Without the internet, a page that is right can have errors, too.
     if (what && !wantsMore) this.broken.add(path)
   }
@@ -66,7 +67,12 @@ export class UnopenedPages {
 
   /** What was wrong with these pages, as the model saw it itself. */
   whatFailed(pages: string[]): string {
-    return pages.map((page) => `When you last opened ${page}, ${this.wrong.get(page)!.what}.`).join(' ')
+    return pages
+      .map((page) => {
+        const { what, perhaps } = this.wrong.get(page)!
+        return `When you last opened ${page}, ${what}${perhaps ? `, perhaps only because ${perhaps}` : ''}.`
+      })
+      .join(' ')
   }
 
   /**
@@ -77,7 +83,7 @@ export class UnopenedPages {
   get faults(): string[] {
     return [...this.wrong]
       .filter(([page]) => !this.waiting.has(page))
-      .map(([page, { what, wantsMore }]) => `When the model last opened ${page}, ${what}, ${wantsMore ? 'perhaps only because its window cannot load what is outside the project' : 'so it may not work'}.`)
+      .map(([page, { what, perhaps }]) => `When the model last opened ${page}, ${what}, ${perhaps ? `perhaps only because ${perhaps}` : 'so it may not work'}.`)
   }
 
   /** The pages to have opened now that the model calls the work done. */

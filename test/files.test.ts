@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -20,6 +20,18 @@ afterEach(() => rmSync(ctx.cwd, { recursive: true, force: true }))
 const CSS = 'body { margin: 0; }\n.logo-a { color: teal; }\n.logo-b { color: navy; }\nfooter { margin: 0; }\n'
 const now = () => readFileSync(join(ctx.cwd, 'style.css'), 'utf8')
 const edit = (old_string: string, new_string: string, replace_all?: boolean) => editTool.run({ file_path: 'style.css', old_string, new_string, replace_all }, ctx)
+
+it('is known by both of its paths when the lane’s folder is behind a link', async () => {
+  const link = `${ctx.cwd}-link`
+  symlinkSync(ctx.cwd, link)
+  try {
+    const [real, behind] = [realpathSync(ctx.cwd), { ...ctx, cwd: link }]
+    for (const file_path of ['style.css', join(link, 'style.css'), join(real, 'style.css')]) expect((await readTool.run({ file_path }, behind)).display, file_path).toMatchObject({ path: 'style.css' })
+    await expect(readTool.run({ file_path: join(dirname(real), 'style.css') }, behind)).rejects.toThrow('outside the working directory')
+  } finally {
+    rmSync(link)
+  }
+})
 
 describe('a file the agent has not read', () => {
   it('takes an edit of a text that a search has shown', async () => {

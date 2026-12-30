@@ -145,8 +145,8 @@ export type ToolDisplay =
   | { kind: 'file'; path: string; lines: number; startLine: number }
   | { kind: 'command'; exitCode: number | null; durationMs: number }
   | { kind: 'todos'; todos: TodoItem[] }
-  /** A page that was opened, whether the model's script failed, whether anything was asked for outside the project, which it did not get, and the pages that the window went on to from there. */
-  | ({ kind: 'page'; scriptFailed: boolean; wantsMore: boolean; then?: OpenedPage[] } & OpenedPage)
+  /** A page that was opened, whether the model's script failed (and whether the keys that it sent typed nothing), whether anything was asked for outside the project, which it did not get, and the pages that the window went on to from there. */
+  | ({ kind: 'page'; scriptFailed: boolean; typedNothing?: boolean; wantsMore: boolean; then?: OpenedPage[] } & OpenedPage)
 
 export interface TurnStats {
   /** Model requests made during the turn (the loop's iterations). */

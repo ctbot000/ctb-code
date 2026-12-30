@@ -23,6 +23,33 @@ for (const type of ['keydown', 'keypress', 'keyup']) {
   )
 }
 
+// A script can also make a key itself, a KeyboardEvent, and send it to a field.
+// The page hears of it, but no browser types anything for it. A small model
+// does not know, and what fails after that looks like a fault of the page
+// (book/checking-the-work.md). So it is known whether the text of such a key
+// was in the field when the script went on: it may have put it there itself.
+/** How many steps of the user's hands are under way. Their keys do type. */
+let acting = 0
+/** The last key that the script made, and the field it went to. */
+let made = null
+let inVain = false
+function lookForIt() {
+  if (made && !(made.field.value ?? made.field.textContent).includes(made.key)) inVain = true
+  made = null
+}
+for (const type of ['keydown', 'click', 'submit']) {
+  window.addEventListener(
+    type,
+    (event) => {
+      lookForIt()
+      const [field] = event.composedPath()
+      // One character is text. Enter, or Ctrl and a letter, is none.
+      if (type === 'keydown' && !acting && event.key?.length === 1 && !event.ctrlKey && !event.metaKey && field.matches?.(':read-write')) made = { field, key: event.key }
+    },
+    true
+  )
+}
+
 const nameOf = (element) => (element.id ? `#${element.id}` : `<${element.localName}> "${element.textContent.trim().slice(0, 40)}"`)
 
 /** The element to use, if a person can use it: nothing hides it, or lies on it. */
@@ -77,11 +104,16 @@ window.userEvent = new Proxy(hands, {
     if (typeof hands[action] !== 'function') return hands[action]
     const free = /^(keyboard|pointer|tab|copy|cut|paste)$/.test(action)
     return (...given) =>
-      inTurn(() => {
+      inTurn(async () => {
         if (!free) given[0] = reach(given[0], action)
         // Keys such as {Enter} are no text.
         if (action === 'type' && given[0].value && `${given[1]}`.replace(/{.*?}/g, '')) added = true
-        return hands[action](...given)
+        acting++
+        try {
+          return await hands[action](...given)
+        } finally {
+          acting--
+        }
       })
   }
 })
@@ -104,6 +136,12 @@ window[Symbol.for('CTB Code')] = {
   async settle(ms) {
     const late = left.size > 0
     for (const end = Date.now() + ms; left.size && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 20))
-    return { late, added }
+    lookForIt()
+    return { late, added, inVain }
+  },
+  /** The same of a script that failed. Nothing of it is left to be done. */
+  get inVain() {
+    lookForIt()
+    return inVain
   }
 }

@@ -1,5 +1,8 @@
+import { WRAP_UP_LEFT } from '@shared/loop-limits'
+
 // What the loop tells the model about the limits it cannot see
-// (AgentLoop.addReminders and askForNotes in loop.ts).
+// (AgentLoop.addReminders and askForNotes in loop.ts). A Claude Code lane
+// tells it of the end of the turn, too (engines/claude-agent-sdk.ts).
 
 /** What a turn has come to: files it changed, nothing so far, or, in plan mode, nothing that it could change. */
 export type Done = 'begun' | 'nothing' | 'plan'
@@ -92,7 +95,7 @@ export const gaps = ({ unopened, failed, unrun, failedTests }: Unchecked): strin
     .join(', and ')
 
 /** A few requests before the last: what to use them for, and how the transcript puts it. */
-export const fewLeft = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
+const fewLeft = (done: Exclude<Done, 'nothing'>, unchecked: Unchecked): [text: string, notice: string] => {
   const { unopened, failed, whatFailed, unrun, failedTests } = unchecked
   if (done !== 'begun' || !gaps(unchecked)) return FEW_LEFT[done]
   const facts = [
@@ -119,17 +122,46 @@ export const fewLeft = (done: Done, unchecked: Unchecked): [text: string, notice
   ]
 }
 
-const FEW_LEFT: Record<Done, [text: string, notice: string]> = {
+const FEW_LEFT: Record<Exclude<Done, 'nothing'>, [text: string, notice: string]> = {
   begun: ['Use them to check your work (run the tests, if there are any) and end with a short summary: what you changed, what works, and what is left.', 'check its work and sum up'],
-  nothing: [`Nothing is written yet. ${BEGIN}`, 'begin, or to answer'],
   plan: ['Look up only what you still need, and end with your plan, or your answer.', 'finish its plan']
 }
 
-/** What the user is told after a turn that left tests failing, whatever the model says of its work. */
+/** What the user is told after a turn, whatever the model says of its work. First, of pages that nobody has opened… */
+export const leftUnopened = (pages: string[]): string => `Nobody has opened ${listed(pages)} since the last change, so ${they(pages)} may not work.`
+/** …of tests that nobody has run… */
+export const leftUnrun = (tests: string[]): string => `Nobody has run ${listed(tests)} since the last change, so ${they(tests)} may not pass.`
+/** …of those that failed before that change, which may have mended them, or not… */
+export const leftOutdated = (tests: string[]): string => `Nobody has run ${listed(tests)} since the last change. Before that ${they(tests)} failed, so ${they(tests)} may still not pass.`
+/** …and of those that failed, with no change since. */
 export const leftFailing = (tests: string[]): string => `When the model last ran ${listed(tests)}, ${they(tests)} failed, so something may not work.`
 
+/** The turn's end is near: what to tell the model before its next request, and the transcript. `begin`: how to ask it to begin, if it has not. */
+export function endIsNear(left: number, done: Done, unchecked: Unchecked, begin = NOTHING_YET): [text: string, notice: string] | null {
+  if (left === 1) {
+    const [text, notice] = lastRequest(done, unchecked)
+    return [`This is the last model request in this turn. Do not call any more tools: ${text}`, `Last request of this turn: asked the model for ${notice}.`]
+  }
+  if (left !== WRAP_UP_LEFT) return null
+  const [text, notice] = done === 'nothing' ? [begin, 'begin, or to answer'] : fewLeft(done, unchecked)
+  return [
+    `${left} model requests are left in this turn; then the loop stops until the user says to continue. ${text}`.trimEnd(),
+    `${left} requests left in this turn: asked the model to ${notice}.`
+  ]
+}
+
+/** CTB Code's own loop asks for words first, and goes on when it gets no more than that. */
+const NOTHING_YET = `Nothing is written yet. ${BEGIN}`
+/**
+ * Claude Code would end the turn there. And one time in three, Haiku took only
+ * one small step in each answer after those words, and got no further than
+ * writing (book/the-budget-of-a-turn.md).
+ */
+export const ALL_AT_ONCE =
+  'Nothing is written yet. If the task needs changes, make them now, as many in one answer as you can, then check them, and end with a short summary: what you changed, what works, and what is left. If it needs none, give your answer.'
+
 /** The last request: what to end with. */
-export const lastRequest = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
+const lastRequest = (done: Done, unchecked: Unchecked): [text: string, notice: string] => {
   const [text, notice] = LAST_REQUEST[done]
   const open = gaps(unchecked)
   return [open ? `${text} Say, too, that ${open}.` : text, notice]

@@ -126,7 +126,8 @@ symlinks, and refused if it ends up outside
 ([paths.ts](../src/main/tools/paths.ts)). `../../etc/passwd` does not work, and
 neither does a symlink inside the project that points elsewhere. A symlink to a
 file that is not there yet is refused as well, since writing to it would make
-that file, wherever it is.
+that file, wherever it is. The directory itself may be behind a symlink. Then it
+has two paths, and `pwd` gives the other one, so both work.
 
 ## Results are for the model
 
@@ -197,7 +198,8 @@ still not know whether the page works. `OpenPage` opens it in a window that
 nobody sees. Back come the errors, each with the line of code it happened on
 and, where it can be told, with what was null there
 ([quoteLine](../src/main/tools/page.ts#export%20function%20quoteLine)). Then
-comes the page as text, with the ids of what can be used. A `script` can use the
+comes the page as text, with the ids of what can be used: up to 4,000 characters of
+it ([What fills the window](what-fills-the-window.md#one-long-result)). A `script` can use the
 page, and the answer says what came of it. When the script follows a link, the
 answer shows the page that it led to, and the rest of the script stays behind
 ([Checking an agent's work](checking-the-work.md#an-alarm-can-be-false)).
@@ -208,7 +210,9 @@ clicks and types as a person does, one key after the other, and refuses what
 no person could do, such as pressing a button that lies behind something
 ([page-user.js](../src/main/page-user.js)). Models like to put a value into
 a field in one go. A page can take that well, and a person's typing badly, so
-the answer to such a script says that typing is still untried.
+the answer to such a script says that typing is still untried. Some scripts
+make the events of the keys themselves. No browser types anything for those,
+and the answer says that, too.
 [Checking an agent's work](checking-the-work.md) has the pages that showed it.
 
 A script may take 90 seconds, enough to watch a clock of a minute run out. It
@@ -230,7 +234,8 @@ the answer says so. What the build writes does.
 
 The loop knows which pages have changed since they were last opened, and which
 failed then, and asks for both ([The agent loop](the-agent-loop.md)). A Claude
-Code lane has the tool alone: there, nobody asks.
+Code lane knows it, too. There the model hears of it when few requests are left
+([The budget of a turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
 
 ## Try it
 

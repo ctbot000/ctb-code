@@ -236,6 +236,16 @@ describe('the tests that failed', () => {
     expect(await ran('tail -3 tests.log', 'ℹ pass 145\nℹ fail 0\nℹ duration_ms 1200')).toEqual([])
   })
 
+  it('may pass after a change, until they are run again', async () => {
+    await ran('npm test | tail -5', FAIL)
+    expect(tests.outdated).toEqual([])
+    tests.changed()
+    expect(await ran('node js/b.test.js | tail -5', FAIL)).toEqual(['“npm test”', 'js/b.test.js'])
+    expect(tests.outdated).toEqual(['“npm test”'])
+    expect(await ran('npm test | tail -5', FAIL)).toEqual(['“npm test”'])
+    expect(tests.outdated).toEqual([])
+  })
+
   it('are none in a copy of the project that is inside it', async () => {
     const copy = '.claude/worktrees/try'
     mkdirSync(join(cwd, copy, 'js'), { recursive: true })
@@ -393,6 +403,18 @@ describe('the loop asks for the tests to be run', () => {
       const { notices, stats } = await turn([wrong, runPiped, done, runPiped, done])
       expect(notices).toEqual([ASKED, FAILED])
       expect(stats.steps).toBe(5)
+    })
+
+    it('and tells the user when it may have mended it, and nobody has looked', async () => {
+      const OUTDATED = 'Nobody has run a.test.js since the last change. Before that it failed, so it may still not pass.'
+      // The turn is over with the change, as Muse's was in the eighth scored run.
+      expect((await turn([wrong, runPiped, right], { maxSteps: 3 })).notices.slice(-1)).toEqual([OUTDATED])
+      // So it is after a change to a file that no test is named after.
+      const other: MockAnswer = { text: 'Writing.', call: { name: 'Write', args: { file_path: 'helpers.js', content: 'go()' } } }
+      rmSync(join(dir, 'a.test.js'))
+      expect((await turn([wrong, runPiped, other], { maxSteps: 3 })).notices.slice(-1)).toEqual([OUTDATED])
+      rmSync(join(dir, 'a.test.js'))
+      expect((await turn([wrong, runPiped, right, runPiped, done])).notices).toEqual([])
     })
 
     it('but asks for no repairs in a turn that has changed nothing', async () => {

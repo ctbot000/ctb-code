@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import type { HookInput, Options } from '@anthropic-ai/claude-agent-sdk'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
 import type { AppSettings, ModelProfile, SessionSnapshot, TranscriptItem } from '@shared/types'
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
@@ -61,7 +61,7 @@ const result = (more: object = {}) => ({
 const plain: Workdir = { path: mkdtempSync(join(tmpdir(), 'ctb-sdk-')), isolation: 'shared', isGitRepo: false }
 afterAll(() => rmSync(plain.path, { recursive: true }))
 
-async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, workdir = plain) {
+async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, workdir = plain, maxStepsPerTurn = 3) {
   says = generator
   stopTask.mockClear()
   vi.stubEnv('ZAI_API_KEY', 'k')
@@ -77,7 +77,7 @@ async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, wo
   }
   const host = new Proxy(known as unknown as LaneHost, { get: (_target, name) => (name in known ? known[name as keyof typeof known] : () => undefined) })
   const profile = { ...DEFAULT_PROFILES.find((p) => p.id === 'claude-code-glm')!, ...more }
-  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn: 3, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined, new AbortController().signal)
+  const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined, new AbortController().signal)
   const stats = await engine.send('Hello', new AbortController().signal)
   await engine.dispose()
   return { notices, trace, items: [...items.values()], stopReason: stats?.stopReason, url: profile.baseUrl }
@@ -260,16 +260,16 @@ it('stops a subagent that has made as many requests as a lane may, and no other'
   expect(stopReason).toBe('end_turn')
 })
 
+let calls = 0
+/** A request, a call in its answer, and the result, as Claude Code reports them. */
+const did = (name: string, input: object, output: string, { failed = false, subagent = null as string | null, id = `call-${++calls}` } = {}) => [
+  ...(subagent ? [] : [event('message_start', { message: { id: `answer-${id}` } })]),
+  { type: 'assistant', parent_tool_use_id: subagent, message: { id: `answer-${id}`, content: [{ type: 'tool_use', id, name, input }] } },
+  { type: 'user', parent_tool_use_id: subagent, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: failed, content: output }] } }
+]
+const ran = (command: string, output: string, more: { failed?: boolean; subagent?: string } = {}) => did('Bash', { command }, output, more)
+
 it('says at the end which tests failed when they were last run', async () => {
-  let calls = 0
-  /** A command and its result, as Claude Code reports them. */
-  const ran = (command: string, output: string, { failed = false, subagent = null as string | null } = {}) => {
-    const id = `call-${++calls}`
-    return [
-      { type: 'assistant', parent_tool_use_id: subagent, message: { id: `answer-${calls}`, content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } },
-      { type: 'user', parent_tool_use_id: subagent, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: failed, content: output }] } }
-    ]
-  }
   const notices = async (...messages: object[][]) => {
     const said = await turn(async function* () {
       yield* messages.flat()
@@ -287,6 +287,112 @@ it('says at the end which tests failed when they were last run', async () => {
   expect(await notices(piped, ran('npm test', 'ℹ pass 2\nℹ fail 0', { subagent: 'agent' }))).toEqual([])
   // You did not allow it, or stopped it: it ran no tests.
   expect(await notices(ran('npm test', "The user doesn't want to proceed with this tool use.", { failed: true }))).toEqual([])
+  // It may have mended them since. Muse did, with its last request (book/checking-the-work.md).
+  const edit = (more = {}) => did('Edit', { file_path: join(plain.path, 'sum.js') }, 'The file has been updated successfully.', more)
+  const outdated = ['Nobody has run “npm test” since the last change. Before that it failed, so it may still not pass.']
+  expect(await notices(piped, edit())).toEqual(outdated)
+  expect(await notices(piped, edit({ subagent: 'agent' }))).toEqual(outdated)
+  expect(await notices(piped, edit({ failed: true }))).toEqual(failed)
+})
+
+describe('near the end of a turn', () => {
+  let folder: string
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'ctb-end-'))
+    for (const name of ['sum.js', 'sum.test.js']) writeFileSync(join(folder, name), '')
+  })
+  afterEach(() => rmSync(folder, { recursive: true }))
+
+  /** What Claude Code hears from the lane when the calls of an answer are done, before the next request. */
+  const heard = async (ids: string[], more: object = {}) => {
+    const input = { hook_event_name: 'PostToolBatch', tool_calls: ids.map((tool_use_id) => ({ tool_use_id })), ...more } as unknown as HookInput
+    const answer = await started.hooks!.PostToolBatch![0]!.hooks[0]!(input, undefined, { signal: new AbortController().signal })
+    return (answer as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext
+  }
+  const edit = (id: string) => did('Edit', { file_path: join(folder, 'sum.js') }, 'The file has been updated successfully.', { id })
+  const run = (id: string) => did('Bash', { command: 'node sum.test.js' }, 'Exit code 1\nAssertionError', { id, failed: true })
+
+  it('tells the model so, and what nobody has checked yet, as the other loop does', async () => {
+    const words: (string | undefined)[] = []
+    const { notices, trace } = await turn(
+      async function* () {
+        for (const step of [edit, run, edit, edit, edit, run]) {
+          const id = `step-${words.length + 1}`
+          yield* step(id)
+          words.push(await heard([id]))
+        }
+        yield result({ subtype: 'error_max_turns', is_error: true })
+      },
+      {},
+      { ...plain, path: folder },
+      7
+    )
+    expect(words).toEqual([
+      undefined,
+      '[CTB Code: 5 model requests are left in this turn; then the loop stops until the user says to continue. When you last ran sum.test.js, it failed. Before anything else that is left, find out why sum.test.js failed, fix that, and run it again. Then end with a short summary: what you changed, what works, and what is left.]',
+      ...[undefined, undefined, undefined],
+      '[CTB Code: This is the last model request in this turn. Do not call any more tools: reply with a short summary of what you changed, what works, and what is left. Say, too, that sum.test.js failed when last run.]'
+    ])
+    expect(notices).toEqual([
+      '5 requests left in this turn: asked the model to see why sum.test.js failed, fix what does not work and sum up.',
+      'Last request of this turn: asked the model for its summary.',
+      'Stopped after 7 model requests in one turn. Send "continue" to let it go on.',
+      'When the model last ran sum.test.js, it failed, so something may not work.'
+    ])
+    expect(trace.filter(({ title }) => title.startsWith('Reminder')).map(({ title }) => title)).toEqual(['Reminder added to request #3', 'Reminder added to request #7'])
+  })
+
+  it('knows a file by its real path, too, which is what Claude Code calls it', async () => {
+    const link = `${folder}-link`
+    symlinkSync(folder, link)
+    let words: string | undefined
+    await turn(
+      async function* () {
+        yield* did('Write', { file_path: join(realpathSync(folder), 'sum.js') }, 'File created successfully.', { id: 'real' })
+        words = await heard(['real'])
+        yield result()
+      },
+      {},
+      { ...plain, path: link },
+      6
+    )
+    rmSync(link)
+    expect(words).toContain('Nobody has run sum.test.js since the last change.')
+  })
+
+  it('waits for the results of these calls, which come by another way', async () => {
+    let words: string | undefined
+    await turn(
+      async function* () {
+        const [request, call, done] = edit('late')
+        yield request!
+        yield call!
+        const answer = heard(['late'])
+        yield done!
+        words = await answer
+        yield result()
+      },
+      {},
+      { ...plain, path: folder },
+      6
+    )
+    expect(words).toContain('Nobody has run sum.test.js since the last change. Before anything else that is left, run sum.test.js with Bash, and fix what fails.')
+  })
+
+  it('leaves a subagent alone, and asks a model that has written nothing to do it all now', async () => {
+    const words: (string | undefined)[] = []
+    await turn(
+      async function* () {
+        yield* did('Read', { file_path: join(folder, 'sum.js') }, '1', { id: 'read' })
+        words.push(await heard(['read'], { agent_id: 'a1' }), await heard(['read']))
+        yield result()
+      },
+      {},
+      { ...plain, path: folder },
+      6
+    )
+    expect(words).toEqual([undefined, expect.stringMatching(/^\[CTB Code: 5 model requests are left in this turn; .* Nothing is written yet\. If the task needs changes, make them now, as many in one answer as you can, .*\]$/)])
+  })
 })
 
 describe('on a server of your own', () => {

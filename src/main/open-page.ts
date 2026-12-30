@@ -35,8 +35,8 @@ const BUSY_MS = 15_000
 const LATE_MS = 5000
 /** How long a page that has loaded may take to say what it shows. Long, for a computer that is busy with a model. */
 const READ_MS = 10_000
-/** The longest text of a page that is kept. */
-const MOST_CHARS = 60_000
+/** The longest text of a page that is kept. The model sees the start and the end of it (tools/page.ts), so it has to reach the real end. */
+const MOST_CHARS = 1_000_000
 
 /** The last opening in each lane's folder. The next one waits for it, since they share a session. */
 const last = new Map<string, Promise<unknown>>()
@@ -289,9 +289,9 @@ async function run(webContents: WebContents, script: string, signal: AbortSignal
     }
     if (!answer) return { failed: `It did not finish in ${SCRIPT_MS / 1000} seconds.` }
     const { result, exceptionDetails } = answer.value
-    if (exceptionDetails) return { leaving: asked.leaving, failed: await describe(exceptionDetails) }
-    const settled = await send('evaluate', { expression: `${own}.settle(${LATE_MS})`, returnByValue: true, timeout: BUSY_MS }).catch(() => null)
-    return { returned: result.type === 'undefined' ? undefined : valueOf(result), ...(settled?.value.result.value as { late: boolean; added: boolean } | undefined) }
+    const ask = async (what: string) => (await send('evaluate', { expression: `${own}.${what}`, returnByValue: true, timeout: BUSY_MS }).catch(() => null))?.value.result.value
+    if (exceptionDetails) return { leaving: asked.leaving, failed: await describe(exceptionDetails), inVain: (await ask('inVain')) === true }
+    return { returned: result.type === 'undefined' ? undefined : valueOf(result), ...((await ask(`settle(${LATE_MS})`)) as { late: boolean; added: boolean; inVain: boolean } | undefined) }
   } catch (error) {
     if (signal.aborted) throw error
     const { message } = error as Error

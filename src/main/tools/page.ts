@@ -26,8 +26,11 @@ export interface PageReport {
   files: string[]
   /** The pages that the window went on to from there, since a script may follow a link. Each with its share of the errors. */
   then: OpenedPage[]
-  /** What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, and whether it added to the text of a field. Or the error that ended it, and whether the window was leaving the page by then. Or that it ended with its page, when the window had left that. */
-  script?: { returned: string | undefined; late?: boolean; added?: boolean } | { failed: string; leaving?: boolean } | { left: true }
+  /**
+   * What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, and whether it added to the text of a field. Or the error that ended it, and whether the window was leaving the page by then. Or that it ended with its page, when the window had left that.
+   * `inVain`: it sent a field keys that it had made itself, and those type nothing.
+   */
+  script?: { returned: string | undefined; late?: boolean; added?: boolean; inVain?: boolean } | { failed: string; leaving?: boolean; inVain?: boolean } | { left: true }
   /** Where the script led, if anywhere: on to another page, or to the same one, loaded anew. */
   led?: 'on' | 'anew'
   /** The page the window ended on. */
@@ -51,6 +54,15 @@ const PageInput = z.object({
 
 /** The most lines of one kind in a report. */
 const MOST = 10
+
+/**
+ * The most characters of a page's text in a report. When this was set, our
+ * recorded lanes had opened a page 23 times, and 21 times it showed fewer than
+ * 3,400. The other two were test pages. They filled the 40,000 and 60,000 that
+ * were allowed then, and every later request carried them again
+ * (book/what-fills-the-window.md).
+ */
+const MOST_SHOWN = 4000
 
 export interface PageTool extends Tool<z.infer<typeof PageInput>> {
   schema: typeof PageInput
@@ -82,6 +94,7 @@ export function openPageTool(open: OpenPage): PageTool {
           files: report.files,
           errors: report.errors.length + report.missing.length - then.reduce((sum, { errors }) => sum + errors, 0),
           scriptFailed: failedScript(report),
+          ...(typedNothing(report) ? { typedNothing: true } : {}),
           wantsMore: report.outside.length > 0,
           ...(then.length ? { then } : {})
         }
@@ -99,6 +112,9 @@ function failedScript({ script, led }: PageReport): boolean {
   if (!script || 'returned' in script) return false
   return 'left' in script ? led === 'anew' : !(script.leaving && led === 'on')
 }
+
+/** Whether that may be the script's own fault: the keys that it sent typed nothing, in this page or in any other. */
+const typedNothing = (report: PageReport): boolean => failedScript(report) && 'inVain' in report.script! && report.script.inVain === true
 
 export function describePage(page: string, report: PageReport, maxChars: number, code = ''): string {
   const { errors, missing, outside, messages, script } = report
@@ -123,8 +139,12 @@ export function describePage(page: string, report: PageReport, maxChars: number,
       ? '\n\nThis opened the page and did not use it. To see whether it works, use it: in a script, type into its fields and press its buttons the way its user will, with userEvent.'
       : ''
   const head = `${parts.join('\n\n')}\n\n${report.at === page ? 'The page' : `The window went on to ${report.at}. It`} ${script ? 'now shows' : 'shows'}:\n`
-  return head + clip(report.shown || '(nothing)', Math.max(500, maxChars - head.length - next.length - 100)) + next
+  const room = Math.max(500, Math.min(MOST_SHOWN, maxChars - head.length - next.length - REST.length - 100))
+  return head + clip(report.shown || '(nothing)', room) + (report.shown.length > room ? REST : '') + next
 }
+
+/** After a page that was cut. */
+const REST = '\n\nThis page shows a lot, and only the start and the end of that are above. To see another part, have a script return the text of just that part.'
 
 /** A name, with whatever is called, looked up or read on it: el.card, $('#a').rows[0]. All of it, so nothing that it could go on from may stand before. */
 const NAMED = String.raw`(?<![\w$.)\]/'"\`])[\w$]+(?:\([^()]*\)|\[[^[\]]*\]|\??\.[\w$]+)*`
@@ -146,6 +166,9 @@ export function quoteLine(error: string, line: string, number: number, column: n
   return `${error}\n  ${number + 1}: ${quoted}${what ? `\n  Here ${what} is ${nothing}.` : ''}`
 }
 
+/** Qwen's script did that, found no answer in the field, and failed. Its page was fine (book/checking-the-work.md). */
+const IN_VAIN = 'It made key events itself and sent them to a field. No browser types anything for those, in any page. To type, use await userEvent.type(field, text), which is there already.'
+
 /** ornith was only told that the window "went on to addition.html?", and did not see what that means. */
 const ANEW = 'A form does that when it is sent, unless its submit handler calls event.preventDefault().'
 
@@ -157,6 +180,7 @@ function describeScript(script: NonNullable<PageReport['script']>, { led, at, th
   }
   if ('failed' in script) {
     const why = [`The script failed: ${script.failed}`]
+    if (script.inVain) why.push(IN_VAIN)
     if (/import statement|module specifier/.test(script.failed)) why.push('Take the import out: userEvent is there without one.')
     if (script.leaving && led === 'on') why.push(`By then the window was on its way to ${at}, and a script stays behind with the page it began in.${use}`)
     if (led === 'anew') why.push(`Then the page loaded itself anew. ${ANEW}`)
@@ -173,8 +197,9 @@ function describeScript(script: NonNullable<PageReport['script']>, { led, at, th
   }
   const name = /^\s*(?:async\s+)?function\s+(\w+)/.exec(code)?.[1]
   if (name && code.match(new RegExp(`\\b${name}\\b`, 'g'))!.length === 1) said.push(`It defines ${name}, and never calls it, so nothing in it ran.`)
+  if (script.inVain) said.push(IN_VAIN)
   // Of eight pages that Qwen wrote, one took a value set like that, and broke when it was typed.
-  if (/\.value\s*=[^=]/.test(code) && !code.includes('userEvent')) {
+  else if (/\.value\s*=[^=]/.test(code) && !code.includes('userEvent')) {
     said.push('It set the value of a field itself, which no user can do. Whether typing works is still open: use await userEvent.type(field, text), which is there already, and types key by key.')
   }
   if (led === 'anew') said.push(`Then the page loaded itself anew. ${ANEW}`)

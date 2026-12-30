@@ -326,7 +326,7 @@ first time, and they found a real mistake: the last carry got lost, as in 7 + 5 
 that, and ran them again, and two still failed. With its 40th request it mended these. That was
 the last one, and nobody had told it. So there is no summary, and no word on what is left. On
 CTB Code's loop the same model had been told in time ([The budget of a
-turn](the-budget-of-a-turn.md#a-stop-that-holds-everywhere)).
+turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
 
 **Checked afterwards:**
 
@@ -344,19 +344,21 @@ turn](the-budget-of-a-turn.md#a-stop-that-holds-everywhere)).
 took four minutes, and after it Muse read for six requests what it had read before. And the
 end came without a warning.
 
-### Known and still open
+### What changed in CTB Code after this run
 
-Nothing in CTB Code is changed yet. The run asks for three things:
-
-- **Return less of a long page.** `OpenPage` returns up to 60,000 characters of what a page
-  shows, and 40,000 in a Claude Code lane. In all our recorded lanes a model has opened a page
-  23 times, and 21 of them came to fewer than 4,000 characters. The other two are the test page
-  above.
-- **Tell a Claude Code lane when its requests run out**, and what nobody has checked yet. CTB
-  Code's own loop does.
-- **Warn only of what is true now.** A page is not at fault when a script presses keys in a way
-  that types nothing. And a test that failed may have been mended since, which the warning
-  could say.
+- **A long page comes in part.** `OpenPage` returned up to 60,000 characters of what a page
+  shows, and 40,000 in a Claude Code lane. Now it returns 4,000 at most, the start and the end,
+  and says how to see the rest. In all our recorded lanes a model has opened a page 23 times, and
+  21 of the results were shorter than that anyway. The other two are the test page above ([What
+  fills the window](what-fills-the-window.md#one-long-result)).
+- **A Claude Code lane says when its requests run out.** With five left, and before the last one,
+  the model hears how many there are, and what nobody has checked yet. CTB Code's own loop did
+  that already. What is still open after the turn stands under it, in both ([The budget of a
+  turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
+- **The two warnings say what is true now.** When a script makes the events of keys itself, which
+  type nothing, the page is no longer blamed for it, and the model hears what does type. When the
+  code has changed since a test failed, the warning says so ([Checking an agent's
+  work](checking-the-work.md#an-alarm-can-be-false)).
 
 ## 2026-12-30 · A speed game for addition, on computers that fall asleep
 

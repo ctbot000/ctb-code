@@ -55,6 +55,8 @@ const NAMED = 3
 export class FailedTests {
   /** By name, with the tests that it may have been. */
   private readonly failed = new Map<string, Set<string>>()
+  /** Of those, the ones that failed before the last change. It may have mended them. */
+  private readonly before = new Set<string>()
   /** Those that the model was asked about in this turn, and how often it was asked. */
   private readonly asked = new Set<string>()
   private asks = 0
@@ -64,8 +66,14 @@ export class FailedTests {
   /** What failed in an earlier turn was said at its end. */
   startTurn(): void {
     this.failed.clear()
+    this.before.clear()
     this.asked.clear()
     this.asks = 0
+  }
+
+  /** The model has changed a file. */
+  changed(): void {
+    for (const name of this.failed.keys()) this.before.add(name)
   }
 
   /** Notes how the tests in a command came out. Says whether they ran at all, as far as anyone can tell. */
@@ -88,10 +96,15 @@ export class FailedTests {
     }
     if (result === 'failed') {
       const blamed = await this.blamed(output, files)
-      if (blamed.length && blamed.length <= NAMED) for (const test of blamed) this.failed.set(test, new Set([test]))
-      else this.failed.set(name, new Set(blamed.length ? blamed : files))
+      if (blamed.length && blamed.length <= NAMED) for (const test of blamed) this.fails(test, [test])
+      else this.fails(name, blamed.length ? blamed : files)
     }
     return true
+  }
+
+  private fails(name: string, maybe: string[]): void {
+    this.failed.set(name, new Set(maybe))
+    this.before.delete(name)
   }
 
   /** Which of these tests failed: those that the output names, or those with the titles in it. */
@@ -119,6 +132,11 @@ export class FailedTests {
     return [...this.failed].filter(([, maybe]) => !maybe.size || [...maybe].some((file) => existsSync(join(this.cwd, file)))).map(([name]) => name)
   }
 
+  /** Those that failed, and have not been run again although something has changed since. */
+  get outdated(): string[] {
+    return this.names.filter((name) => this.before.has(name))
+  }
+
   /** Which of `names` to ask about now that the model calls the work done: each once in a turn. It may have failed before the model came. */
   toAskFor(names: string[]): string[] {
     const now = names.filter((name) => !this.asked.has(name))
@@ -133,7 +151,7 @@ export class UnrunTests {
   private readonly waiting = new Waiting()
   private readonly results: FailedTests
   /** Whether the model has changed anything in this turn. */
-  private changes = false
+  changes = false
 
   constructor(private readonly cwd: string) {
     this.results = new FailedTests(cwd)
@@ -170,6 +188,7 @@ export class UnrunTests {
   /** A test was written or changed, or a file that has some. */
   private async changed(file: string): Promise<void> {
     this.changes = true
+    this.results.changed()
     for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await projectFiles(this.cwd))) this.waiting.add(test)
   }
 
@@ -185,6 +204,11 @@ export class UnrunTests {
   /** What failed when it was last run, and does not wait to be run again after a change. */
   get failed(): string[] {
     return this.results.names.filter((name) => !this.waiting.has(name))
+  }
+
+  /** What failed when it was last run, before the last change. */
+  get outdated(): string[] {
+    return this.results.outdated
   }
 
   toAskFor(): string[] {

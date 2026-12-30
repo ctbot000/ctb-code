@@ -19,9 +19,6 @@ const PREFIX = `mcp__${SERVER}__`
 /** Where a result carries what the transcript shows of it. Claude Code hands that back to us, and not to the model. */
 const DISPLAY = `${SERVER}/display`
 
-/** Claude Code saves a longer result to a file, and shows the model its first 2,000 characters. */
-const LONGEST_RESULT = 40_000
-
 export function pageTool(open: OpenPage, cwd: string, contextWindow: number) {
   const page = openPageTool(open)
   return tool(
@@ -30,7 +27,7 @@ export function pageTool(open: OpenPage, cwd: string, contextWindow: number) {
     page.schema.shape,
     async (input, extra) => {
       const { signal } = extra as { signal: AbortSignal }
-      const { content, display } = await page.run(input, { cwd, signal, maxResultChars: Math.min(LONGEST_RESULT, maxResultChars(contextWindow)) })
+      const { content, display } = await page.run(input, { cwd, signal, maxResultChars: maxResultChars(contextWindow) })
       return { content: [{ type: 'text', text: content }], _meta: { [DISPLAY]: display } }
     },
     { annotations: { readOnlyHint: true } }

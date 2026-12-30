@@ -31,21 +31,16 @@ it('is the same tool, always at hand, and needs no permission', () => {
   expect(['mcp__ctb-code__OpenPage', 'mcp__github__OpenPage', 'Bash'].map(plainName)).toEqual(['OpenPage', 'mcp__github__OpenPage', 'Bash'])
 })
 
-it('says what the page shows, within what Claude Code hands on, and carries what the transcript shows', async () => {
+it('says what the page shows, and carries what the transcript shows', async () => {
   const { signal } = new AbortController()
-  const call = (contextWindow: number) => pageTool(open, cwd, contextWindow).handler({ file_path: 'game.html', script: 'return 5' }, { signal })
-  const textOf = ({ content }: Awaited<ReturnType<typeof call>>) => content.map((part) => (part.type === 'text' ? part.text : '')).join()
-  const large = await call(1_000_000)
+  const large = await pageTool(open, cwd, 1_000_000).handler({ file_path: 'game.html', script: 'return 5' }, { signal })
   expect(asked.at(-1)).toEqual({ page: 'game.html', script: 'return 5', signal })
-  const text = textOf(large)
+  const text = large.content.map((part) => (part.type === 'text' ? part.text : '')).join()
   expect(text).toMatch(/^Opened game\.html\. 1 error:\n- Uncaught ReferenceError: x is not defined/)
   expect(text).toContain('The script returned: 5')
-  // It saves 50,000 characters or more to a file, and shows the model the beginning.
-  expect(text.length).toBeGreaterThan(35_000)
-  expect(text.length).toBeLessThanOrEqual(40_000)
+  // Of 50,000 characters or more, Claude Code would save all to a file and show the model the beginning.
+  expect(text.length).toBeLessThan(5000)
   expect(displayIn(large)).toMatchObject({ kind: 'page', path: 'game.html', errors: 1 })
-  // A small window gets less.
-  expect(textOf(await call(32_768)).length).toBeLessThan(18_000)
 })
 
 it('tells the model what is wrong with a call', async () => {

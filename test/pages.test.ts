@@ -121,6 +121,18 @@ describe('the pages that nobody has opened', () => {
     expect(pages.faults).toEqual(['When the model last opened a.html, it had 1 error, perhaps only because its window cannot load what is outside the project.'])
   })
 
+  it('does not blame a page for keys that type nothing, in any page', async () => {
+    const failed = (errors: number) => pages.after({}, { kind: 'page', path: 'a.html', files: ['a.html'], errors, scriptFailed: true, typedNothing: true, wantsMore: false }, 0)
+    await failed(0)
+    const why = 'its script failed, perhaps only because the script made key events itself, which type nothing.'
+    expect(pages.faults).toEqual([`When the model last opened a.html, ${why}`])
+    // Nobody knows yet whether the page works, so it is to be opened again.
+    expect(pages.failed).toEqual(['a.html'])
+    expect(pages.whatFailed(pages.failed)).toBe(`When you last opened a.html, ${why}`)
+    await failed(1)
+    expect(pages.faults).toEqual(['When the model last opened a.html, it had 1 error and its script failed, so it may not work.'])
+  })
+
   it('has seen the page that a link led to, too, and keeps the two apart', async () => {
     await wrote('home.html')
     await wrote('game.html')
@@ -358,6 +370,25 @@ describe('what the model is told about a page', () => {
     for (const code of ["await userEvent.type(field, '100'); return other.value", "return other.value === '212'"]) expect(describePage('game.html', report, 5000, code)).not.toContain(remark)
   })
 
+  it('says so when the keys that a script sent typed nothing', () => {
+    const remark = 'It made key events itself and sent them to a field. No browser types anything for those, in any page. To type, use await userEvent.type(field, text), which is there already.'
+    const failed = "Uncaught TypeError: Cannot read properties of null (reading 'textContent')"
+    expect(describePage('game.html', { ...fine, script: { failed, inVain: true } }, 5000)).toContain(`The script failed: ${failed}\n${remark}\n\nThe page now shows:\n`)
+    // It had emptied the field first. One remark on how to type is enough.
+    const code = "field.value = ''; field.dispatchEvent(new KeyboardEvent('keydown', { key: '5' })); return say.textContent"
+    const returned = describePage('game.html', { ...fine, script: { returned: 'Write an answer.', inVain: true } }, 5000, code)
+    expect(returned).toContain(`compare.\n${remark}\n\nThe page now shows:\n`)
+  })
+
+  it('shows the start and the end of a page that shows a lot, and how to see the rest', () => {
+    const tests = Array.from({ length: 3000 }, (_, i) => `✓ test ${i + 1}`)
+    const text = (count: number) => describePage('game.html', { ...fine, shown: [...tests.slice(0, count), 'All passed.'].join('\n') }, 60_000)
+    expect(text(3000)).toMatch(/^Opened game\.html\. No errors\.\n\nThe page shows:\n✓ test 1\n✓ test 2\n[\s\S]*\[\d+ characters omitted to save context\][\s\S]*\n✓ test 3000\nAll passed\.\n\nThis page shows a lot, and only the start and the end of that are above\./)
+    expect(text(3000).length).toBeLessThan(4300)
+    // One with 3,500 characters, as our longest game pages have, is shown whole.
+    expect(text(300)).toMatch(/\n✓ test 150\n[\s\S]*\nAll passed\.$/)
+  })
+
   it('says so when the page has to be built first', () => {
     const errors = ['Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of "text/plain".']
     const text = describePage('index.html', { ...fine, errors, files: ['index.html', 'src/main.tsx'] }, 5000)
@@ -427,6 +458,14 @@ describe('OpenPage', () => {
     const then = [{ path: 'end.html', files: ['end.html'], errors: 1 }]
     report = { ...fine, errors: ['Uncaught Error: here', 'Uncaught Error: there'], missing: ['game.css'], script: { left: true }, at: 'end.html', then }
     expect((await run('game.html')).display).toMatchObject({ path: 'game.html', errors: 2, scriptFailed: false, then })
+    report = fine
+  })
+
+  it('says when it may be the script that is wrong, and not the page', async () => {
+    report = { ...fine, script: { failed: 'It says nothing.', inVain: true } }
+    expect((await run('game.html')).display).toMatchObject({ scriptFailed: true, typedNothing: true })
+    report = { ...fine, script: { returned: 'nothing', inVain: true } }
+    expect((await run('game.html')).display).toEqual({ kind: 'page', path: 'game.html', files: ['game.html', 'game.js'], errors: 0, scriptFailed: false, wantsMore: false })
     report = fine
   })
 

@@ -40,6 +40,8 @@ option) and copies every line both ways into the Trace tab, filter
 ◀ control_request / can_use_tool    "may Bash run?"  → the permission card
 ▶ control_response / success        allow (or deny, with a message)
 ◀ user                              the tool_result Claude Code sends the model
+◀ control_request / hook_callback   PostToolBatch: anything to add before the next request?
+▶ control_response / success
    … more stream events, assistant, user …
 ◀ result / success                  the turn is over: cost, turns, duration
 ▶ control_request / get_context_usage
@@ -69,6 +71,7 @@ message to see what it is for and what was in it.
 | System prompt | Claude Code's (`preset: "claude_code"`) | [system-prompt.ts](../src/main/agent/system-prompt.ts) |
 | Permission rules | Claude Code's settings and rules; it asks CTB Code only when they say *ask* | [permissions.ts](../src/main/agent/permissions.ts) |
 | Step mode | before tools only, through a `PreToolUse` hook | before requests and tools |
+| Word that the turn's end is near | CTB Code, through a `PostToolBatch` hook | the loop |
 | Context | Claude Code compacts on its own | trimming and compaction in the loop |
 | HTTP to the model | made by Claude Code, not visible to CTB Code | recorded in the Trace tab |
 
@@ -102,7 +105,9 @@ From `start()` in the engine:
   ([BEYOND_THE_LANE](../src/main/engines/claude-code-lane.ts#export%20const%20BEYOND_THE_LANE)).
 - `maxTurns`: how many model requests one message of yours may lead to, from
   *Max model requests per message* in Settings. Claude Code then ends the turn,
-  and *continue* gives it as many again. The summaries it writes of a long
+  and *continue* gives it as many again. It does not tell the model of the limit,
+  so CTB Code does, shortly before, in a `PostToolBatch` hook ([The budget of a
+  turn](the-budget-of-a-turn.md#a-word-before-the-stop)). The summaries it writes of a long
   conversation do not count, and neither do the requests of its subagents. An
   agent that you define can have a limit of its own, but the ones that come
   with Claude Code have none. So the lane counts their requests, and stops a

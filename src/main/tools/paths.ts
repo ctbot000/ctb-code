@@ -39,8 +39,10 @@ function inside(root: string, target: string): boolean {
 
 export function resolveInside(cwd: string, path: string): string {
   if (!path || typeof path !== 'string') throw new ToolError('A file path is required.')
-  const target = resolve(cwd, path)
   const root = realpathOfNearest(cwd)
+  const asked = resolve(cwd, path)
+  // The directory may itself be behind a link. Then `pwd` gives its real path, and so does Claude Code.
+  const target = !inside(cwd, asked) && inside(root, asked) ? resolve(cwd, relative(root, asked)) : asked
   if (!inside(cwd, target) || !inside(root, realpathOfNearest(target))) {
     throw new ToolError(`${path} is outside the working directory (${cwd}). Only files inside it can be used.`)
   }
