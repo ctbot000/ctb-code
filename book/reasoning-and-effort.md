@@ -208,7 +208,7 @@ those stay in the cache, and all that was said since has to be read again.
 
 So on a server of your own, a lane keeps the level of its profile from the first
 request to the last
-([reasoning_effort](../src/main/providers/openai.ts#reasoning_effort:%20this.effort)).
+([reasoning_effort](../src/main/providers/openai.ts#reasoning_effort:%20effort)).
 When the server knows the level `high`, a profile that Settings makes asks for it.
 [A model on your own computer](a-model-on-your-computer.md#what-a-server-says-of-itself)
 has the trial behind that. The level holds in Claude Code's harness, too, which

@@ -44,11 +44,23 @@ tokens written and how long it took. Everything up to the next divider came
 with that one answer, including the results of its tool calls; the Trace
 tab is divided the same way.
 
-Requests fail sometimes: a server is overloaded, a connection drops. The loop
-retries what is worth retrying, with a growing pause
-([`callModel`](../src/main/agent/loop.ts#private%20async%20callModel)). For a
-server of your own that is gone it waits, as long as it takes ([A model on your
-own computer](a-model-on-your-computer.md#a-lane-that-waits)).
+Requests fail sometimes: a server is overloaded, a connection drops, a limit
+is reached. When the reason may pass, the loop sends the request again, up to
+five times: after 2, 4, 8, 16 and 32 seconds
+([`tryAgain`](../src/main/agent/loop.ts#private%20async%20tryAgain)). Together
+that is more than a minute, so it outlasts a limit per minute. A server may ask
+for a longer pause, and gets it, up to two minutes. If it wants more, the turn
+ends, and the transcript says when the server takes requests again
+([`failedWith`](../src/main/providers/types.ts#export%20function%20failedWith)).
+A request that was wrong is not sent again: it would fail the same way.
+
+Only the loop does this. The SDKs of OpenAI and Anthropic would, too, two more
+times each, and without a word. The loop once made three tries of its own on
+top of that, so one failed step could cost nine requests. On a free plan with
+50 a day, that is a lot.
+
+For a server of your own that is gone the loop waits, as long as it takes ([A
+model on your own computer](a-model-on-your-computer.md#a-lane-that-waits)).
 
 ## 4. Parse
 

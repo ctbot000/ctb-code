@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, Server, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Connections } from '@shared/api'
+import { hostOf } from '@shared/hosts'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
 import { isModel, serverAt } from '@shared/servers'
 import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode, type ProviderStatus, type ServerStatus } from '@shared/types'
@@ -113,7 +114,8 @@ export function NewSession() {
     }
     const status = (id: string) => found?.statuses.find((s) => s.id === id)
     if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) return problemWith(status('ollama'))
-    if (profile.apiKeyEnv === 'ZAI_API_KEY') return problemWith(status('zai'))
+    const host = hostOf(profile)
+    if (host) return problemWith(status(host.id))
     if (profile.engine === 'builtin' && profile.provider === 'anthropic') return problemWith(status('anthropic'))
     return null
   }
@@ -170,7 +172,7 @@ export function NewSession() {
                     key={profile.id}
                     onClick={() => toggle(profile.id)}
                     className={clsx(
-                      'relative rounded-xl border p-3 text-left transition-colors',
+                      'relative flex flex-col rounded-xl border p-3 text-left transition-colors',
                       on ? 'border-accent/60 bg-accent-soft/40' : 'border-line bg-panel hover:border-line-strong'
                     )}
                   >
@@ -198,6 +200,11 @@ export function NewSession() {
                       {profile.badge === 'cloud' && (
                         <Badge>
                           <Cloud size={11} /> cloud
+                        </Badge>
+                      )}
+                      {profile.badge === 'free' && (
+                        <Badge tone="ok">
+                          <Cloud size={11} /> free
                         </Badge>
                       )}
                     </div>

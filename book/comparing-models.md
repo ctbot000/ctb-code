@@ -118,6 +118,47 @@ with three times the window, a 2, and twenty hours after that a 3 again.
   for a long prompt: Haiku 5.5 takes five times as much for one of more than
   100,000 tokens.
 
+## Free models
+
+Five of the built-in profiles cost nothing. Each runs on CTB Code's loop, with
+a model that a hosted API gives away up to a limit (as of 31 December 2026):
+
+| Profile | How much is free | Its key |
+|---|---|---|
+| Nemotron 3.5 Super VL · Kilo | up to an hourly limit that Kilo does not publish. Without a key, we reached it after about 100 requests in ten minutes | none, or `KILO_API_KEY` for a limit of your own |
+| GLM-5.3 · OpenRouter | [20 requests a minute and 50 a day](https://openrouter.ai/docs/api_reference/limits), or 1,000 a day once you have bought $10 of credit | `OPENROUTER_API_KEY` |
+| Nemotron 3.5 Super VL · NVIDIA | up to 40 requests a minute, [for evaluation only](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) | `NVIDIA_API_KEY` |
+| Gemini Helium · Google | about 5 requests a minute and 20 a day, [as others report](https://github.com/frbelotto/health-coach-bot/issues/45). Google shows you yours in AI Studio. A project with billing on pays | `GEMINI_API_KEY` |
+| GLM-4.7-Flash · Z.ai | [all of it](https://docs.z.ai/guides/overview/pricing), but the server is overloaded | `ZAI_API_KEY`, as for GLM-5.4 |
+
+The start page and Settings say which key is missing, and where to make it
+([HOSTS](../src/shared/hosts.ts#export%20const%20HOSTS)).
+
+**Count requests, not tokens.** Every step of the loop is one request. The small
+task below took seven, and a big one can take all of the 40 that a turn may have.
+So 50 a day is one big task, and 20 a day is a small one or two. The report on
+Gemini has about 500 a day for the smaller `gemini-3.5-flash-lite`: put that
+model in the profile if 20 are too few.
+
+**Your prompts are part of the price**, and your code is in them. Google [uses
+them](https://ai.google.dev/gemini-api/docs/pricing) to improve its products,
+NVIDIA logs them, and some of [Kilo's free
+models](https://kilo.ai/docs/gateway/usage-and-billing) require that they may be
+collected. We found no policy of Decart, which runs GLM-5.3 for OpenRouter. So use
+these for code that anyone may see.
+
+**They are not equally ready.** On 31 December, two of them got a small task:
+mend one function, write a second, and test both.
+
+| | Sent | Refused | Outcome |
+|---|---|---|---|
+| Nemotron 3.5 Super VL · Kilo, without a key | 7 | none | done in 16 seconds; passed all 8 checks that it had not seen |
+| GLM-4.7-Flash · Z.ai | 18 | 14, as overloaded | gave up at the fifth step, after six tries at it |
+
+We have no key for the other three, so none of them has run a task here yet. We
+know that their servers answer at the addresses in the profiles, and turn a
+wrong key away.
+
 ## Your own models
 
 Is there another computer in your network that runs models, with oMLX, LM
@@ -175,5 +216,7 @@ yourself stays ([profiles.ts](../src/shared/profiles.ts)).
   line at the end of each turn has the requests, the tool calls, the tokens, the
   cost and the time.
 - Open **Compare changes** to read the two diffs side by side.
+- Add *Nemotron 3.5 Super VL · Kilo* as a third lane. It is free, and needs no
+  key.
 - If the run is worth keeping, [Scorecard](scorecard.md#adding-a-run) says how to
   record it, so that it can be compared with the next one.

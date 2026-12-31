@@ -12,6 +12,12 @@ export const IDLE_AGAIN = 10
 export const REREAD_TIMES = 3
 /** This many answers in a row, cut off before they did anything (in a tool call, or while still thinking), end the turn. */
 export const CUT_OFF_TIMES = 3
+/**
+ * How long the loop waits before it sends a failed request again, each time
+ * longer, in seconds. Together that is a little over a minute, which outlasts
+ * a limit on requests per minute.
+ */
+export const RETRY_WAITS = [2, 4, 8, 16, 32]
 /** Old tool results, and then old file writes, are trimmed when the conversation passes this share of the window… */
 export const TRIM_AT = 0.7
 /** …down to this share, so that trims are rare: each one costs a local model its prompt cache. */

@@ -128,7 +128,7 @@ Settings shows the build too.
 | [main/workspace.ts](../src/main/workspace.ts) | worktrees, copies, diffs |
 | [main/build.ts](../src/main/build.ts) | which commit the app was built from, and whether its folder has moved on |
 | [main/env.ts](../src/main/env.ts) | environment hygiene for child processes |
-| [shared/models.ts](../src/shared/models.ts), [shared/profiles.ts](../src/shared/profiles.ts) | the model profiles and their prices, and what the form for a new one fills in |
+| [shared/models.ts](../src/shared/models.ts), [shared/profiles.ts](../src/shared/profiles.ts), [shared/hosts.ts](../src/shared/hosts.ts) | the model profiles and their prices, what the form for a new one fills in, and where each hosted API has its keys |
 | [shared/](../src/shared/types.ts) | types, the event reducer |
 | [renderer/](../src/renderer/src/components/App.tsx) | the interface |
 | [renderer/src/components/Reader.tsx](../src/renderer/src/components/Reader.tsx), [lib/library.ts](../src/renderer/src/lib/library.ts) | the reader of this book, with the source beside a chapter, and the pages it has |

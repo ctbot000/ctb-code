@@ -28,6 +28,7 @@ import {
   NOTES_FOR,
   REREAD_TIMES,
   resultsRoom,
+  RETRY_WAITS,
   TRIM_AT,
   TRIM_SPARES,
   TRIM_TO,
@@ -117,9 +118,9 @@ export interface LoopConfig {
   env: NodeJS.ProcessEnv
   /**
    * Whether old tool results and file writes may be shortened when the window
-   * fills up. Providers that sign or preserve reasoning (Claude, GLM) need
-   * what they were sent unchanged, so for them we only compact between turns,
-   * and cut results that have not gone out yet.
+   * fills up. Providers that sign or preserve reasoning (Claude, Gemini, GLM)
+   * need what they were sent unchanged, so for them we only compact between
+   * turns, and cut results that have not gone out yet.
    */
   canTrimHistory: boolean
   /** Tells when a model on a server of your own has become slow. */
@@ -495,13 +496,36 @@ export class AgentLoop {
     }
   }
 
-  /** Send one request, streaming the answer into the transcript. Retries what is worth retrying. */
-  private async callModel(
+  /**
+   * Do something, and do it again when it failed for a reason that may pass.
+   * This is the only place that does. The SDKs would try again by themselves,
+   * without a word: two tries more for each of the loop's three once made
+   * nine requests of one, on a plan that allows fifty a day.
+   */
+  private async tryAgain<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await work()
+      } catch (error) {
+        if (signal.aborted || isAbort(error)) throw error
+        const retryable = error instanceof ProviderError ? error.retryable : isMalformedStream(error)
+        const pause = RETRY_WAITS[attempt]
+        if (!retryable || !pause) throw error
+        const wait = Math.max(pause, Math.ceil(((error as ProviderError).waitMs ?? 0) / 1000))
+        this.notice('warn', `${asSentence(error)} Trying again in ${wait} s.`)
+        // Not to the millisecond: lanes that failed together would only meet again.
+        await sleep(wait * 1000 * (1 + Math.random() / 4), undefined, { signal })
+      }
+    }
+  }
+
+  /** Send one request, streaming the answer into the transcript. */
+  private callModel(
     request: Parameters<Provider['stream']>[0],
     signal: AbortSignal,
     step: number
   ): Promise<{ response: ModelResponse; durationMs: number }> {
-    for (let attempt = 0; ; attempt++) {
+    return this.tryAgain(async () => {
       const asking = () => {
         this.streamedToolItems = []
         this.host.setPhase('request')
@@ -531,14 +555,9 @@ export class AgentLoop {
       } catch (error) {
         view.abandon()
         this.streamedToolItems = []
-        if (signal.aborted || isAbort(error)) throw error
-        const retryable = error instanceof ProviderError ? error.retryable : isMalformedStream(error)
-        if (!retryable || attempt >= 2) throw error
-        const wait = 2000 * (attempt + 1)
-        this.notice('warn', `${asSentence(error)} Trying again in ${wait / 1000} s.`)
-        await sleep(wait, undefined, { signal })
+        throw error
       }
-    }
+    }, signal)
   }
 
   /** Steps 5 and 6: gate and run each call. Read-only calls in a row run in parallel. */
@@ -916,11 +935,8 @@ export class AgentLoop {
     // only what does not fit.
     const messages = [...this.history, userText(SUMMARY_PROMPT)]
     this.fit(system, messages, false)
-    const response = await this.send(
-      { system, messages, tools: this.specs, maxTokens: Math.min(8000, this.config.maxTokens), effort: 'low', think: false, signal },
-      SILENT_SINK,
-      false
-    )
+    const request = { system, messages, tools: this.specs, maxTokens: Math.min(8000, this.config.maxTokens), effort: 'low' as const, think: false, signal }
+    const response = await this.tryAgain(() => this.send(request, SILENT_SINK, false), signal)
     const summary = textOf(response.message).trim()
     if (!summary) throw new Error('Compaction failed: the model returned no summary.')
     this.history = [userText(`[This conversation was compacted to save context. Summary of the work so far:]\n\n${summary}`)]
@@ -1289,7 +1305,7 @@ function asSentence(error: unknown): string {
   return /[.!?]$/.test(words) ? words : `${words}.`
 }
 
-/** A stream that ended mid-answer or with unparseable tool JSON is worth one more try. */
+/** A stream that ended mid-answer or with unparseable tool JSON is worth another try. */
 function isMalformedStream(error: unknown): boolean {
   return error instanceof Error && /JSON|terminated|socket|ECONNRESET|premature|stream/i.test(error.message)
 }

@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { anthropicStatus } from '../src/main/settings'
+import { HOSTS } from '@shared/hosts'
+import { anthropicStatus, hostStatus } from '../src/main/settings'
 
 // Settings reports the "Claude … · API" profiles as ready when the Anthropic
 // SDK will find credentials: a key in the environment, or a profile saved by
@@ -56,5 +57,23 @@ describe('anthropicStatus', () => {
     write('configs/work.json', { authentication: { type: 'user_oauth' } })
     write('credentials/work.json', {})
     expect((await anthropicStatus()).ok).toBe(true)
+  })
+})
+
+describe('hostStatus', () => {
+  const statusOf = (id: string) => hostStatus(HOSTS.find((host) => host.id === id)!)
+
+  it('says where to make the key that is missing', () => {
+    vi.stubEnv('ZAI_API_KEY', '')
+    vi.stubEnv('GEMINI_API_KEY', '')
+    expect(statusOf('zai')).toMatchObject({ ok: false, detail: 'Make a key at z.ai/manage-apikey/apikey-list (a GLM Coding Plan key works), and set ZAI_API_KEY in the shell you start CTB Code from.' })
+    expect(statusOf('gemini')).toMatchObject({ ok: false, detail: 'Make a key at aistudio.google.com/apikey, and set GEMINI_API_KEY in the shell you start CTB Code from.' })
+    vi.stubEnv('GEMINI_API_KEY', 'a-key')
+    expect(statusOf('gemini')).toEqual({ id: 'gemini', label: 'Google Gemini', ok: true, detail: 'GEMINI_API_KEY is set.' })
+  })
+
+  it('is ready without a key where none is needed', () => {
+    vi.stubEnv('KILO_API_KEY', '')
+    expect(statusOf('kilo')).toMatchObject({ ok: true, detail: expect.stringContaining('work without one too') })
   })
 })

@@ -67,7 +67,7 @@ export interface ModelProfile {
    */
   filledIn?: Pick<ModelProfile, 'contextWindow' | 'maxOutputTokens' | 'effort'>
   pricing?: Pricing
-  /** Free-form badge: "local", "server" (one of your own), "cloud", "harness". */
+  /** Free-form badge: "local", "server" (one of your own), "cloud", "free" (a hosted one that costs nothing), "harness". */
   badge?: string
 }
 

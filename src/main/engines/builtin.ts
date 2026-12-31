@@ -6,7 +6,7 @@ import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
 import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
-import { createProvider, isZai } from '../providers/registry'
+import { createProvider, flavorOf } from '../providers/registry'
 import { ServerWatch } from '../providers/server-watch'
 import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
@@ -55,9 +55,9 @@ export class BuiltinEngine implements Engine {
     const gate = new PermissionGate(host.permissionMode)
     const env = toolEnv()
 
-    // Providers that sign (Claude) or preserve (GLM) their reasoning need the
-    // conversation replayed exactly, so nothing old in it may be shortened.
-    const canTrimHistory = profile.provider !== 'anthropic' && !isZai(profile)
+    // Providers that sign (Claude, Gemini) or preserve (GLM) their reasoning need
+    // the conversation replayed exactly, so nothing old in it may be shortened.
+    const canTrimHistory = profile.provider !== 'anthropic' && flavorOf(profile) === 'generic'
 
     const loopHost: LoopHost = {
       newId: () => host.newId(),

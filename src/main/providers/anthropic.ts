@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { Usage } from '@shared/types'
 import type { AssistantMessage, Block, Message } from '../agent/conversation'
 import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { brokenOff, ProviderError } from './types'
+import { brokenOff, failedWith, ProviderError } from './types'
 
 // Claude through the Anthropic Messages API (POST /v1/messages).
 //
@@ -21,6 +21,7 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
 
 export interface AnthropicOptions {
   baseURL?: string
+  /** Empty: the server wants none. Undefined: the SDK looks for your Anthropic login. */
   apiKey?: string
   fetch?: typeof fetch
   /** How long to wait for an answer to begin, in milliseconds (the SDK's own: 10 minutes). */
@@ -41,10 +42,13 @@ export class AnthropicProvider implements Provider {
       // ANTHROPIC_AUTH_TOKEN, or a profile saved by `ant auth login`.
       this.client = new Anthropic({
         baseURL: options.baseURL || undefined,
-        apiKey: options.apiKey || undefined,
+        apiKey: options.apiKey === '' ? 'none' : options.apiKey,
+        // As in openai.ts: a server that needs no key may refuse one it does not know.
+        defaultHeaders: options.apiKey === '' ? { 'x-api-key': null, authorization: null } : undefined,
         fetch: options.fetch,
         timeout: options.timeout,
-        maxRetries: 2
+        // The loop tries again, and says so.
+        maxRetries: 0
       })
     } catch (error) {
       throw new ProviderError(
@@ -249,13 +253,13 @@ function toProviderError(error: unknown, baseURL: string): Error {
     return new ProviderError(`Model or endpoint not found (404): ${error.message}`)
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return new ProviderError('Rate limited by Anthropic (429).', 'Wait a moment and send again.', true)
+    return failedWith(error.status, error.headers, 'Rate limited by Anthropic (429).')
   }
   if (error instanceof Anthropic.BadRequestError) {
     return new ProviderError(`Anthropic rejected the request (400): ${error.message}`)
   }
   if (error instanceof Anthropic.APIError) {
-    return new ProviderError(`Anthropic API error ${error.status ?? ''}: ${error.message}`, undefined, (error.status ?? 0) >= 500)
+    return failedWith(error.status, error.headers, `Anthropic API error ${error.status ?? ''}: ${error.message}`)
   }
   return brokenOff(error, baseURL) ?? (error instanceof Error ? error : new Error(String(error)))
 }

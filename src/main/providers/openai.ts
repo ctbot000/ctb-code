@@ -1,13 +1,13 @@
 import OpenAI from 'openai'
 import { fileName } from '@shared/servers'
 import type { Effort, Usage } from '@shared/types'
-import type { AssistantMessage, Block, Message } from '../agent/conversation'
+import { toolCallsOf, type AssistantMessage, type Block, type Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
-import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
-import { abortIn, brokenOff, contextOverflow, ContextOverflowError, OutOfMemoryError, ProviderError, rejectedKey } from './types'
+import type { JsonSchema, ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
+import { abortIn, brokenOff, contextOverflow, ContextOverflowError, errorIn, failedWith, OutOfMemoryError, ProviderError, rejectedKey, wordsIn } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
-// GLM on Z.ai, LM Studio, vLLM, oMLX, llama.cpp's server, OpenRouter…
+// GLM on Z.ai, Gemini, OpenRouter, LM Studio, vLLM, oMLX, llama.cpp's server…
 //
 // Wire format in one paragraph: `messages` is a flat list of {role, content}.
 // The system prompt is just the first message (role "system"). Tools are
@@ -18,10 +18,11 @@ import { abortIn, brokenOff, contextOverflow, ContextOverflowError, OutOfMemoryE
 // chunks over SSE, ending with `data: [DONE]`; a tool call's arguments arrive
 // in pieces keyed by `index`.
 
-export type OpenAIFlavor = 'zai' | 'generic'
+export type OpenAIFlavor = 'zai' | 'gemini' | 'generic'
 
 export interface OpenAIOptions {
   baseURL: string
+  /** Empty: the server wants none. */
   apiKey: string
   flavor: OpenAIFlavor
   /** The profile's. All requests to a server that is not Z.ai's get this one, whatever each asks for (see buildBody). */
@@ -40,7 +41,16 @@ interface StreamingCall {
   id: string
   name: string
   args: string
+  /** Whatever else the server sent with the call. */
+  extra: Record<string, unknown>
 }
+
+/**
+ * Gemini signs its tool calls, and refuses a request in which the first call
+ * of an answer has no signature. This is what Google has for a call that
+ * Gemini did not make, or that is no longer as it made it.
+ */
+const UNSIGNED = { google: { thought_signature: 'skip_thought_signature_validator' } }
 
 export class OpenAIProvider implements Provider {
   readonly kind = 'openai' as const
@@ -52,7 +62,16 @@ export class OpenAIProvider implements Provider {
     readonly model: string,
     private readonly options: OpenAIOptions
   ) {
-    this.client = new OpenAI({ baseURL: options.baseURL, apiKey: options.apiKey || 'none', fetch: options.fetch, timeout: options.timeout, maxRetries: 2 })
+    this.client = new OpenAI({
+      baseURL: options.baseURL,
+      // The SDK insists on a key. But a server that needs none may refuse one it does not know, so then no key is sent.
+      apiKey: options.apiKey || 'none',
+      defaultHeaders: options.apiKey ? undefined : { Authorization: null },
+      fetch: withWords(options.fetch ?? fetch),
+      timeout: options.timeout,
+      // The loop tries again, and says so. Both together would send a request nine times.
+      maxRetries: 0
+    })
     this.effort = options.effort
   }
 
@@ -66,18 +85,21 @@ export class OpenAIProvider implements Provider {
   }
 
   buildBody(request: Omit<ModelRequest, 'signal'>): Record<string, unknown> {
-    const zai = this.options.flavor === 'zai'
+    const { flavor } = this.options
+    const zai = flavor === 'zai'
+    // Gemini has no `max`.
+    const effort = flavor === 'gemini' && this.effort === 'max' ? 'xhigh' : this.effort
     return {
       model: this.model,
       stream: true,
       ...(this.includeUsage ? { stream_options: { include_usage: true } } : {}),
       max_tokens: request.maxTokens,
-      messages: toOpenAIMessages(request.system, request.messages, zai),
+      messages: toOpenAIMessages(request.system, request.messages, flavor),
       ...(request.tools.length
         ? {
             tools: request.tools.map((tool) => ({
               type: 'function',
-              function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
+              function: { name: tool.name, description: tool.description, parameters: flavor === 'gemini' ? forGoogle(tool.inputSchema) : tool.inputSchema }
             })),
             tool_choice: 'auto'
           }
@@ -94,7 +116,7 @@ export class OpenAIProvider implements Provider {
         : // With the templates of some models the level stands at the start of
           // the prompt. Another one for a single request would cost all that
           // the server remembers of the conversation, so it stays the same.
-          this.effort && { reasoning_effort: this.effort })
+          effort && { reasoning_effort: effort })
     }
   }
 
@@ -159,6 +181,8 @@ export class OpenAIProvider implements Provider {
           slot.args += text
           sink.toolCallDelta(index, text)
         }
+        const { index: _index, id: _id, type: _type, function: _function, ...extra } = call
+        Object.assign(slot.extra, extra)
       }
       if (choice.finish_reason) finishReason = choice.finish_reason
     }
@@ -198,7 +222,8 @@ export class OpenAIProvider implements Provider {
     if (finishReason === 'sensitive') notes.push('Z.ai stopped the answer: its content filter flagged it ("sensitive").')
 
     const zai = this.options.flavor === 'zai'
-    // The native copy is what we send back next time. Recovered calls never
+    // The native copy is what we send back next time, with all that the server
+    // sent with a call: Gemini's signature is in there. Recovered calls never
     // existed as structured calls, so we rebuild that turn from the blocks.
     const native = recovered
       ? undefined
@@ -213,7 +238,7 @@ export class OpenAIProvider implements Provider {
               ? {
                   tool_calls: calls
                     .filter((c) => c.name)
-                    .map((c, i) => ({ id: c.id || `call_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' } }))
+                    .map((c, i) => ({ id: c.id || `call_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' }, ...c.extra }))
                 }
               : {})
           }
@@ -231,18 +256,20 @@ export class OpenAIProvider implements Provider {
 
 function slotFor(calls: StreamingCall[], call: { index?: number; id?: string }): number {
   if (typeof call.index === 'number') {
-    while (calls.length <= call.index) calls.push({ id: '', name: '', args: '' })
+    while (calls.length <= call.index) calls.push(emptyCall())
     return call.index
   }
-  // Some servers omit `index`: match by id, or start a new call when a new id appears.
+  // Some servers omit `index`, Gemini's among them: match by id, or start a new call when a new id appears.
   const byId = call.id ? calls.findIndex((c) => c.id === call.id) : -1
   if (byId !== -1) return byId
-  if (call.id || calls.length === 0) {
-    calls.push({ id: '', name: '', args: '' })
-    return calls.length - 1
-  }
+  if (call.id || calls.length === 0) calls.push(emptyCall())
   return calls.length - 1
 }
+
+const emptyCall = (): StreamingCall => ({ id: '', name: '', args: '', extra: {} })
+
+/** A tool's schema without the one keyword of ours that Google's own schemas do not have. The loop checks the arguments anyway. */
+const forGoogle = (schema: JsonSchema): unknown => JSON.parse(JSON.stringify(schema, (key, value: unknown) => (key === 'additionalProperties' ? undefined : value)))
 
 function toUsage(u: OpenAI.CompletionUsage): Usage {
   const cached = u.prompt_tokens_details?.cached_tokens ?? 0
@@ -276,19 +303,22 @@ function mapFinishReason(reason: string | null, hasCalls: boolean): StopReason {
   }
 }
 
-export function toOpenAIMessages(system: string, messages: Message[], keepReasoning: boolean): unknown[] {
+export function toOpenAIMessages(system: string, messages: Message[], flavor: OpenAIFlavor): unknown[] {
   const out: unknown[] = [{ role: 'system', content: system }]
   for (const message of messages) {
     if (message.role === 'assistant') {
       if (message.native?.provider === 'openai') {
         const native = message.native.message as Record<string, unknown>
-        out.push(keepReasoning ? native : { ...native, reasoning_content: undefined })
+        out.push(flavor === 'zai' ? native : { ...native, reasoning_content: undefined })
         continue
       }
       const text = message.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
-      const calls = message.blocks.flatMap((b) =>
-        b.type === 'tool_call' ? [{ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } }] : []
-      )
+      const calls = toolCallsOf(message).map((b, i) => ({
+        id: b.id,
+        type: 'function',
+        function: { name: b.name, arguments: JSON.stringify(b.input) },
+        ...(flavor === 'gemini' && i === 0 ? { extra_content: UNSIGNED } : {})
+      }))
       out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) })
       continue
     }
@@ -309,6 +339,30 @@ function codeOf(error: unknown): string {
   return error instanceof OpenAI.APIError ? String((error.error as { code?: unknown } | undefined)?.code ?? '') : ''
 }
 
+/** What is wrong, in words. When a server behind OpenRouter refuses, that one's are further in, and at the top stands "Provider returned error". */
+function wordsOf({ error, message }: InstanceType<typeof OpenAI.APIError>): string {
+  const raw = (error as { metadata?: { raw?: unknown } } | undefined)?.metadata?.raw
+  // The SDK puts the status before the server's words.
+  return typeof raw === 'string' && raw ? (wordsIn(raw) ?? raw) : message.replace(/^\d{3} /, '')
+}
+
+/** How long Google asks to wait, which it does in the error itself, as "13s". */
+function waitInside({ error }: InstanceType<typeof OpenAI.APIError>): number | undefined {
+  const { details } = (error ?? {}) as { details?: unknown }
+  return (Array.isArray(details) ? (details as { retryDelay?: string }[]) : []).map((detail) => parseFloat(detail.retryDelay ?? '') * 1000).find((ms) => ms > 0)
+}
+
+/** The SDK reads what is wrong in one place, `error.message`. This puts it there, wherever a server has it. */
+function withWords(send: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await send(input, init)
+    if (response.ok) return response
+    const body = await response.text()
+    const error = errorIn(body)
+    return new Response(error ? JSON.stringify({ error }) : body, response)
+  }
+}
+
 /** What code 1113 means depends on which of Z.ai's two endpoints said it. */
 function noZaiCredit(baseURL: string): ProviderError {
   return baseURL.includes('/coding/')
@@ -327,23 +381,25 @@ function toProviderError(error: unknown, { baseURL, apiKey }: OpenAIOptions): Er
   if (error instanceof OpenAI.APIConnectionError) {
     return new ProviderError(`Could not reach ${baseURL}.`, 'Check the URL and your network connection.', true)
   }
-  if (error instanceof OpenAI.AuthenticationError) return rejectedKey(baseURL, apiKey)
-  if (error instanceof OpenAI.RateLimitError) {
-    const code = codeOf(error)
-    if (code === NO_CREDIT) return noZaiCredit(baseURL)
-    // The rest of Z.ai's plan errors (docs.z.ai, "Errors"): a limit reached
-    // for hours or days, or a plan that has expired. Its own words say which.
-    if (/^13(0[89]|1\d|2[01])$/.test(code)) return new ProviderError(`Z.ai: ${(error.error as { message?: string }).message ?? error.message} (code ${code})`)
-    return new ProviderError(`Rate limited (429): ${error.message}`, 'Wait a moment and send again.', true)
-  }
   if (error instanceof OpenAI.APIError) {
-    // The SDK puts the status before the server's words.
-    const words = error.message.replace(/^\d{3} /, '')
+    const code = codeOf(error)
+    // An answer that had begun was a success for HTTP. When it fails then,
+    // OpenRouter gives the status in the error, and so does who passes it on.
+    const status = error.status ?? (/^[45]\d\d$/.test(code) ? Number(code) : undefined)
+    const words = wordsOf(error)
+    if (status === 401) return rejectedKey(baseURL, apiKey)
+    if (status === 429) {
+      if (code === NO_CREDIT) return noZaiCredit(baseURL)
+      // The rest of Z.ai's plan errors (docs.z.ai, "Errors"): a limit reached
+      // for hours or days, or a plan that has expired. Its own words say which.
+      if (/^13(0[89]|1\d|2[01])$/.test(code)) return new ProviderError(`Z.ai: ${words} (code ${code})`)
+      return failedWith(status, error.headers, `Rate limited (429): ${words}`, waitInside(error))
+    }
     // oMLX: refused before it was read, or given up in the middle.
-    if (/^prefill_memory_/.test(codeOf(error))) return new OutOfMemoryError(words)
-    const overflow = contextOverflow(error.message) ?? (codeOf(error) === 'context_length_exceeded' ? new ContextOverflowError() : null)
+    if (/^prefill_memory_/.test(code)) return new OutOfMemoryError(words)
+    const overflow = contextOverflow(words) ?? (code === 'context_length_exceeded' ? new ContextOverflowError() : null)
     if (overflow) return overflow
-    return new ProviderError(`API error ${error.status ?? ''}: ${words}`, undefined, (error.status ?? 0) >= 500)
+    return failedWith(status, error.headers, `API error${status ? ` ${status}` : ''}: ${words}`)
   }
   return brokenOff(error, baseURL) ?? (error instanceof Error ? error : new Error(String(error)))
 }

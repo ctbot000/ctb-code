@@ -86,6 +86,14 @@ A tool call's arguments stream in as fragments of JSON (`{"file_` …
 `path": "ma` …). The transcript shows them as they arrive, but nothing runs
 until the call is complete and validated.
 
+Not every server that speaks OpenAI's format does so to the letter. Gemini's
+sends each call whole, without an `index`, and says at the end that it stopped
+for `stop` ([others have recorded
+it](https://github.com/StartupBros-com/hov-router/issues/1132)). So the adapter
+tells calls apart by their `id`, too
+([slotFor](../src/main/providers/openai.ts#function%20slotFor)), and an answer
+with a call in it counts as one, whatever its reason to stop.
+
 ## Usage and stop reasons
 
 | | Tokens in | Tokens out | Cache | Why it stopped |
@@ -132,6 +140,17 @@ signature, and GLM is told to keep earlier reasoning in context
 *native* copy, and the adapter replays it byte for byte when the next request
 goes to the same provider.
 
+Gemini keeps its reasoning to itself, and signs its tool calls instead. The
+signature comes with the call, in `extra_content.google.thought_signature`, and
+has to go back with it. If it does not, [the next request gets a
+400](https://github.com/StartupBros-com/hov-router/issues/1132), and the agent
+is stuck after its first tool call. So the adapter keeps whatever a server
+sends along with a call, and returns it all
+([StreamingCall](../src/main/providers/openai.ts#interface%20StreamingCall)).
+A call that Gemini did not write as one, but in its text, has no signature. For
+that Google has a stand-in
+([UNSIGNED](../src/main/providers/openai.ts#const%20UNSIGNED)).
+
 ## What each lane adds to the request
 
 - **Claude**: `thinking: {type: "adaptive"}` (the model decides how much to
@@ -146,6 +165,10 @@ goes to the same provider.
   without it. The effort is the same in every request of a lane: some models
   are told of it at the very start of the prompt, so another one would make
   the server read the whole conversation again.
+- **Gemini**: the same, but it knows no effort `max`, so that becomes `xhigh`.
+  And the tools' schemas go without `additionalProperties`, which [Google's own
+  schemas](https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta)
+  do not have. The loop checks the arguments anyway.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
@@ -159,6 +182,46 @@ Z.ai has two OpenAI-compatible endpoints, pay-as-you-go and the GLM Coding
 Plan, and a key works on only one. CTB Code tries each with a one-token
 request and remembers which answered
 ([findZaiEndpoint](../src/main/providers/registry.ts#export%20async%20function%20findZaiEndpoint)).
+
+A key can also be one too many. Kilo's free models answer a request without a
+key, and refuse one with a key that they do not know. The SDKs of OpenAI and
+Anthropic insist on having one. So for a server that needs none, the adapter
+gives the SDK a placeholder, and takes the header with it out of the request
+([Authorization](../src/main/providers/openai.ts#Authorization:%20null)).
+
+## When a request fails
+
+An error has to answer two questions: what is wrong, and is it worth trying
+again? Every server puts the answers in a place of its own:
+
+| | What is wrong | When to try again |
+|---|---|---|
+| Z.ai | `error.message` | it does not say |
+| Google | `error.message`, inside a list | `retryDelay` in `error.details` |
+| OpenRouter | `error.message` or `error.metadata.raw` | `Retry-After` or `X-RateLimit-Reset` |
+| Kilo | `error.message` or `message` | not if `x-should-retry` is `false` |
+| NVIDIA | `detail`, `title` or `message` | it does not say |
+
+OpenRouter passes requests on to other servers. When one of those refuses, its
+words are in `metadata.raw`, and `message` says no more than *Provider returned
+error*. The reset is a time in milliseconds, and Google's delay a text such as
+`"13s"`.
+
+The adapter looks in all of these places
+([errorIn](../src/main/providers/types.ts#export%20function%20errorIn),
+[wordsOf](../src/main/providers/openai.ts#function%20wordsOf)), so that the
+transcript has the server's own words. What the loop does then is in [The agent
+loop](the-agent-loop.md#23-request-and-stream).
+
+And a request can fail after HTTP has said that all is well. OpenRouter answers
+`200 OK` as soon as a server behind it takes the request. What goes wrong after
+that comes [in the stream](https://openrouter.ai/docs/api_reference/errors-and-debugging),
+with the status it would have had as its `code`:
+
+```json
+{ "error": { "code": 429, "message": "Rate limit exceeded" },
+  "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] }
+```
 
 ## Try it
 

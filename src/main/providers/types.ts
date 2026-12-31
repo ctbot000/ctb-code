@@ -1,3 +1,4 @@
+import { roughly } from '@shared/duration'
 import type { Effort, ProviderKind, Usage } from '@shared/types'
 import type { AssistantMessage, Message } from '../agent/conversation'
 
@@ -87,11 +88,36 @@ export class ProviderError extends Error {
   constructor(
     message: string,
     readonly hint?: string,
-    readonly retryable = false
+    readonly retryable = false,
+    /** How long the server asks to wait before the next try, in milliseconds. */
+    readonly waitMs?: number
   ) {
     super(message)
     this.name = 'ProviderError'
   }
+}
+
+/** The longest wait that a lane takes on itself. A limit that lasts longer ends the turn, which says for how long. */
+const LONGEST_WAIT = 120_000
+
+/**
+ * A request that a server answered with an error, and whether it is worth
+ * sending again: when the reason may pass, such as too many requests or
+ * trouble in the server. A server that knows better says so with
+ * `x-should-retry`, as the SDKs of OpenAI and Anthropic have it.
+ */
+export function failedWith(status: number | undefined, headers: Headers | undefined, message: string, waitMs = waitIn(status, headers)): ProviderError {
+  if (waitMs && waitMs > LONGEST_WAIT) return new ProviderError(message, `The server takes requests again in ${roughly(waitMs)}.`)
+  const says = headers?.get('x-should-retry')
+  const passes = says ? says === 'true' : status === 408 || status === 409 || status === 429 || (status ?? 0) >= 500
+  return passes ? new ProviderError(message, status === 429 ? 'Wait a moment and send again.' : undefined, true, waitMs) : new ProviderError(message)
+}
+
+/** How long a server asks to wait, in milliseconds: for so long, until a date, or, as OpenRouter says it of its free plan, until the limit starts over. */
+function waitIn(status: number | undefined, headers: Headers | undefined): number | undefined {
+  const [ms, after, reset] = ['retry-after-ms', 'retry-after', 'x-ratelimit-reset'].map((name) => headers?.get(name) || NaN)
+  const untilReset = status === 429 ? Number(reset) - Date.now() : NaN
+  return [Number(ms), Number(after) * 1000, Date.parse(String(after)) - Date.now(), untilReset].find((wait) => wait > 0)
 }
 
 /** The prompt does not fit the model's window. The loop shortens it and sends it again. */
@@ -123,16 +149,24 @@ export function brokenOff(error: unknown, url: string): ProviderError | null {
     : null
 }
 
-/** What a server says is wrong, in the body of its answer. Not all have the same place for it. */
-export function wordsIn(body: string): string | undefined {
+/** The error in the body of a server's answer, with its words as `message`; undefined when there are none. Not all have the same place for them. */
+export function errorIn(body: string): { message: string } | undefined {
   try {
-    const { error, detail } = JSON.parse(body) as { error?: string | { message?: string }; detail?: unknown }
-    const words = (typeof error === 'object' ? error?.message : error) ?? detail
-    return typeof words === 'string' && words ? words : undefined
+    const json: unknown = JSON.parse(body)
+    // Google's comes in a list. Kilo's `error` is a short word, with the `message` beside it. NVIDIA has a `detail`, or a `title` alone.
+    const { error, message, detail, title } = ((Array.isArray(json) ? json[0] : json) ?? {}) as Record<string, unknown>
+    const more = error && typeof error === 'object' ? (error as Record<string, unknown>) : {}
+    const words = [more['message'], message, error, detail, title].find((said) => typeof said === 'string' && said)
+    return words ? { ...more, message: words as string } : undefined
   } catch {
-    return undefined
+    // Not from the server, but from what stands before it: a web page.
+    const title = /<title>([^<]+)</i.exec(body)?.[1]?.trim()
+    return title ? { message: title } : undefined
   }
 }
+
+/** What a server says is wrong, in the body of its answer. */
+export const wordsIn = (body: string): string | undefined => errorIn(body)?.message
 
 /** The prompt fits the window, but the server has no memory left for it: it is too long after all, or something else there has the memory. */
 export class OutOfMemoryError extends ContextOverflowError {

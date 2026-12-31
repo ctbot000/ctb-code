@@ -56,7 +56,7 @@ npm run dev
 
 Each lane needs its model set up once. Keys are read from environment
 variables in the shell you start CTB Code from; the app never asks for them.
-The first three rows are built in. For a model of your own, make a profile in
+The first five rows are built in. For a model of your own, make a profile in
 **Settings**.
 
 | Lane | Setup |
@@ -64,6 +64,8 @@ The first three rows are built in. For a model of your own, make a profile in
 | GLM-5.4 · Z.ai, Claude Code harness · GLM-5.4 | `export ZAI_API_KEY=…` (pay-as-you-go or GLM Coding Plan key; CTB Code finds the right endpoint) |
 | Claude Code · Opus 5.6 / Sonnet 5.6 | `claude auth login` once. Claude Code's login is separate from Claude Desktop's. |
 | Claude Opus 5.5 · API, Claude Haiku 5.5 · API | Install Anthropic's CLI (`brew install anthropics/tap/ant`), then `ant auth login`, or set `ANTHROPIC_API_KEY`. Either way it uses a Claude Console account, billed apart from any claude.ai plan. |
+| Nemotron 3.5 Super VL · Kilo | None: it is free, and works without a key up to an hourly limit. `export KILO_API_KEY=…` for a limit of your own. |
+| GLM-5.3 · OpenRouter, Nemotron 3.5 Super VL · NVIDIA, Gemini Helium · Google, GLM-4.7-Flash · Z.ai | Free up to a limit: `export OPENROUTER_API_KEY=…`, `NVIDIA_API_KEY`, `GEMINI_API_KEY` or `ZAI_API_KEY`. The start page says where to make each key, and [Free models](book/comparing-models.md#free-models) what each gives, and what happens to your prompts. |
 | Models on another computer of yours | In **Settings**, choose **Add server**, and give its address and the name of the variable that holds its key, if it wants one. CTB Code asks it which models it runs, and offers each for its own loop and for Claude Code's harness ([Your own models](book/comparing-models.md#your-own-models)). |
 | Models in Ollama on this computer | Install [Ollama](https://ollama.com), and `ollama pull` a model that can call tools. **Settings** then offers it for CTB Code's loop. For Claude Code's harness, add a profile with that engine and Ollama's address. It runs on a copy of the model with a larger window, which CTB Code makes: `ctb-code/…` in `ollama list`. The copy takes no extra space. |
 

@@ -12,7 +12,7 @@ const [GENERAL, CODING] = ZAI_OPENAI_URLS as [string, string]
 const NO_CREDIT = { error: { code: '1113', message: 'Insufficient balance or no resource package. Please recharge.' } }
 
 const sink: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
-const refuse = (body: unknown) => Response.json(body, { status: 429, headers: { 'x-should-retry': 'false' } })
+const refuse = (body: unknown) => Response.json(body, { status: 429 })
 
 /** Z.ai as `answer` has it, by endpoint; returns the endpoints asked. */
 function zai(answer: (url: string) => Response): string[] {

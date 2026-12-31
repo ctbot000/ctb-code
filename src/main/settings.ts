@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { getCredentialsPath, loadConfigWithSource } from '@anthropic-ai/sdk/core/credentials'
 import type { Connections } from '@shared/api'
 import type { AppSettings, ModelProfile, ProviderStatus, ServerStatus } from '@shared/types'
+import { HOSTS, type Host } from '@shared/hosts'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES, RETIRED_PROFILES } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
 import { followServers, tidyServer } from '@shared/servers'
@@ -102,13 +103,7 @@ export async function providerStatus(settings: AppSettings, known: ServerStatus[
     statuses.push({ id: 'ollama', label: 'Ollama (local models)', ok: false, askAgain: true, detail: `Not reachable at ${settings.ollamaUrl}. Install it from ollama.com and run "ollama serve".` })
   }
 
-  const zaiKey = Boolean(keyIn('ZAI_API_KEY'))
-  statuses.push({
-    id: 'zai',
-    label: 'Z.ai (GLM)',
-    ok: zaiKey,
-    detail: zaiKey ? 'ZAI_API_KEY is set.' : 'Set ZAI_API_KEY (a GLM Coding Plan key works) in the shell you start CTB Code from.'
-  })
+  statuses.push(...HOSTS.map(hostStatus))
   statuses.push({ id: 'anthropic', label: 'Claude API (built-in loop)', ...(await anthropicStatus()) })
   statuses.push({
     id: 'claude-code',
@@ -117,6 +112,13 @@ export async function providerStatus(settings: AppSettings, known: ServerStatus[
     detail: `Bundled Claude Code ${claudeCodeVersion()}. Uses your Claude Code login (run \`claude\` once and /login if it asks).`
   })
   return { statuses, ollamaModels, servers: await servers }
+}
+
+/** Whether a hosted API has its key, or does without. Only a request would tell whether the key is good. */
+export function hostStatus({ id, label, apiKeyEnv, keysAt, note, withoutKey }: Host): ProviderStatus {
+  if (keyIn(apiKeyEnv)) return { id, label, ok: true, detail: `${apiKeyEnv} is set.` }
+  const how = `Make a key at ${keysAt}${note ? ` (${note})` : ''}, and set ${apiKeyEnv} in the shell you start CTB Code from.`
+  return { id, label, ok: withoutKey !== undefined, detail: withoutKey ? `${how} ${withoutKey}` : how }
 }
 
 /**

@@ -92,6 +92,10 @@ describe('changing a profile', () => {
     expect(priceNote({ input: 1, output: 2 })).toBe('Your own. Cached input counts at the full price.')
     expect(priceNote(blank.pricing)).toContain('its costs show as $0')
     expect(priceNote(ollamaProfile('x').pricing)).toBe('Free: it runs locally.')
+    const gemini = DEFAULT_PROFILES.find((p) => p.id === 'gemini-helium')!
+    expect(priceNote(gemini.pricing)).toBe('Free, up to the limits of its plan.')
+    // Another model of the same host may cost something.
+    expect(priceNote(withModel(gemini, 'gemini-4-neon').pricing)).toContain('CTB Code knows no price')
   })
 })
 

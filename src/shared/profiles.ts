@@ -1,4 +1,4 @@
-import { LIST_PRICES, LOCAL_PRICE } from './models'
+import { FREE_PRICE, LIST_PRICES, LOCAL_PRICE } from './models'
 import { baseUrlOn, serverAt } from './servers'
 import type { EngineKind, ModelProfile, ModelServer, Pricing, ProviderKind } from './types'
 
@@ -102,7 +102,9 @@ export function withPrice(draft: ModelProfile, part: 'input' | 'output', value: 
 /** What the form says below the two prices it shows. */
 export function priceNote(pricing: Pricing | undefined): string {
   if (!pricing || (!pricing.input && !pricing.output)) {
-    return pricing?.source === LOCAL_PRICE.source ? 'Free: it runs locally.' : 'CTB Code knows no price for this model. Left at 0, its costs show as $0.'
+    if (pricing?.source === LOCAL_PRICE.source) return 'Free: it runs locally.'
+    if (pricing?.source === FREE_PRICE.source) return 'Free, up to the limits of its plan.'
+    return 'CTB Code knows no price for this model. Left at 0, its costs show as $0.'
   }
   return [
     pricing.source ? `${pricing.source}.` : 'Your own.',
