@@ -187,7 +187,7 @@ export class OutOfMemoryError extends ContextOverflowError {
  * A server's error, when it says that the prompt is too long: in the words of
  * llama.cpp's server, which Ollama passes on, or of oMLX, which both give the
  * two sizes; in those of NVIDIA, OpenRouter or Google, which all give the
- * window; or in Ollama's own, which give neither.
+ * window; or in Z.ai's or Ollama's own, which give neither.
  */
 export function contextOverflow(message: string): ContextOverflowError | null {
   const sizes = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)|prompt is too long: (\d+) tokens > (\d+) maximum/i.exec(message)
@@ -195,7 +195,7 @@ export function contextOverflow(message: string): ContextOverflowError | null {
   const number = (size: RegExp) => Number(size.exec(message)?.slice(1).find(Boolean)) || undefined
   const window = number(/maximum context length is (\d+)|maximum number of tokens allowed \((\d+)/i)
   if (window) return new ContextOverflowError(number(/(\d+) input tokens|input token count:? \(?(\d+)/i), window)
-  return /prompt is longer than the context length/.test(message) ? new ContextOverflowError() : null
+  return /prompt is longer than the context length|prompt exceeds max length/i.test(message) ? new ContextOverflowError() : null
 }
 
 /**

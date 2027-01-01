@@ -72,6 +72,8 @@ describe('a server that refuses', () => {
     expect(shown).toEqual(['The ', 'rewards'])
     await expect(ask(failing(400, 'Prompt is too long: 70000 tokens > 65536 maximum context length', 'context_length_exceeded'))).rejects.toMatchObject({ promptTokens: 70000, window: 65536 })
     await expect(ask(failing(400, 'Too long.', 'context_length_exceeded'))).rejects.toBeInstanceOf(ContextOverflowError)
+    // Z.ai, as it answered on 1 January 2027.
+    await expect(ask(failing(400, 'Prompt exceeds max length', '1261'))).rejects.toBeInstanceOf(ContextOverflowError)
   })
 
   // As others have recorded them in public.

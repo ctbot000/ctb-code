@@ -171,11 +171,11 @@ that Google has a stand-in
   which has fewer words than JSON Schema. For one word that it does not know it
   refuses the whole request. Its own API says so even before it asks for a key:
   *Unknown name "propertyNames" … Cannot find field*. (The address for OpenAI's
-  format wants a key first, and we have none to try it with.) So the adapter leaves such
-  words out
+  format wants a key first, and we have none to try it with.) So the adapter
+  leaves such words out
   ([forGoogle](../src/main/providers/openai.ts#function%20forGoogle)). Of CTB
-  Code's tools that is `additionalProperties`. Claude Code's tools have four more.
-  The harness checks the arguments anyway.
+  Code's tools that is `additionalProperties`. Claude Code's tools have four
+  more. The harness checks the arguments anyway.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
@@ -231,9 +231,10 @@ Most of it has a counterpart. These things do not:
   like it. So the lane does not get the tool, rather than one that always fails.
 
 Errors need a translation, too. Claude Code does what two headers say:
-`x-should-retry`, and `retry-after`, up to a minute. And when a prompt is too long,
-it sums the conversation up, if the error says *prompt is too long*. NVIDIA says
-*maximum context length*, and Google *maximum number of tokens allowed*
+`x-should-retry`, and `retry-after`, up to a minute. When a prompt is too long, it
+sums the conversation up. It tells that from the words of the error, and knows
+NVIDIA's (*maximum context length*) and Google's (*maximum number of tokens
+allowed*) as well as Anthropic's. CTB Code's loop had to learn them
 ([contextOverflow](../src/main/providers/types.ts#export%20function%20contextOverflow)).
 
 ## When a request fails
