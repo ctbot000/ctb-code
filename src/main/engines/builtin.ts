@@ -8,10 +8,10 @@ import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
 import { createProvider, flavorOf } from '../providers/registry'
 import { ServerWatch } from '../providers/server-watch'
-import type { WireRequest, WireResponse, WireTap } from '../providers/wire'
 import { TOOLS } from '../tools'
 import { openPageTool } from '../tools/page'
 import type { Engine, LaneHost } from './types'
+import { traceWire } from './wire-trace'
 
 // The built-in engine: CTB Code's own agent loop, for any model API.
 //
@@ -46,11 +46,7 @@ export class BuiltinEngine implements Engine {
 
   static async create(host: LaneHost, profile: ModelProfile, settings: AppSettings, workdir: WorkdirInfo, saved: unknown): Promise<BuiltinEngine> {
     let engine: BuiltinEngine | null = null
-    const tap: WireTap = {
-      request: (request) => engine?.traceRequest(request),
-      response: (request, response) => engine?.traceResponse(request, response)
-    }
-    const provider = await createProvider(profile, settings, tap)
+    const provider = await createProvider(profile, settings, traceWire(host, () => engine?.step || undefined))
     const server = ownServer(profile, settings)
     const gate = new PermissionGate(host.permissionMode)
     const env = toolEnv()
@@ -144,51 +140,4 @@ export class BuiltinEngine implements Engine {
   }
 
   async dispose(): Promise<void> {}
-
-  private traceRequest(request: WireRequest): void {
-    const body = request.body as { messages?: unknown[]; tools?: unknown[] } | null
-    const parts = [
-      formatBytes(request.bytes),
-      Array.isArray(body?.messages) ? `${body.messages.length} messages` : null,
-      Array.isArray(body?.tools) ? `${body.tools.length} tools` : null
-    ].filter(Boolean)
-    this.host.trace({
-      kind: 'request',
-      step: this.step || undefined,
-      title: `${request.method} ${shortUrl(request.url)}`,
-      summary: parts.join(' · '),
-      data: request
-    })
-  }
-
-  private traceResponse(request: WireRequest, response: WireResponse): void {
-    const kind = response.headers['content-type']?.includes('event-stream')
-      ? 'Server-Sent Events'
-      : response.headers['content-type']?.includes('ndjson')
-        ? 'JSON lines'
-        : 'JSON'
-    this.host.trace({
-      kind: 'response',
-      step: this.step || undefined,
-      title: `HTTP ${response.status} from ${shortUrl(request.url)}`,
-      summary: `${kind} · headers after ${Math.round(response.headersMs)} ms · done after ${Math.round(response.totalMs)} ms · ${formatBytes(response.bytes)}${response.truncated ? ' (capture truncated)' : ''}`,
-      data: response,
-      durationMs: response.totalMs
-    })
-  }
-}
-
-function shortUrl(url: string): string {
-  try {
-    const u = new URL(url)
-    return u.host + u.pathname
-  } catch {
-    return url
-  }
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(2)} MB`
 }

@@ -42,7 +42,8 @@ describe('a new profile for Claude Code', () => {
   })
 
   it('is what the built-in ones are', () => {
-    for (const { model, baseUrl = '', contextWindow, maxOutputTokens, pricing } of DEFAULT_PROFILES.filter((p) => p.engine === 'claude-agent-sdk')) {
+    // The free ones have a price of their own: none.
+    for (const { model, baseUrl = '', contextWindow, maxOutputTokens, pricing } of DEFAULT_PROFILES.filter((p) => p.engine === 'claude-agent-sdk' && p.badge !== 'free')) {
       const made = withModel(withAddress(claudeCode(blank), baseUrl), model)
       if (!baseUrl) expect(made, model).toMatchObject({ contextWindow, maxOutputTokens })
       expect(made.pricing, model).toEqual(pricing)
@@ -97,6 +98,13 @@ describe('changing a profile', () => {
     // Another model of the same host may cost something.
     expect(priceNote(withModel(gemini, 'gemini-4-neon').pricing)).toContain('CTB Code knows no price')
   })
+})
+
+it('a built-in one that CTB Code translates for keeps its format, also when you look at the other engine first', () => {
+  const nvidia = DEFAULT_PROFILES.find((p) => p.id === 'claude-code-nvidia-nemotron-3.5-super-vl')!
+  const own = onServer(nvidia, nvidia, 'builtin', nvidia.provider)
+  expect(own).toMatchObject({ engine: 'builtin', provider: 'openai' })
+  for (const draft of [nvidia, own]) expect(onServer(draft, nvidia, 'claude-agent-sdk', draft.provider)).toEqual(nvidia)
 })
 
 describe('profiles saved before', () => {

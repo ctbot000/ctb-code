@@ -56,7 +56,8 @@ npm run dev
 
 Each lane needs its model set up once. Keys are read from environment
 variables in the shell you start CTB Code from; the app never asks for them.
-The first five rows are built in. For a model of your own, make a profile in
+The first five rows are built in, the free models twice: on CTB Code's own loop
+and in Claude Code's harness. For a model of your own, make a profile in
 **Settings**.
 
 | Lane | Setup |

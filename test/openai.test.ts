@@ -74,6 +74,16 @@ describe('a server that refuses', () => {
     await expect(ask(failing(400, 'Too long.', 'context_length_exceeded'))).rejects.toBeInstanceOf(ContextOverflowError)
   })
 
+  // As others have recorded them in public.
+  it.each([
+    ['NVIDIA', "This model's maximum context length is 131072 tokens. However, you requested 16 output tokens and your prompt contains at least 131057 input tokens, for a total of at least 131073 tokens.", 131057],
+    ['OpenRouter', 'This endpoint’s maximum context length is 131072 tokens. However, you requested about 135349 tokens (60662 of text input, 10687 of tool input, 64000 in the output). Please reduce the length of either one.', undefined],
+    ['Google', 'The input token count exceeds the maximum number of tokens allowed (131072); input token count: 131215.', 131215],
+    ['Google, before', 'The input token count (131215) exceeds the maximum number of tokens allowed (131072).', 131215]
+  ])('for its window in words of its own: %s', async (_, message, promptTokens) => {
+    await expect(ask(failing(400, message))).rejects.toMatchObject({ name: 'ContextOverflowError', window: 131072, promptTokens })
+  })
+
   it('for the key, says whether there was one', async () => {
     await expect(ask(failing(401, 'Invalid API key'))).rejects.toThrow('rejected the API key (401)')
     await expect(ask(failing(401, 'API key required'), { apiKey: '' })).rejects.toMatchObject({ message: expect.stringContaining('asks for an API key (401)'), hint: expect.stringContaining("in this model's profile") })

@@ -13,6 +13,7 @@ import type { AppSettings, ModelProfile, SessionSnapshot, TranscriptItem } from 
 import { ClaudeAgentEngine } from '../src/main/engines/claude-agent-sdk'
 import type { LaneHost } from '../src/main/engines/types'
 import type { Workdir } from '../src/main/workspace'
+import { serve } from './helpers/hosted'
 
 // The lane that runs Claude Code, with a stand-in for Claude Code itself: it
 // says what a test has it say, and notes how it was started and what it was
@@ -440,5 +441,77 @@ describe('on a server of your own', () => {
     })
     expect(notices).toEqual(['The connection to 127.0.0.1 broke; Claude Code retries (1/10) in 1 s.'])
     expect(items.filter(({ kind }) => kind !== 'step')).toMatchObject([{ kind: 'assistant', streaming: false }, { name: 'Write', status: 'interrupted' }, { kind: 'assistant', streaming: false }])
+  })
+})
+
+describe('on a free model', () => {
+  const free = (id: string) => DEFAULT_PROFILES.find((p) => p.id === `claude-code-${id}`)!
+  const KILO = free('kilo-nemotron-3.5-super-vl')
+  const NVIDIA = free('nvidia-nemotron-3.5-super-vl')
+  const { fetch } = globalThis
+  afterEach(() => vi.unstubAllGlobals())
+  const done = async function* () {
+    yield result()
+  }
+  const startedWith = (trace: Awaited<ReturnType<typeof turn>>['trace']) => (trace.find(({ title }) => title.startsWith('query()'))!.data as { env: Record<string, string> }).env
+
+  it('of a host that wants no key gets one that means nothing, and the relay takes that out', async () => {
+    vi.stubEnv('KILO_API_KEY', undefined)
+    vi.stubEnv('ANTHROPIC_API_KEY', 'yours')
+    const { trace } = await turn(done, KILO)
+    const { ANTHROPIC_BASE_URL: here, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY } = started.env!
+    expect(startedWith(trace)['ANTHROPIC_BASE_URL']).toBe(`${here} (a relay to https://ai-gateway.kilo.ai/api, which takes out the key that Claude Code always sends)`)
+    // Without one of its own, Claude Code would send your login.
+    expect(ANTHROPIC_AUTH_TOKEN).toMatch(/^\w+$/)
+    expect(ANTHROPIC_API_KEY).toBe('')
+    expect(started.disallowedTools).not.toContain('WebSearch')
+  })
+
+  it('asks the host itself with the key, if you have one', async () => {
+    vi.stubEnv('KILO_API_KEY', 'kilo-key')
+    await turn(done, KILO)
+    expect(started.env).toMatchObject({ ANTHROPIC_BASE_URL: KILO.baseUrl, ANTHROPIC_AUTH_TOKEN: 'kilo-key' })
+  })
+
+  /** One request of the lane's, by way of the translator. */
+  const ask = async () => {
+    const { ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN } = started.env!
+    const body = JSON.stringify({ model: 'm', max_tokens: 9, messages: [{ role: 'user', content: 'Hello' }] })
+    return (await fetch(`${ANTHROPIC_BASE_URL}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${ANTHROPIC_AUTH_TOKEN}` }, body })).status
+  }
+
+  it('of a host without Anthropic’s format goes through the translator, and says what is wrong in the host’s words', async () => {
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-key')
+    const asked = serve(() => Response.json({ title: 'Too Many Requests', detail: 'Forty a minute.' }, { status: 429 }))
+    const { notices, trace } = await turn(async function* () {
+      yield retries(await ask())
+      yield result()
+    }, NVIDIA)
+    expect(notices).toEqual(['Rate limited (429): Forty a minute; Claude Code retries (1/10) in 1 s.'])
+    const at = 'integrate.api.nvidia.com/v1/chat/completions'
+    expect(asked.map(({ url, headers }) => [url, headers.get('authorization')])).toEqual([[`https://${at}`, 'Bearer nvidia-key']])
+    // Each request is in the inspector, and who sent it.
+    expect(trace.filter(({ kind }) => kind === 'request' || kind === 'response').map(({ title }) => title)).toEqual([`POST ${at}`, `HTTP 429 from ${at}`])
+    expect(startedWith(trace)['ANTHROPIC_BASE_URL']).toContain(`(CTB Code’s translator, which asks https://${at} in OpenAI’s format)`)
+    // A key for this lane alone. Anthropic's web search is not to be had there.
+    expect(started.env!['ANTHROPIC_AUTH_TOKEN']).not.toBe('nvidia-key')
+    expect(started.disallowedTools).toContain('WebSearch')
+  })
+
+  it('ends the turn when nothing more is to be had there today', async () => {
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-key')
+    serve(() => Response.json({ detail: 'No more today' }, { status: 429, headers: { 'retry-after': '7200' } }))
+    const { notices, stopReason } = await turn(async function* (interrupted) {
+      await ask()
+      await interrupted
+      yield result({ subtype: 'error_during_execution' })
+    }, NVIDIA)
+    expect(notices).toEqual(['Rate limited (429): No more today. The server takes requests again in 2 h.'])
+    expect(stopReason).toBe('error')
+  })
+
+  it('says where to make a key that is missing', async () => {
+    vi.stubEnv('NVIDIA_API_KEY', undefined)
+    await expect(turn(done, NVIDIA)).rejects.toMatchObject({ message: 'No API key: the environment variable NVIDIA_API_KEY is not set.', hint: expect.stringContaining('build.nvidia.com/settings/api-keys') })
   })
 })

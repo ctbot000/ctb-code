@@ -120,10 +120,11 @@ with three times the window, a 2, and twenty hours after that a 3 again.
 
 ## Free models
 
-Five of the built-in profiles cost nothing. Each runs on CTB Code's loop, with
-a model that a hosted API gives away up to a limit (as of 31 December 2026):
+Five models cost nothing: a hosted API gives each away up to a limit (as of 31
+December 2026). Each has two built-in profiles, one for CTB Code's loop and one
+for Claude Code's harness:
 
-| Profile | How much is free | Its key |
+| Model | How much is free | Its key |
 |---|---|---|
 | Nemotron 3.5 Super VL · Kilo | up to an hourly limit that Kilo does not publish. Without a key, we reached it after about 100 requests in ten minutes | none, or `KILO_API_KEY` for a limit of your own |
 | GLM-5.3 · OpenRouter | [20 requests a minute and 50 a day](https://openrouter.ai/docs/api_reference/limits), or 1,000 a day once you have bought $10 of credit | `OPENROUTER_API_KEY` |
@@ -134,9 +135,15 @@ a model that a hosted API gives away up to a limit (as of 31 December 2026):
 The start page and Settings say which key is missing, and where to make it
 ([HOSTS](../src/shared/hosts.ts#export%20const%20HOSTS)).
 
+**In Claude Code's harness** it is the same model, with the same key and the same
+limit. Two of the five hosts cannot answer Claude Code in its format. There CTB
+Code translates ([From one format into
+another](wire-formats.md#from-one-format-into-another)).
+
 **Count requests, not tokens.** Every step of the loop is one request. The small
-task below took seven, and a big one can take all of the 40 that a turn may have.
-So 50 a day is one big task, and 20 a day is a small one or two. The report on
+task below took seven to nine of them on CTB Code's loop, and nine to seventeen in
+Claude Code's harness. A big one can take all of the 40 that a turn may have. So
+50 a day is one big task, and 20 a day is a small one or two. The report on
 Gemini has about 500 a day for the smaller `gemini-3.5-flash-lite`: put that
 model in the profile if 20 are too few.
 
@@ -147,17 +154,38 @@ models](https://kilo.ai/docs/gateway/usage-and-billing) require that they may be
 collected. We found no policy of Decart, which runs GLM-5.3 for OpenRouter. So use
 these for code that anyone may see.
 
-**They are not equally ready.** On 31 December, two of them got a small task:
-mend one function, write a second, and test both.
+**They are not equally ready.** On 31 December and 1 January some of them got a
+small task: mend one function, write a second, and test both. We then ran 8 checks
+that the model had not seen.
 
-| | Sent | Refused | Outcome |
-|---|---|---|---|
-| Nemotron 3.5 Super VL · Kilo, without a key | 7 | none | done in 16 seconds; passed all 8 checks that it had not seen |
-| GLM-4.7-Flash · Z.ai | 18 | 14, as overloaded | gave up at the fifth step, after six tries at it |
+| | On CTB Code's loop | In Claude Code's harness |
+|---|---|---|
+| Nemotron 3.5 Super VL · Kilo | 7 requests, 16 seconds: 8 of 8 | not run: the server was down that day |
+| Nemotron 3.5 Lightning · Kilo | 9 requests, 26 seconds: 8 of 8 | 17 requests, 68 seconds: 8 of 8 |
+| the same again | 9 requests, 30 seconds: 5 of 8, since its discount function returned the discount, not the new price | 9 requests, 30 seconds: 8 of 8 |
+| through the translator | | 12 requests, 36 seconds: 8 of 8 |
+| the same again | | 8 of 8, but Kilo's hourly limit ended it at the 13th request, before its own tests had passed |
+| GLM-4.7-Flash · Z.ai | 18 requests, 14 refused as overloaded: gave up at the fifth step | 34 requests, 24 refused. We stopped it after 100 seconds: 8 of 8, but its own tests had not passed |
+| the same again | | 29 requests, 23 refused. We stopped it after 300 seconds: the same |
 
-We have no key for the other three, so none of them has run a task here yet. We
-know that their servers answer at the addresses in the profiles, and turn a
-wrong key away.
+- **Kilo had no key from us**, and needs none. On 1 January, from 11:45 to 16:23
+  KST, it answered all we asked of Nemotron 3.5 Super VL with *503, temporarily
+  unavailable*. Both it and OpenRouter have that model from NVIDIA, and OpenRouter
+  showed it as up for 81% of the last day. So we put another of Kilo's free models
+  into the profile: `nvidia/nemotron-3.5-lightning:free`. You can do that in
+  Settings.
+- **Kilo needs no translator.** We sent it two of the runs through ours anyway, to
+  try that with a real model.
+- **Claude Code's harness reads more**: 12,700 tokens in the first request, and
+  126,000 to 259,000 in a whole run. CTB Code's loop read 33,000 in a run. Here
+  that costs nothing. On a model that you pay for, it does.
+- **Claude Code is more patient.** It sends a request eleven times before it gives
+  up, and CTB Code's loop six times. On an overloaded server it gets further, and
+  takes longer.
+
+We have no key for the other three, so none of them has run a task here yet, in
+either harness. We know that their servers answer at the addresses in the
+profiles, and turn a wrong key away.
 
 ## Your own models
 
@@ -216,7 +244,7 @@ yourself stays ([profiles.ts](../src/shared/profiles.ts)).
   line at the end of each turn has the requests, the tool calls, the tokens, the
   cost and the time.
 - Open **Compare changes** to read the two diffs side by side.
-- Add *Nemotron 3.5 Super VL · Kilo* as a third lane. It is free, and needs no
-  key.
+- Or compare the harnesses for nothing: *Nemotron 3.5 Super VL · Kilo* and *Claude
+  Code harness · Nemotron 3.5 Super VL · Kilo* are free, and need no key.
 - If the run is worth keeping, [Scorecard](scorecard.md#adding-a-run) says how to
   record it, so that it can be compared with the next one.

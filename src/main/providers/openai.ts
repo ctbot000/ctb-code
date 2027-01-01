@@ -3,7 +3,7 @@ import { fileName } from '@shared/servers'
 import type { Effort, Usage } from '@shared/types'
 import { toolCallsOf, type AssistantMessage, type Block, type Message } from '../agent/conversation'
 import { ContentSplitter, parseArguments, recoverTextToolCalls } from './text-tool-calls'
-import type { JsonSchema, ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
+import type { ModelRequest, ModelResponse, Provider, StopReason, StreamSink } from './types'
 import { abortIn, brokenOff, contextOverflow, ContextOverflowError, errorIn, failedWith, OutOfMemoryError, ProviderError, rejectedKey, wordsIn } from './types'
 
 // Any server that speaks OpenAI Chat Completions (POST /chat/completions):
@@ -268,8 +268,28 @@ function slotFor(calls: StreamingCall[], call: { index?: number; id?: string }):
 
 const emptyCall = (): StreamingCall => ({ id: '', name: '', args: '', extra: {} })
 
-/** A tool's schema without the one keyword of ours that Google's own schemas do not have. The loop checks the arguments anyway. */
-const forGoogle = (schema: JsonSchema): unknown => JSON.parse(JSON.stringify(schema, (key, value: unknown) => (key === 'additionalProperties' ? undefined : value)))
+/** What a schema of Google's own can say (`Schema` in its discovery document, v1beta). */
+const GOOGLE_SAYS = /^(type|title|description|enum|format|default|example|nullable|pattern|minimum|maximum|(min|max)(Items|Length|Properties)|items|anyOf|properties|propertyOrdering|required)$/
+
+/**
+ * A tool's schema for Google, which refuses the whole request for one word
+ * that its own schemas do not have, for a part without a type, or for an
+ * object or a list that does not say of what. So those words are left out, and
+ * those parts. The harness checks the arguments anyway.
+ */
+function forGoogle(schema: Record<string, unknown>): Record<string, unknown> | undefined {
+  const out = Object.fromEntries(Object.entries(schema).filter(([word]) => GOOGLE_SAYS.test(word)))
+  const taken = (parts: object) => Object.entries(parts).flatMap(([name, part]) => ((part = forGoogle(part)) ? [[name, part] as const] : []))
+  if (out['anyOf']) out['anyOf'] = taken(out['anyOf']).map(([, part]) => part)
+  if (out['items']) out['items'] = forGoogle(out['items'] as Record<string, unknown>)
+  const parts = Object.fromEntries(taken(out['properties'] ?? {}))
+  if (out['properties']) out['properties'] = parts
+  if (out['required']) out['required'] = (out['required'] as string[]).filter((name) => name in parts)
+
+  if (out['type'] === 'object') return Object.keys(parts).length ? out : undefined
+  if (out['type'] === 'array') return out['items'] ? out : undefined
+  return out['type'] || out['anyOf'] ? out : undefined
+}
 
 function toUsage(u: OpenAI.CompletionUsage): Usage {
   const cached = u.prompt_tokens_details?.cached_tokens ?? 0

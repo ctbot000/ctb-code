@@ -38,7 +38,7 @@ describe('Claude Code on another model', () => {
     expect(hosted).not.toHaveProperty('API_FORCE_IDLE_TIMEOUT')
   })
 
-  describe('on a server of your own, which it reaches through this computer', () => {
+  describe('on a server that it reaches through this computer', () => {
     afterEach(() => vi.unstubAllEnvs())
 
     it('keeps away from a proxy, and leaves alone what you have said of proxies', () => {
@@ -46,13 +46,14 @@ describe('Claude Code on another model', () => {
       expect(otherModelEnv(local)).toMatchObject({ NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' })
       vi.stubEnv('no_proxy', 'intranet,.local')
       expect(otherModelEnv(local)).toMatchObject({ NO_PROXY: 'intranet,.local,127.0.0.1', no_proxy: 'intranet,.local,127.0.0.1' })
-      expect(otherModelEnv({ ...local, local: false })).not.toHaveProperty('NO_PROXY')
+      // So does the way to a hosted one that leads through this computer.
+      expect(otherModelEnv({ ...local, local: false })).toHaveProperty('NO_PROXY')
+      expect(otherModelEnv({ ...local, baseUrl: 'https://api.z.ai/api/anthropic', local: false })).not.toHaveProperty('NO_PROXY')
     })
   })
 
   it('starts every conversation the same way there, whatever its first message, so that what the server has read of one serves the next', () => {
-    expect(otherModelEnv(local)).toMatchObject({ CLAUDE_CODE_ATTRIBUTION_HEADER: '0' })
-    expect(otherModelEnv({ ...local, local: false })).not.toHaveProperty('CLAUDE_CODE_ATTRIBUTION_HEADER')
+    for (const other of [local, { ...local, baseUrl: 'https://api.z.ai/api/anthropic', local: false }]) expect(otherModelEnv(other)).toMatchObject({ CLAUDE_CODE_ATTRIBUTION_HEADER: '0' })
   })
 })
 

@@ -78,7 +78,8 @@ message to see what it is for and what was in it.
 That last row is the main limit: CTB Code sees the protocol, not Claude
 Code's own HTTP requests, so it cannot pause before them or show their
 bodies. (Those to a server of your own do pass through CTB Code, which hands
-them on as they are.) The stream events and the `result` message still give the
+them on as they are. The ones it translates are in the Trace tab, in the format
+that the server got.) The stream events and the `result` message still give the
 tokens, cost and timing.
 
 ## Settings the lane sets
@@ -151,7 +152,43 @@ That is the "Claude Code harness · GLM-5.4" profile. Compare it with the
 harness alone. (Claude Code's own cost figure comes from its built-in price
 table, which does not know GLM's prices; trust the lane's meter instead.)
 
-A model on a server of your own needs five things more:
+With any model but Claude, the lane also leaves out a line that Claude Code puts
+before its instructions. It is meant for Anthropic: the version, and a fingerprint
+of your first message. Anthropic takes the line out. Any other server reads it as
+part of the prompt ([Claude Code's
+documentation](https://code.claude.com/docs/en/llm-gateway-protocol#system-prompt-attribution-block)).
+But a server can use what it has read of a prompt again only up to the first
+difference ([The window and the cache](the-window-and-the-cache.md)). So for every
+other task it had to read all the instructions and tools anew, though they were
+the same as before
+([SAME_START](../src/main/engines/claude-code-lane.ts#const%20SAME_START)). On
+one computer, a conversation then began after 17 seconds instead of 81 ([A model
+on your own
+computer](a-model-on-your-computer.md#a-larger-window-and-another-harness)).
+
+### Free models
+
+The [free models](comparing-models.md#free-models) come in Claude Code's harness,
+too, each beside its twin on CTB Code's loop. OpenRouter and Z.ai need no more than
+the lines above, with your key for them. Between Claude Code and the others stands
+CTB Code:
+
+- **Kilo wants no key**, but Claude Code always sends one. Without a key for the
+  server it would send your Claude login, to somebody it is not meant for. So it
+  gets a key that means nothing. But Kilo refuses a key that it does not know. So
+  `ANTHROPIC_BASE_URL` is an address in CTB Code itself, which takes the key out
+  and hands the request on
+  ([openRelay](../src/main/providers/relay.ts#export%20async%20function%20openRelay)).
+  With a key of your own for Kilo, Claude Code asks Kilo directly.
+- **NVIDIA and Google speak only OpenAI's format.** There the address is that of a
+  translator ([From one format into
+  another](wire-formats.md#from-one-format-into-another)). Its key is made up for
+  this one lane, so that no other program on your computer can ask NVIDIA or
+  Google through it, on your account.
+
+### A server of your own
+
+A model on a server of your own needs four things more:
 
 - **Its window.** Claude Code cannot ask Ollama for one, so there the lane
   runs on a copy of the model that has it written in
@@ -170,18 +207,6 @@ A model on a server of your own needs five things more:
   names a proxy, Claude Code would send even that there. So `NO_PROXY` names this
   computer
   ([noProxyHere](../src/main/engines/claude-code-lane.ts#function%20noProxyHere)).
-- **The same start.** Claude Code puts a line before its instructions that is
-  meant for Anthropic: its version, and a fingerprint of your first message.
-  Anthropic takes the line out. Any other server reads it as part of the prompt
-  ([Claude Code's documentation](https://code.claude.com/docs/en/llm-gateway-protocol#system-prompt-attribution-block)).
-  But a server can use what it has read of a prompt again only up to the first
-  difference ([The window and the cache](the-window-and-the-cache.md)). So for
-  every other task it had to read all the instructions and tools anew, though
-  they were the same as before. The lane leaves that line out
-  ([SAME_START](../src/main/engines/claude-code-lane.ts#const%20SAME_START)). On
-  one computer, a conversation then began after 17 seconds instead of 81
-  ([A model on your own
-  computer](a-model-on-your-computer.md#a-larger-window-and-another-harness)).
 - **Shorter reads.** One `Read` returns up to 25,000 tokens of a file,
   whatever the window, and that by Claude Code's own count. In a window of
   65,536 a single file can leave no room to work. So the lane sets the limit

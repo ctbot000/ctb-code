@@ -14,6 +14,7 @@ import { createProvider } from '../src/main/providers/registry'
 import type { ProviderError, StreamSink } from '../src/main/providers/types'
 import { TOOLS } from '../src/main/tools'
 import { toolSpec } from '../src/main/tools/types'
+import { says, serve, stream, type Body } from './helpers/hosted'
 import { recordingHost } from './helpers/loop-host'
 
 // The hosted APIs with a free plan. All speak OpenAI's format, and each does
@@ -27,29 +28,7 @@ vi.mock('node:timers/promises', () => ({ setTimeout: async (ms: number) => void 
 const settings = { servers: [] } as unknown as AppSettings
 const sink: StreamSink = { text() {}, thinking() {}, restart() {}, toolCallStart() {}, toolCallDelta() {} }
 const profile = (id: string): ModelProfile => DEFAULT_PROFILES.find((p) => p.id === id)!
-const FREE = DEFAULT_PROFILES.filter((p) => p.badge === 'free')
-
-type Body = { messages: Array<{ role: string; tool_calls?: Array<Record<string, any>> }>; tools?: unknown; reasoning_effort?: string }
-interface Asked {
-  url: string
-  headers: Headers
-  body: Body
-}
-
-/** Stands in for all of them; returns what it was asked. */
-function serve(answer: (asked: Asked, n: number) => Response): Asked[] {
-  const all: Asked[] = []
-  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-    const asked = { url: String(input instanceof Request ? input.url : input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) as Body }
-    all.push(asked)
-    return answer(asked, all.length)
-  })
-  return all
-}
-
-const stream = (...chunks: unknown[]) =>
-  new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
-const says = (content: string) => stream({ choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: 'stop' }] })
+const FREE = DEFAULT_PROFILES.filter((p) => p.badge === 'free' && p.engine === 'builtin')
 
 let dir: string
 beforeEach(() => {
@@ -107,6 +86,19 @@ describe('the free models', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]!.headers.has('authorization')).toBe(false)
   })
+
+  it('each come in Claude Code’s harness, too, right behind, in Anthropic’s format where the host speaks it', () => {
+    const inHarness = FREE.map((p) => DEFAULT_PROFILES[DEFAULT_PROFILES.indexOf(p) + 1]!)
+    for (const [i, { id, label, model, contextWindow, pricing, badge, apiKeyEnv, effort }] of FREE.entries())
+      expect(inHarness[i]).toMatchObject({ id: `claude-code-${id}`, label: `Claude Code harness · ${label}`, engine: 'claude-agent-sdk', model, contextWindow, pricing, badge, apiKeyEnv, ...(effort && { effort }) })
+    expect(inHarness.map((p) => [p.provider, p.baseUrl, hostOf(p)?.onlyOpenAI ?? false])).toEqual([
+      ['anthropic', 'https://ai-gateway.kilo.ai/api', false],
+      ['anthropic', 'https://openrouter.ai/api', false],
+      ['openai', 'https://integrate.api.nvidia.com/v1', true],
+      ['openai', 'https://generativelanguage.googleapis.com/v1beta/openai/', true],
+      ['anthropic', 'https://api.z.ai/api/anthropic', false]
+    ])
+  })
 })
 
 describe('a server in Anthropic’s format that needs no key', () => {
@@ -159,9 +151,54 @@ describe('Gemini', () => {
     const specs = TOOLS.map(toolSpec)
     const body = provider.buildBody({ system: '', messages: [], tools: specs, maxTokens: 100 }) as Body
     expect(body.reasoning_effort).toBe('xhigh')
+    // Nothing else is missing.
+    const without = JSON.parse(JSON.stringify(specs, (key, value: unknown) => (key === 'additionalProperties' ? undefined : value))) as typeof specs
     expect(JSON.stringify(specs)).toContain('additionalProperties')
-    expect(JSON.stringify(body.tools)).not.toContain('additionalProperties')
-    expect(JSON.stringify(body.tools)).toContain('"required"')
+    expect(body.tools).toEqual(without.map(({ name, description, inputSchema: parameters }) => ({ type: 'function', function: { name, description, parameters } })))
+  })
+
+  it('gets the tools of others in words that its own schemas have', async () => {
+    const text = { type: 'string' }
+    const inputSchema = {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object' as const,
+      properties: {
+        // These two are names here, not words of the schema.
+        propertyNames: { ...text, const: 'x' },
+        limit: { type: 'integer', exclusiveMinimum: 0, minimum: 0 },
+        list: { type: 'array', items: { type: 'object', properties: { a: { ...text, $comment: '' } }, required: ['a'], additionalProperties: false } },
+        either: { anyOf: [text, { type: 'object' }, { type: 'number', exclusiveMaximum: 9 }] },
+        // Google wants to know a type, and the parts of an object or a list.
+        anything: { description: 'Any value' },
+        map: { type: 'object', propertyNames: text, additionalProperties: text },
+        items: { type: 'array', items: {} }
+      },
+      required: ['propertyNames', 'map'],
+      additionalProperties: false
+    }
+    const provider = await createProvider(gemini, settings, { request() {}, response() {} })
+    const nothing = { name: 'List', description: 'Takes nothing.', inputSchema: { type: 'object' as const, properties: {} } }
+    const { tools } = JSON.parse(JSON.stringify(provider.buildBody({ system: '', messages: [], tools: [{ name: 'T', description: 'D', inputSchema }, nothing], maxTokens: 100 }))) as Body
+    expect(tools).toEqual([
+      {
+        type: 'function',
+        function: {
+          name: 'T',
+          description: 'D',
+          parameters: {
+            type: 'object',
+            properties: {
+              propertyNames: text,
+              limit: { type: 'integer', minimum: 0 },
+              list: { type: 'array', items: { type: 'object', properties: { a: text }, required: ['a'] } },
+              either: { anyOf: [text, { type: 'number' }] }
+            },
+            required: ['propertyNames']
+          }
+        }
+      },
+      { type: 'function', function: { name: 'List', description: 'Takes nothing.' } }
+    ])
   })
 })
 

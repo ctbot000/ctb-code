@@ -17,6 +17,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
+import { hostOf } from '@shared/hosts'
 import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
@@ -29,14 +30,16 @@ import { harnessEnv } from '../env'
 import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
-import { apiKeyFor } from '../providers/registry'
+import { apiKeyFor, createProvider, keyIn } from '../providers/registry'
 import { openRelay, type Relay } from '../providers/relay'
 import { ServerWatch } from '../providers/server-watch'
+import { openTranslator } from '../providers/translator'
 import { abortIn, ProviderError, rejectedKey } from '../providers/types'
 import { workdirDiff, type Workdir } from '../workspace'
-import { BEYOND_THE_LANE, FULL_IN_VAIN, goesInCircles, otherModelEnv, projectOnlySettings, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
+import { BEYOND_THE_LANE, FULL_IN_VAIN, goesInCircles, otherModelEnv, projectOnlySettings, SEARCHES_AT_THE_SERVER, smallestWindow, summarizesAt, withWhereItStops } from './claude-code-lane'
 import { displayIn, laneTools, plainName } from './claude-code-tools'
 import type { Engine, LaneHost } from './types'
+import { traceWire } from './wire-trace'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // THE CLAUDE CODE ENGINE
@@ -123,10 +126,12 @@ class MessageQueue<T> implements AsyncIterable<T> {
   }
 }
 
-/** A server of your own, the lane's way to it, and what to do while it is gone. */
-interface Own {
-  watch: ServerWatch
-  relay: Relay
+/** The lane's way to a server that is not Anthropic's. */
+interface Way {
+  /** What stands between, on this computer. Without it, Claude Code asks the server itself. */
+  relay?: Relay & { key?: string }
+  /** For a server of your own: what to do while it is gone. */
+  watch?: ServerWatch
 }
 
 interface Turn {
@@ -199,7 +204,7 @@ export class ClaudeAgentEngine implements Engine {
     private readonly backend: Record<string, string>,
     /** The model's name on that server, and the window it has there. */
     private readonly served: WindowedModel,
-    private readonly own: Own | null,
+    private readonly way: Way,
     saved: SdkState | undefined
   ) {
     this.sessionId = saved?.sessionId
@@ -215,13 +220,15 @@ export class ClaudeAgentEngine implements Engine {
    */
   static async create(host: LaneHost, profile: ModelProfile, contextWindow: number, settings: AppSettings, workdir: Workdir, saved: unknown, signal: AbortSignal): Promise<ClaudeAgentEngine> {
     const { baseUrl, maxOutputTokens } = profile
-    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, null, saved as SdkState | undefined)
+    if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, {}, saved as SdkState | undefined)
 
-    const key = apiKeyFor(profile)
-    const server = ownServer(profile, settings)
-    if (!key && !server) throw new ProviderError(`${baseUrl} needs an API key, and this profile names no environment variable for one.`, 'Type its name in the profile, in Settings.')
+    const keyless = hostOf(profile)?.withoutKey !== undefined && !keyIn(profile.apiKeyEnv)
+    const key = keyless ? undefined : apiKeyFor(profile)
+    const translated = profile.provider === 'openai'
+    const server = translated ? null : ownServer(profile, settings)
+    if (!key && !server && !keyless) throw new ProviderError(`${baseUrl} needs an API key, and this profile names no environment variable for one.`, 'Type its name in the profile, in Settings.')
     const atLeast = smallestWindow(maxOutputTokens)
-    const watch = server && new ServerWatch(server, host)
+    const watch = server ? new ServerWatch(server, host) : undefined
     const copy = watch && (await watch.patiently(() => withWindow({ host: baseUrl, model: profile.model, contextWindow, atLeast }), signal))
     const served: WindowedModel = copy ?? { model: profile.model, contextWindow: profile.contextWindow }
     const tokens = (n: number) => n.toLocaleString('en-US')
@@ -244,9 +251,13 @@ export class ClaudeAgentEngine implements Engine {
     }
     host.setContextWindow(served.contextWindow)
     let engine: ClaudeAgentEngine | null = null
-    const own = watch && { watch, relay: await openRelay(baseUrl, watch, (error) => engine?.giveUp(error)) }
-    const backend = otherModelEnv({ baseUrl: own?.relay.url ?? baseUrl, key, local: own !== null, maxOutputTokens, ...served })
-    engine = new ClaudeAgentEngine(host, profile, settings, workdir, backend, served, own, saved as SdkState | undefined)
+    const gaveUp = (error: ProviderError) => engine?.giveUp(error)
+    const way: Way = { watch }
+    if (translated) {
+      way.relay = await openTranslator(await createProvider(profile, settings, traceWire(host)), { gaveUp, note: (text) => host.notice('warn', text) })
+    } else if (watch || keyless) way.relay = await openRelay(baseUrl, watch, gaveUp)
+    const backend = otherModelEnv({ baseUrl: way.relay?.url ?? baseUrl, key: way.relay?.key ?? key, local: watch !== undefined, maxOutputTokens, ...served })
+    engine = new ClaudeAgentEngine(host, profile, settings, workdir, backend, served, way, saved as SdkState | undefined)
     return engine
   }
 
@@ -293,7 +304,8 @@ export class ClaudeAgentEngine implements Engine {
       // notes and your account need more than that, so that every lane gets
       // the same, project-only instructions, and works in its own folder only.
       settingSources: sources,
-      ...(yours ? {} : { settings: projectOnlySettings(this.workdir.path), disallowedTools: BEYOND_THE_LANE }),
+      ...(yours ? {} : { settings: projectOnlySettings(this.workdir.path) }),
+      disallowedTools: [...(yours ? [] : BEYOND_THE_LANE), ...(this.profile.provider === 'openai' ? [SEARCHES_AT_THE_SERVER] : [])],
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       // It counts anew with each message of yours. A subagent's requests are not in it (onSubagent).
       maxTurns: this.settings.maxStepsPerTurn,
@@ -319,7 +331,7 @@ export class ClaudeAgentEngine implements Engine {
         env: {
           '(inherited)': 'every variable but a parent session’s; API keys not shown',
           ...this.backend,
-          ...(this.own ? { ANTHROPIC_BASE_URL: `${this.own.relay.url} (a relay to ${this.profile.baseUrl}, which keeps a request while that server is gone)` } : {}),
+          ...(this.way.relay ? { ANTHROPIC_BASE_URL: `${this.way.relay.url} (${this.way.relay.what})` } : {}),
           ...(this.backend['ANTHROPIC_AUTH_TOKEN'] ? { ANTHROPIC_AUTH_TOKEN: '(not shown)' } : {})
         },
         canUseTool: '[function]',
@@ -409,12 +421,12 @@ export class ClaudeAgentEngine implements Engine {
     this.input?.close()
     this.q?.close()
     this.q = null
-    this.own?.relay.close()
+    this.way.relay?.close()
   }
 
   /** How long this lane has waited for its server so far. */
   private get awayMs(): number {
-    return this.own?.watch.awayMs ?? 0
+    return this.way.watch?.awayMs ?? 0
   }
 
   // ── permissions ────────────────────────────────────────────────────────────
@@ -520,11 +532,15 @@ export class ClaudeAgentEngine implements Engine {
         return
       case 'api_retry': {
         // Ten times, longer apart each time. The key does not get better by that.
-        if (m.error_status === 401 && this.profile.baseUrl) return this.giveUp(rejectedKey(this.profile.baseUrl, apiKeyFor(this.profile)))
+        if (m.error_status === 401 && this.profile.baseUrl) return this.giveUp(rejectedKey(this.profile.baseUrl, keyIn(this.profile.apiKeyEnv)))
         this.closeBlocks()
+        const { relay, watch } = this.way
         const status = m.error_status ?? 'no response'
-        const complaint = m.error_status && this.own?.relay.complaint()
-        const what = m.error_status === null && this.own ? `The connection to ${this.own.watch.name} broke` : `API request failed (${complaint ? `${status}: ${complaint}` : status})`
+        const complaint = m.error_status && relay?.complaint()
+        let what = `API request failed (${complaint ? `${status}: ${complaint}` : status})`
+        if (m.error_status === null && watch) what = `The connection to ${watch.name} broke`
+        // What the translator says is a sentence of its own.
+        if (complaint && this.profile.provider === 'openai') what = complaint.replace(/\.$/, '')
         this.host.notice('warn', `${what}; Claude Code retries (${m.attempt}/${m.max_retries}) in ${Math.round(m.retry_delay_ms / 1000)} s.`)
         return
       }
@@ -563,7 +579,7 @@ export class ClaudeAgentEngine implements Engine {
   private giveUp({ message, hint }: ProviderError): void {
     if (!this.turn || this.turn.ended) return
     this.turn.ended = 'error'
-    this.host.notice('error', [message, hint].filter(Boolean).join(' '))
+    this.host.notice('error', hint ? `${message.replace(/[^.!?]$/, '$&.')} ${hint}` : message)
     void this.q?.interrupt().catch(() => {})
   }
 
@@ -586,9 +602,9 @@ export class ClaudeAgentEngine implements Engine {
     const hint = /memory (guard|limit)/.test(words)
       ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
       : ''
-    // It knows the server only by the address of the relay.
-    const { own } = this
-    this.host.notice('error', (own ? words.replaceAll(new URL(own.relay.url).host, new URL(this.profile.baseUrl!).host) : words) + hint)
+    // It knows the server only by the address of what stands between.
+    const { relay } = this.way
+    this.host.notice('error', (relay ? words.replaceAll(new URL(relay.url).host, new URL(this.profile.baseUrl!).host) : words) + hint)
   }
 
   /** The answer has ended, or broke off: what was still being written stays as it is. */

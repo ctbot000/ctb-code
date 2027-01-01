@@ -13,6 +13,7 @@ import type { Settings } from '@anthropic-ai/claude-agent-sdk'
 
 /** A model that is not Claude, behind a server that speaks Anthropic's API. */
 export interface OtherModel {
+  /** The server's, or that of what stands before it on this computer (../providers/relay.ts and translator.ts). */
   baseUrl: string
   model: string
   /** The server's key. Many a server of your own needs none. */
@@ -43,7 +44,9 @@ export function otherModelEnv(other: OtherModel): Record<string, string> {
     CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(other.maxOutputTokens),
     CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: String(readLimit(other.contextWindow, other.maxOutputTokens)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-    ...(other.local ? { ...NEVER_HANG_UP, ...SAME_START, ...noProxyHere() } : { API_TIMEOUT_MS: '600000' })
+    ...SAME_START,
+    ...(other.local ? NEVER_HANG_UP : { API_TIMEOUT_MS: '600000' }),
+    ...(other.baseUrl.startsWith('http://127.0.0.1:') ? noProxyHere() : {})
   }
 }
 
@@ -64,7 +67,7 @@ const NEVER_HANG_UP = {
  */
 const SAME_START = { CLAUDE_CODE_ATTRIBUTION_HEADER: '0' }
 
-/** It would send what is for this computer, and so for the relay (../providers/relay.ts), to a proxy that the environment names. */
+/** It would send what is for this computer to a proxy that the environment names. */
 function noProxyHere(): Record<string, string> {
   const without = [process.env['NO_PROXY'] ?? process.env['no_proxy'], '127.0.0.1'].filter(Boolean).join(',')
   return { NO_PROXY: without, no_proxy: without }
@@ -189,6 +192,9 @@ export const BEYOND_THE_LANE = [
   'SendToProjectContext',
   'ListAgents' // lists your other sessions, here and in the cloud
 ]
+
+/** Claude Code's web search is done by Anthropic's API. OpenAI's format has nothing like it, so there it could only fail (../providers/translator.ts). */
+export const SEARCHES_AT_THE_SERVER = 'WebSearch'
 
 /** The nearest folder, from this one upward, that is a git checkout; without one, the folder itself. */
 function projectRoot(folder: string): string {

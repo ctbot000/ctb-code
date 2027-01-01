@@ -1,3 +1,4 @@
+import { hostOf } from './hosts'
 import { FREE_PRICE, LIST_PRICES, LOCAL_PRICE } from './models'
 import { baseUrlOn, serverAt } from './servers'
 import type { EngineKind, ModelProfile, ModelServer, Pricing, ProviderKind } from './types'
@@ -60,7 +61,7 @@ export function ollamaProfile(model: string): ModelProfile {
  * formats, so there only the base URL changes.
  */
 export function onServer(draft: ModelProfile, saved: ModelProfile, engine: EngineKind, format: ProviderKind, servers: ModelServer[] = []): ModelProfile {
-  const provider = engine === 'claude-agent-sdk' ? 'anthropic' : format
+  const provider = engine !== 'claude-agent-sdk' ? format : saved.engine === engine ? saved.provider : 'anthropic'
   if (engine === saved.engine && provider === saved.provider) {
     const { model, baseUrl, apiKeyEnv, contextWindow, maxOutputTokens, pricing } = saved
     return withModel({ ...draft, engine, provider, model, baseUrl, apiKeyEnv, contextWindow, maxOutputTokens, pricing }, draft.model)
@@ -118,12 +119,13 @@ export function priceNote(pricing: Pricing | undefined): string {
 /**
  * A saved profile, put right. Prices that CTB Code filled in are brought up to
  * date. And a profile for Claude Code that says it speaks another format than
- * Anthropic's was made with the older form: what that had filled in for
- * another server goes, and what you typed stays.
+ * Anthropic's, on a host where nobody translates, was made with the older
+ * form: what that had filled in for another server goes, and what you typed
+ * stays.
  */
 export function repairProfile(saved: ModelProfile): ModelProfile {
   let profile = saved
-  if (saved.engine === 'claude-agent-sdk' && saved.provider !== 'anthropic') {
+  if (saved.engine === 'claude-agent-sdk' && saved.provider !== 'anthropic' && !hostOf(saved)?.onlyOpenAI) {
     const old = startOn('openai', 'builtin', '', '')
     const baseUrl = saved.baseUrl === old.baseUrl ? '' : (saved.baseUrl ?? '')
     const now = startOn('anthropic', saved.engine, saved.model, baseUrl)

@@ -166,9 +166,16 @@ that Google has a stand-in
   are told of it at the very start of the prompt, so another one would make
   the server read the whole conversation again.
 - **Gemini**: the same, but it knows no effort `max`, so that becomes `xhigh`.
-  And the tools' schemas go without `additionalProperties`, which [Google's own
-  schemas](https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta)
-  do not have. The loop checks the arguments anyway.
+  And Google reads a tool's schema as [one of its
+  own](https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta),
+  which has fewer words than JSON Schema. For one word that it does not know it
+  refuses the whole request. Its own API says so even before it asks for a key:
+  *Unknown name "propertyNames" … Cannot find field*. (The address for OpenAI's
+  format wants a key first, and we have none to try it with.) So the adapter leaves such
+  words out
+  ([forGoogle](../src/main/providers/openai.ts#function%20forGoogle)). Of CTB
+  Code's tools that is `additionalProperties`. Claude Code's tools have four more.
+  The harness checks the arguments anyway.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
@@ -188,6 +195,46 @@ key, and refuse one with a key that they do not know. The SDKs of OpenAI and
 Anthropic insist on having one. So for a server that needs none, the adapter
 gives the SDK a placeholder, and takes the header with it out of the request
 ([Authorization](../src/main/providers/openai.ts#Authorization:%20null)).
+
+## From one format into another
+
+Claude Code speaks Anthropic's format and no other. Kilo, OpenRouter and Z.ai
+have an address for that, next to the one for OpenAI's. Google has none, and
+NVIDIA's says *model not found* for every model that we tried. So for their models in Claude Code's harness, CTB Code has a translator, on this
+computer ([translator.ts](../src/main/providers/translator.ts)). It reads each
+request into the neutral conversation, and the same adapter sends it that CTB
+Code's own loop uses. The answer it writes down again as Anthropic's API would
+stream it.
+
+Most of it has a counterpart. These things do not:
+
+- **System messages in the middle.** Claude Code writes some into the
+  conversation, for example which tools there are to find. Many models' templates
+  allow one only at the start. So those before the first answer join the
+  instructions, and the others go into a user message, between
+  `<system-reminder>` tags
+  ([readRequest](../src/main/providers/translator.ts#export%20function%20readRequest)).
+- **Tools that are held back.** Claude Code sends 11 tools whole, and of the
+  others only the names. The model looks one up with `ToolSearch`. The result is
+  a mere reference, and Anthropic's API puts the tool in its place. Here the
+  translator does that. It saves a lot: a first request with all of the tools has
+  84 KB, and this way 50.
+- **What came with a call.** Claude Code keeps the id of a call, its name and its
+  input, and nothing else. But Gemini wants its signature back. So the translator
+  keeps each call as the server wrote it, and puts that in when the call returns.
+- **An id for each call.** Some servers count from `call_0` in every answer, and
+  Claude Code tells calls apart by their ids. So one that was there before gets a
+  new one.
+- **Thinking goes one way.** Claude Code gets it, and shows it. When it comes
+  back, the translator leaves it out.
+- **Web search.** Anthropic's servers do that themselves, and these have nothing
+  like it. So the lane does not get the tool, rather than one that always fails.
+
+Errors need a translation, too. Claude Code does what two headers say:
+`x-should-retry`, and `retry-after`, up to a minute. And when a prompt is too long,
+it sums the conversation up, if the error says *prompt is too long*. NVIDIA says
+*maximum context length*, and Google *maximum number of tokens allowed*
+([contextOverflow](../src/main/providers/types.ts#export%20function%20contextOverflow)).
 
 ## When a request fails
 
@@ -230,3 +277,6 @@ with the status it would have had as its `code`:
   shapes.
 - Open the response to one of them. The events are there exactly as the server
   sent them.
+- With a key for NVIDIA or Google, run *Claude Code harness · Nemotron 3.5 Super
+  VL · NVIDIA* or *· Gemini Helium · Google*. Its **Trace** tab has what Claude
+  Code's requests became in OpenAI's format.

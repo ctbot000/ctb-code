@@ -39,7 +39,7 @@ import { PromptSize } from '@shared/prompt-size'
 import type { WritingSpeed } from '@shared/writing-speed'
 import type { ServerWatch } from '../providers/server-watch'
 import type { ModelRequest, ModelResponse, Provider, StreamSink, ToolSpec } from '../providers/types'
-import { ContextOverflowError, OutOfMemoryError, ProviderError } from '../providers/types'
+import { ContextOverflowError, isMalformedStream, OutOfMemoryError, ProviderError } from '../providers/types'
 import { leftOut } from '../tools/files'
 import { clip, FileState, findTool, invalidCall, invalidInput, toolSpec, ToolError, type Tool } from '../tools/types'
 import {
@@ -1303,9 +1303,4 @@ function isAbort(error: unknown): boolean {
 function asSentence(error: unknown): string {
   const words = error instanceof ProviderError ? error.message : `Request failed: ${error instanceof Error ? error.message : String(error)}`
   return /[.!?]$/.test(words) ? words : `${words}.`
-}
-
-/** A stream that ended mid-answer or with unparseable tool JSON is worth another try. */
-function isMalformedStream(error: unknown): boolean {
-  return error instanceof Error && /JSON|terminated|socket|ECONNRESET|premature|stream/i.test(error.message)
 }

@@ -25,10 +25,29 @@ export const ZAI_OPENAI_URLS = ['https://api.z.ai/api/paas/v4', 'https://api.z.a
 export const ZAI_ANTHROPIC_URL = 'https://api.z.ai/api/anthropic'
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
-/** A model that a hosted API gives away, up to a limit, on CTB Code's own loop. */
-const free = (
-  its: Pick<ModelProfile, 'id' | 'label' | 'description' | 'model' | 'baseUrl' | 'apiKeyEnv'> & Partial<Pick<ModelProfile, 'effort' | 'contextWindow'>>
-): ModelProfile => ({ engine: 'builtin', provider: 'openai', contextWindow: 1_000_000, maxOutputTokens: 32768, pricing: FREE_PRICE, badge: 'free', ...its })
+/**
+ * A model that a hosted API gives away, up to a limit: on CTB Code's own loop,
+ * and in Claude Code's harness. `anthropicUrl` is where the host speaks
+ * Anthropic's format. For one that does not, CTB Code translates
+ * (src/main/providers/translator.ts).
+ */
+function free(
+  its: Pick<ModelProfile, 'id' | 'label' | 'description' | 'model' | 'baseUrl' | 'apiKeyEnv'> & Partial<Pick<ModelProfile, 'effort' | 'contextWindow'>>,
+  anthropicUrl?: string
+): [ModelProfile, ModelProfile] {
+  const own: ModelProfile = { engine: 'builtin', provider: 'openai', contextWindow: 1_000_000, maxOutputTokens: 32768, pricing: FREE_PRICE, badge: 'free', ...its }
+  return [
+    own,
+    {
+      ...own,
+      ...(anthropicUrl ? { provider: 'anthropic', baseUrl: anthropicUrl } : {}),
+      id: `claude-code-${own.id}`,
+      label: `Claude Code harness · ${own.label}`,
+      description: `In Claude Code's harness${anthropicUrl ? '' : ', through a translator in CTB Code'}. ${own.description}`,
+      engine: 'claude-agent-sdk'
+    }
+  ]
+}
 
 export const DEFAULT_PROFILES: ModelProfile[] = [
   {
@@ -117,24 +136,30 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     badge: 'harness'
   },
   // The free ones, with their limits as of 2026-12-31 (book/comparing-models.md).
-  free({
-    id: 'kilo-nemotron-3.5-super-vl',
-    label: 'Nemotron 3.5 Super VL · Kilo',
-    description: 'Free, and works without a key, up to an hourly limit. Your prompts may be used for training.',
-    model: 'nvidia/nemotron-3.5-super-vl:free',
-    baseUrl: 'https://ai-gateway.kilo.ai/api/v1',
-    apiKeyEnv: 'KILO_API_KEY'
-  }),
-  free({
-    id: 'openrouter-glm-5.3',
-    label: 'GLM-5.3 · OpenRouter',
-    description: 'Free: 50 requests a day, or 1,000 once you have bought $10 of credit. A big task can take 40.',
-    model: 'z-ai/glm-5.3:free',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    apiKeyEnv: 'OPENROUTER_API_KEY',
-    effort: 'low'
-  }),
-  free({
+  ...free(
+    {
+      id: 'kilo-nemotron-3.5-super-vl',
+      label: 'Nemotron 3.5 Super VL · Kilo',
+      description: 'Free, and works without a key, up to an hourly limit. Your prompts may be used for training.',
+      model: 'nvidia/nemotron-3.5-super-vl:free',
+      baseUrl: 'https://ai-gateway.kilo.ai/api/v1',
+      apiKeyEnv: 'KILO_API_KEY'
+    },
+    'https://ai-gateway.kilo.ai/api'
+  ),
+  ...free(
+    {
+      id: 'openrouter-glm-5.3',
+      label: 'GLM-5.3 · OpenRouter',
+      description: 'Free: 50 requests a day, or 1,000 once you have bought $10 of credit. A big task can take 40.',
+      model: 'z-ai/glm-5.3:free',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKeyEnv: 'OPENROUTER_API_KEY',
+      effort: 'low'
+    },
+    'https://openrouter.ai/api'
+  ),
+  ...free({
     id: 'nvidia-nemotron-3.5-super-vl',
     label: 'Nemotron 3.5 Super VL · NVIDIA',
     description: 'Free for evaluation: up to 40 requests a minute. NVIDIA logs your prompts.',
@@ -142,7 +167,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     apiKeyEnv: 'NVIDIA_API_KEY'
   }),
-  free({
+  ...free({
     id: 'gemini-helium',
     label: 'Gemini Helium · Google',
     description: 'Free: about 20 requests a day, a small task or two. Google learns from your prompts. With billing on, you pay.',
@@ -150,16 +175,19 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
     apiKeyEnv: 'GEMINI_API_KEY'
   }),
-  free({
-    id: 'glm-4.7-flash',
-    label: 'GLM-4.7-Flash · Z.ai',
-    description: 'Free with the key for GLM-5.4, but overloaded: it refuses most requests.',
-    model: 'glm-4.7-flash',
-    // Not the Coding Plan's: it is free on this one, whatever the key can pay for.
-    baseUrl: ZAI_OPENAI_URLS[0],
-    apiKeyEnv: 'ZAI_API_KEY',
-    contextWindow: 200_000
-  })
+  ...free(
+    {
+      id: 'glm-4.7-flash',
+      label: 'GLM-4.7-Flash · Z.ai',
+      description: 'Free with the key for GLM-5.4, but overloaded: it refuses most requests.',
+      model: 'glm-4.7-flash',
+      // Not the Coding Plan's: it is free on this one, whatever the key can pay for.
+      baseUrl: ZAI_OPENAI_URLS[0],
+      apiKeyEnv: 'ZAI_API_KEY',
+      contextWindow: 200_000
+    },
+    ZAI_ANTHROPIC_URL
+  )
 ]
 
 /** What a new session starts with: GLM-5.4 on CTB Code's own loop, and Claude Code. */

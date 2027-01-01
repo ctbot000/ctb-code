@@ -118,9 +118,10 @@ Settings shows the build too.
 | [main/providers/](../src/main/providers/registry.ts) | Anthropic, OpenAI-compatible and Ollama adapters, the wire tap |
 | [main/providers/local-server.ts](../src/main/providers/local-server.ts) | what is different about a server of your own: no hanging up on a long silence, and lanes that share its model |
 | [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, or why it says nothing, and the profile that comes of it |
-| [main/providers/server-watch.ts](../src/main/providers/server-watch.ts), [relay.ts](../src/main/providers/relay.ts) | waiting for such a server while it is gone, and what keeps Claude Code's requests until it is back |
+| [main/providers/server-watch.ts](../src/main/providers/server-watch.ts), [relay.ts](../src/main/providers/relay.ts) | waiting for such a server while it is gone, and what keeps Claude Code's requests until it is back, or takes the key out of them for a host that wants none |
+| [main/providers/translator.ts](../src/main/providers/translator.ts) | Claude Code on a server that speaks only OpenAI's format |
 | [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
-| [main/engines/](../src/main/engines/types.ts) | the two harnesses |
+| [main/engines/](../src/main/engines/types.ts) | the two harnesses; [wire-trace.ts](../src/main/engines/wire-trace.ts) shows the requests that a lane sends itself in the inspector |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
 | [main/engines/claude-code-tools.ts](../src/main/engines/claude-code-tools.ts) | the tool that Claude Code gets from CTB Code: OpenPage |
 | [main/lane.ts](../src/main/lane.ts), [main/sessions.ts](../src/main/sessions.ts) | lanes, sessions, persistence, event batching |

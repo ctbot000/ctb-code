@@ -110,7 +110,7 @@ export function Menu({ trigger, children, align = 'right' }: { trigger: (open: (
       {open && (
         <div
           className={clsx(
-            'absolute top-full z-40 mt-1 min-w-52 overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-lg shadow-black/10',
+            'absolute top-full z-40 mt-1 max-h-[calc(100vh-6rem)] w-max max-w-80 min-w-52 overflow-y-auto rounded-xl border border-line bg-panel py-1 shadow-lg shadow-black/10',
             align === 'right' ? 'right-0' : 'left-0'
           )}
         >

@@ -7,7 +7,7 @@ import { patient } from './local-server'
 import type { ServerWatch } from './server-watch'
 import { ProviderError, wordsIn } from './types'
 
-// Between Claude Code and a server of your own.
+// Between Claude Code and a server of your own, or one that wants no key.
 //
 // Claude Code asks a server that does not answer eleven times, and then ends the
 // turn. It can be told to go on for hours (CLAUDE_CODE_RETRY_WATCHDOG), but
@@ -20,10 +20,17 @@ import { ProviderError, wordsIn } from './types'
 //
 // What breaks in the middle of an answer breaks here, too: Claude Code knows
 // best what to do about half an answer. Its next request is then kept.
+//
+// It also serves a hosted API that answers without a key (Kilo's free models).
+// Claude Code cannot be told to send none: with no key of its own it would send
+// your Claude login. So it gets one that means nothing, and the relay takes that
+// out again, because a server may refuse a key that it does not know.
 
 export interface Relay {
   /** The address that Claude Code gets. */
   url: string
+  /** What is at that address, for the inspector. */
+  what: string
   /** What the server said when it last answered with an error. Claude Code keeps that to itself until it gives up. */
   complaint(): string | undefined
   close(): void
@@ -37,48 +44,62 @@ const passOn = (headers: IncomingHttpHeaders): IncomingHttpHeaders => Object.fro
 /** What llama.cpp's server says while it loads its model, or a proxy when nobody is behind it. */
 const NOT_THERE = [502, 503, 504]
 
-/** `gaveUp` hears of a server that is not worth waiting for. */
-export async function openRelay(target: string, watch: ServerWatch, gaveUp: (error: ProviderError) => void): Promise<Relay> {
+/**
+ * `watch` waits for a server of your own, and `gaveUp` hears of one that is not
+ * worth waiting for. Without a `watch` the server is a hosted one that wants no
+ * key.
+ */
+export async function openRelay(target: string, watch: ServerWatch | undefined, gaveUp: (error: ProviderError) => void): Promise<Relay> {
   const base = target.replace(/\/+$/, '')
   let complaint: string | undefined
 
-  async function pass(req: IncomingMessage, res: ServerResponse, signal: AbortSignal): Promise<void> {
+  const here = await serveClaudeCode(async (req, res, signal) => {
     const body = await buffer(req)
-    const answer = await watch.patiently(async () => {
-      for (;;) {
-        const answer = await request(base + req.url, { method: req.method, headers: passOn(req.headers), body: body.length ? body : null, signal, dispatcher: patient })
-        if (!NOT_THERE.includes(answer.statusCode) || !(await watch.outlast(signal))) return answer
-        await answer.body.dump()
-      }
-    }, signal)
+    const headers = passOn(req.headers)
+    // A compressed answer could not be read here, and an error has to be.
+    if (!watch) for (const name of ['authorization', 'x-api-key', 'accept-encoding']) delete headers[name]
+    const send = () => request(base + req.url, { method: req.method, headers, body: body.length ? body : null, signal, ...(watch && { dispatcher: patient }) })
+    const sendPatiently = (watch: ServerWatch) =>
+      watch.patiently(async () => {
+        for (;;) {
+          const answer = await send()
+          if (!NOT_THERE.includes(answer.statusCode) || !(await watch.outlast(signal))) return answer
+          await answer.body.dump()
+        }
+      }, signal)
+    const answer = await (watch ? sendPatiently(watch) : send()).catch((error) => {
+      if (error instanceof ProviderError) gaveUp(error)
+      throw error
+    })
     res.writeHead(answer.statusCode, passOn(answer.headers))
     if (answer.statusCode < 400) return pipeline(answer.body, res)
     const said = Buffer.from(await answer.body.arrayBuffer())
     complaint = wordsIn(said.toString())
     res.end(said)
-  }
+  })
+  const what = `a relay to ${target}, which ${watch ? 'keeps a request while that server is gone' : 'takes out the key that Claude Code always sends'}`
+  return { ...here, what, complaint: () => complaint }
+}
 
-  const address = () => `127.0.0.1:${(relay.address() as AddressInfo).port}`
-  const relay = createServer((req, res) => {
+/** An address on this computer for Claude Code alone. The signal is for when it hangs up. An error breaks the connection, and Claude Code tries again. */
+export async function serveClaudeCode(answer: (req: IncomingMessage, res: ServerResponse, signal: AbortSignal) => Promise<void>): Promise<Pick<Relay, 'url' | 'close'>> {
+  const address = () => `127.0.0.1:${(server.address() as AddressInfo).port}`
+  const server = createServer((req, res) => {
     // Only Claude Code has business here. A web page that tries says where it is from, or has this address under a name of its own.
     if (req.headers.origin || req.headers.host !== address()) return void res.writeHead(403).end()
     const hungUp = new AbortController()
     res.once('close', () => hungUp.abort())
-    pass(req, res, hungUp.signal).catch((error) => {
-      if (error instanceof ProviderError) gaveUp(error)
-      res.destroy()
-    })
+    answer(req, res, hungUp.signal).catch(() => res.destroy())
   })
   // Claude Code keeps its connection for the next request, however long a tool runs.
-  relay.keepAliveTimeout = 0
-  await new Promise<void>((resolve, reject) => relay.once('error', reject).listen(0, '127.0.0.1', resolve))
-  relay.unref()
+  server.keepAliveTimeout = 0
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+  server.unref()
   return {
     url: `http://${address()}`,
-    complaint: () => complaint,
     close: () => {
-      relay.close()
-      relay.closeAllConnections()
+      server.close()
+      server.closeAllConnections()
     }
   }
 }

@@ -176,14 +176,14 @@ export function NewSession() {
                       on ? 'border-accent/60 bg-accent-soft/40' : 'border-line bg-panel hover:border-line-strong'
                     )}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-start gap-2">
                       <span
-                        className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border', on ? 'border-transparent text-white' : 'border-line-strong')}
+                        className={clsx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border', on ? 'border-transparent text-white' : 'border-line-strong')}
                         style={on ? { background: LANE_COLORS[index % LANE_COLORS.length] } : undefined}
                       >
                         {on && <Check size={11} strokeWidth={3} />}
                       </span>
-                      <span className="truncate text-[13.5px] font-medium">{profile.label}</span>
+                      <span className="text-[13.5px] leading-5 font-medium text-balance">{profile.label}</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       <EngineBadge profile={profile} />

@@ -261,6 +261,20 @@ describe('the relay between Claude Code and such a server', () => {
     expect(said).toEqual([])
   })
 
+  it('takes out the key for a hosted server that wants none, and hears what that complains of', async () => {
+    let got: IncomingMessage['headers'] = {}
+    await start((req, res) => {
+      got = req.headers
+      res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '7' }).end('{"message":"Free limit reached."}')
+    })
+    relay = await openRelay(`http://127.0.0.1:${port}`, undefined, gaveUp)
+    const answer = await ask({ headers: { authorization: 'Bearer yours', 'x-api-key': 'yours', 'accept-encoding': 'gzip', 'anthropic-version': '2023-06-01' } })
+    expect([answer.status, answer.headers.get('retry-after'), await answer.json()]).toEqual([429, '7', { message: 'Free limit reached.' }])
+    expect(got).toMatchObject({ host: `127.0.0.1:${port}`, 'anthropic-version': '2023-06-01' })
+    expect(Object.keys(got).filter((name) => /key|authorization|encoding/.test(name))).toEqual([])
+    expect(relay.complaint()).toBe('Free limit reached.')
+  })
+
   it('is not there for a web page', async () => {
     const asked = vi.fn<RequestListener>((_req, res) => void res.end('ok'))
     await start(asked)

@@ -90,7 +90,9 @@ export class ProviderError extends Error {
     readonly hint?: string,
     readonly retryable = false,
     /** How long the server asks to wait before the next try, in milliseconds. */
-    readonly waitMs?: number
+    readonly waitMs?: number,
+    /** The HTTP status that the server answered with. */
+    readonly status?: number
   ) {
     super(message)
     this.name = 'ProviderError'
@@ -107,10 +109,10 @@ const LONGEST_WAIT = 120_000
  * `x-should-retry`, as the SDKs of OpenAI and Anthropic have it.
  */
 export function failedWith(status: number | undefined, headers: Headers | undefined, message: string, waitMs = waitIn(status, headers)): ProviderError {
-  if (waitMs && waitMs > LONGEST_WAIT) return new ProviderError(message, `The server takes requests again in ${roughly(waitMs)}.`)
+  if (waitMs && waitMs > LONGEST_WAIT) return new ProviderError(message, `The server takes requests again in ${roughly(waitMs)}.`, false, waitMs, status)
   const says = headers?.get('x-should-retry')
   const passes = says ? says === 'true' : status === 408 || status === 409 || status === 429 || (status ?? 0) >= 500
-  return passes ? new ProviderError(message, status === 429 ? 'Wait a moment and send again.' : undefined, true, waitMs) : new ProviderError(message)
+  return new ProviderError(message, passes && status === 429 ? 'Wait a moment and send again.' : undefined, passes, waitMs, status)
 }
 
 /** How long a server asks to wait, in milliseconds: for so long, until a date, or, as OpenRouter says it of its free plan, until the limit starts over. */
@@ -137,8 +139,8 @@ export class ContextOverflowError extends ProviderError {
 /** A server that rejects the key (HTTP 401), or wants one and got none. */
 export function rejectedKey(baseUrl: string, key: string | undefined): ProviderError {
   return key
-    ? new ProviderError(`The server at ${baseUrl} rejected the API key (401).`, 'Check the key in the environment variable this model uses.')
-    : new ProviderError(`The server at ${baseUrl} asks for an API key (401).`, "Put it in an environment variable, and type that variable's name in this model's profile, in Settings.")
+    ? new ProviderError(`The server at ${baseUrl} rejected the API key (401).`, 'Check the key in the environment variable this model uses.', false, undefined, 401)
+    : new ProviderError(`The server at ${baseUrl} asks for an API key (401).`, "Put it in an environment variable, and type that variable's name in this model's profile, in Settings.", false, undefined, 401)
 }
 
 /** A connection that broke in the middle of an answer, in the words of undici, of Anthropic's SDK or of Ollama's client; null for any other error. */
@@ -147,6 +149,11 @@ export function brokenOff(error: unknown, url: string): ProviderError | null {
   return /^terminated$|^(stream|request) ended without|^Did not receive done or success/.test(words)
     ? new ProviderError(`The connection to ${url} broke in the middle of the answer.`, undefined, true)
     : null
+}
+
+/** A stream that ended mid-answer or with unparseable tool JSON is worth another try. */
+export function isMalformedStream(error: unknown): boolean {
+  return error instanceof Error && /JSON|terminated|socket|ECONNRESET|premature|stream/i.test(error.message)
 }
 
 /** The error in the body of a server's answer, with its words as `message`; undefined when there are none. Not all have the same place for them. */
@@ -179,11 +186,15 @@ export class OutOfMemoryError extends ContextOverflowError {
 /**
  * A server's error, when it says that the prompt is too long: in the words of
  * llama.cpp's server, which Ollama passes on, or of oMLX, which both give the
- * two sizes; or in Ollama's own, which give neither.
+ * two sizes; in those of NVIDIA, OpenRouter or Google, which all give the
+ * window; or in Ollama's own, which give neither.
  */
 export function contextOverflow(message: string): ContextOverflowError | null {
   const sizes = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)|prompt is too long: (\d+) tokens > (\d+) maximum/i.exec(message)
   if (sizes) return new ContextOverflowError(Number(sizes[1] ?? sizes[3]), Number(sizes[2] ?? sizes[4]))
+  const number = (size: RegExp) => Number(size.exec(message)?.slice(1).find(Boolean)) || undefined
+  const window = number(/maximum context length is (\d+)|maximum number of tokens allowed \((\d+)/i)
+  if (window) return new ContextOverflowError(number(/(\d+) input tokens|input token count:? \(?(\d+)/i), window)
   return /prompt is longer than the context length/.test(message) ? new ContextOverflowError() : null
 }
 
