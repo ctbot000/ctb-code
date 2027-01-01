@@ -165,9 +165,10 @@ Four mechanisms, in [loop.ts](../src/main/agent/loop.ts), from mild to drastic:
    and a local model then has to process its whole prompt again, which takes
    a small machine most of a minute; fewer, deeper trims cost that less
    often ([Context for a long task](context-for-a-long-task.md)).
-   This is done only for providers where history may be edited: GLM's
-   preserved reasoning and Claude's signed thinking need the conversation
-   exactly as it was.
+   This is done only for models whose history may be edited: GLM's
+   preserved reasoning, and what Claude and Gemini sign, need the
+   conversation exactly as it was, through OpenRouter and Kilo, too
+   ([mayTrim](../src/main/providers/registry.ts#export%20function%20mayTrim)).
 3. **Never send more than fits.** A prompt leaves room for the answer: 15%
    of the window, or the longest answer the lane allows, if that is less.
    When a trim is not enough, the loop gives up what matters least until the

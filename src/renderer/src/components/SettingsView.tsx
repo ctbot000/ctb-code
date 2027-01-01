@@ -7,6 +7,7 @@ import { CLAUDE_CODE_WINDOW, isModel, missingProfiles, movedTo, serverAt, tidySe
 import { EFFORTS, type AppSettings, type Effort, type ModelProfile, type ModelServer, type ServerModel } from '@shared/types'
 import { buildLabel, formatTokens } from '../lib/format'
 import { useStore } from '../state/store'
+import { ModelPicker } from './ModelPicker'
 import { EngineBadge } from './NewSession'
 import { Badge, Button, IconButton, Modal, Spinner } from './ui'
 
@@ -22,6 +23,7 @@ export function SettingsView() {
   const info = useStore((s) => s.info)
   const [found, setFound] = useState<Connections | null>(null)
   const [editing, setEditing] = useState<ModelProfile | null>(null)
+  const [picking, setPicking] = useState(false)
   const [editingServer, setEditingServer] = useState<ModelServer | null>(null)
 
   const refresh = () => {
@@ -181,6 +183,9 @@ export function SettingsView() {
             <div className="mb-3 flex items-center gap-2">
               <h2 className="text-[15px] font-semibold">Model profiles</h2>
               <div className="ml-auto flex gap-1.5">
+                <Button size="sm" onClick={() => setPicking(true)}>
+                  <Plus size={13} /> Choose a model
+                </Button>
                 <Button size="sm" onClick={() => setEditing(blankProfile())}>
                   <Plus size={13} /> Add profile
                 </Button>
@@ -259,6 +264,16 @@ export function SettingsView() {
           )}
         </div>
       </div>
+      {picking && (
+        <ModelPicker
+          isPicked={(profile) => settings.profiles.some((p) => p.id === profile.id)}
+          onPick={(profile) => {
+            setPicking(false)
+            setEditing(profile)
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
       {editing && <ProfileEditor profile={editing} servers={servers} runsOn={runsOn} onCancel={() => setEditing(null)} onSave={saveProfile} />}
       {editingServer && <ServerEditor server={editingServer} onCancel={() => setEditingServer(null)} onSave={(server) => void saveServer(server)} />}
     </div>

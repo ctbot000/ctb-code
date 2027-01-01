@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import Anthropic from '@anthropic-ai/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILES } from '@shared/models'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, ModelProfile } from '@shared/types'
 import { createProvider } from '../src/main/providers/registry'
 import { openTranslator } from '../src/main/providers/translator'
 import { says, serve, stream } from './helpers/hosted'
@@ -31,8 +31,8 @@ const NVIDIA = 'claude-code-nvidia-nemotron-3.5-super-vl'
 const GEMINI = 'claude-code-gemini-helium'
 
 /** A translator for the profile, and Anthropic's client to ask it. */
-async function open(id = NVIDIA) {
-  const profile = DEFAULT_PROFILES.find((p) => p.id === id)!
+async function open(id = NVIDIA, more: Partial<ModelProfile> = {}) {
+  const profile = { ...DEFAULT_PROFILES.find((p) => p.id === id)!, ...more }
   vi.stubEnv(profile.apiKeyEnv!, 'yours')
   const provider = await createProvider(profile, { servers: [] } as unknown as AppSettings, { request() {}, response() {} })
   translator = await openTranslator(provider, { gaveUp, note })
@@ -92,6 +92,17 @@ describe('an answer', () => {
     // Claude Code runs a call when its block ends.
     expect([started, stopped]).toEqual([[0, 1, 2, 3], [0, 1, 2, 3]])
     expect(await askWhole()).toMatchObject(expected)
+  })
+
+  it('says what it cost, if the host does', async () => {
+    serve(() => stream(delta({ content: 'Hi' }), END, { choices: [], usage: { ...usage, prompt_tokens_details: { cached_tokens: 800, cache_write_tokens: 60 }, cost: 0.002 } }))
+    const { ask, askWhole } = await open(NVIDIA, { baseUrl: 'https://ai-gateway.kilo.ai/api/v1' })
+    const expected = { input_tokens: 40, cache_read_input_tokens: 800, cache_creation_input_tokens: 60, output_tokens: 30, cost: 0.002 }
+    // Anthropic's client puts the message together without the cost. Claude Code hands on each event as it came.
+    const ends: object[] = []
+    await ask({}, (event) => void (event.type === 'message_delta' && ends.push(event.usage)))
+    expect(ends).toEqual([expected])
+    expect((await askWhole()).usage).toEqual(expected)
   })
 
   it('has no text that is only white space', async () => {

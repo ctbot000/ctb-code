@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { parseContents } from '../src/shared/book'
+import type { HostModel, HostOffer } from '../src/shared/host-models'
 import { startMockAnthropic } from '../test/helpers/mock-anthropic'
 import { startMockOllama } from '../test/helpers/mock-ollama'
 import { startMockOpenAI, type MockServer } from '../test/helpers/mock-openai'
@@ -65,6 +66,83 @@ test('the start page says when the app is behind its folder', async () => {
   await answer(null)
   await page.evaluate("window.dispatchEvent(new Event('focus'))")
   await expect(notice).toHaveCount(0)
+})
+
+test('every model that a hosted API has can be picked: for a new session, an open one, and the settings', async () => {
+  const model = (n: number, more: Partial<HostModel> = {}): HostModel => ({
+    id: `acme/model-${n}`,
+    name: `Model ${n}`,
+    released: '2026-06-01',
+    contextWindow: 1_000_000,
+    efforts: ['high'],
+    pricing: { input: 1, output: 4, source: 'a list' },
+    ...more
+  })
+  const free = { input: 0, output: 0, source: 'free plan' }
+  const offers: HostOffer[] = [
+    {
+      host: 'kilo',
+      status: { id: 'kilo', label: 'Kilo Gateway', ok: true, onlyFree: true, detail: 'Make a key for the others.' },
+      models: [model(1, { id: 'acme/glyph', name: 'Glyph', released: '2026-12-30', pricing: free, learns: true }), model(2, { id: 'acme/tiny', name: 'Tiny', contextWindow: 16_384, pricing: free }), model(3)],
+      leftOut: 54
+    },
+    { host: 'openrouter', status: { id: 'openrouter', label: 'OpenRouter', ok: false, detail: 'Make a key.' }, models: Array.from({ length: 400 }, (_, n) => model(n)), leftOut: 0 },
+    { host: 'nvidia', status: { id: 'nvidia', label: 'NVIDIA', ok: true, detail: 'NVIDIA_API_KEY is set.' }, models: [], leftOut: 0, problem: 'NVIDIA’s models are not to be had now: HTTP 503.' }
+  ]
+  await app.evaluate(({ ipcMain }, offers) => {
+    ipcMain.removeHandler('models:hosted')
+    ipcMain.handle('models:hosted', () => offers)
+  }, offers)
+  const search = page.getByPlaceholder(/^Search by name/)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+
+  await page.getByRole('button', { name: /^More models/ }).click()
+  await expect(page.getByText('403 models, the newest first')).toBeVisible()
+  await expect(page.getByText('NVIDIA’s models are not to be had now: HTTP 503.')).toBeVisible()
+  // Only those in sight are drawn.
+  expect(await page.getByRole('button', { name: / in CTB Code’s loop$/ }).count()).toBeLessThan(40)
+  await page.screenshot({ path: 'test-results/01c-models.png' })
+  // All the words have to be there, in the name, the id or the host.
+  await search.fill('model openrouter 399')
+  await expect(page.getByText('1 model, the newest first')).toBeVisible()
+  await expect(page.getByText('needs OPENROUTER_API_KEY')).toBeVisible()
+  await search.fill('')
+  await page.getByLabel('Free only').check()
+  await expect(button('Kilo 2')).toBeVisible()
+  await expect(button('OpenRouter 0')).toBeVisible()
+  // Claude Code would fill its window before it had begun.
+  await expect(button('Tiny from Kilo in Claude Code’s harness')).toBeDisabled()
+  for (const where of ['CTB Code’s loop', 'Claude Code’s harness']) {
+    await button(`Glyph from Kilo in ${where}`).click()
+    await expect(button(`Glyph from Kilo in ${where}`)).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveCount(0)
+  await expect(page.getByText('Glyph · Kilo', { exact: true })).toBeVisible()
+  await expect(page.getByText('Claude Code harness · Glyph · Kilo', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/01d-picked.png' })
+
+  // In a session, it is one more lane.
+  await page.evaluate(async (folder) => window.ctb.createSession({ folder, title: 'Picked', profileIds: ['kilo/acme/glyph'], isolation: 'worktree', permissionMode: 'default' }), repo)
+  await page.getByText('Picked', { exact: true }).click()
+  await page.getByRole('button', { name: 'Add lane' }).click()
+  await page.getByRole('button', { name: /^More models/ }).click()
+  await search.fill('kilo model-3')
+  await button('Model 3 from Kilo in CTB Code’s loop').click()
+  await expect(page.getByText('Model 3 · Kilo', { exact: true }).first()).toBeVisible()
+  await expect(search).toHaveCount(0)
+
+  // In the settings, it comes with its form, and is yours once you save it.
+  const ids = () => page.evaluate(async () => (await window.ctb.getSettings()).profiles.map((p) => p.id).filter((id) => id.includes('acme')))
+  await button('Settings').click()
+  await button('Choose a model').click()
+  await search.fill('model-7')
+  await button('Model 7 from OpenRouter in Claude Code’s harness').click()
+  await expect(page.getByLabel('Base URL (empty: your Claude Code login)')).toHaveValue('https://openrouter.ai/api')
+  await expect(page.getByLabel('Price out')).toHaveValue('4')
+  expect(await ids()).toEqual(['kilo/acme/glyph', 'claude-code-kilo/acme/glyph', 'kilo/acme/model-3'])
+  await button('Save profile').click()
+  await expect.poll(ids).toContain('claude-code-openrouter/acme/model-7')
 })
 
 test('a lane runs the loop: streams, reads a file, asks before running a command', async () => {

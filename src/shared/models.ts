@@ -1,3 +1,4 @@
+import { addressOn, hostBy } from './hosts'
 import type { ModelProfile, Pricing, Usage } from './types'
 
 // The models CTB Code knows out of the box. Prices are list prices in US
@@ -20,33 +21,40 @@ const GLM_PRICE: Pricing = { input: 1.4, output: 4.4, cacheRead: 0.26, source: '
 export const LIST_PRICES: Record<string, Pricing> = { ...CLAUDE_PRICES, 'glm-5.4': GLM_PRICE }
 export const LOCAL_PRICE: Pricing = { input: 0, output: 0, source: 'runs locally' }
 export const FREE_PRICE: Pricing = { input: 0, output: 0, source: 'free plan' }
+/** That of a router, which picks a model for each request. What it took stands in the answer (Usage.costUsd). */
+export const VARYING_PRICE: Pricing = { input: 0, output: 0, source: 'varies with the model that answers' }
 
-export const ZAI_OPENAI_URLS = ['https://api.z.ai/api/paas/v4', 'https://api.z.ai/api/coding/paas/v4']
-export const ZAI_ANTHROPIC_URL = 'https://api.z.ai/api/anthropic'
+/** The one that takes credit, and the one for a GLM Coding Plan. */
+export const ZAI_OPENAI_URLS = [hostBy('zai').openaiUrl, 'https://api.z.ai/api/coding/paas/v4']
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
-/**
- * A model that a hosted API gives away, up to a limit: on CTB Code's own loop,
- * and in Claude Code's harness. `anthropicUrl` is where the host speaks
- * Anthropic's format. For one that does not, CTB Code translates
- * (src/main/providers/translator.ts).
- */
+/** A model that a hosted API gives away, up to a limit: on CTB Code's own loop, and in Claude Code's harness. */
 function free(
-  its: Pick<ModelProfile, 'id' | 'label' | 'description' | 'model' | 'baseUrl' | 'apiKeyEnv'> & Partial<Pick<ModelProfile, 'effort' | 'contextWindow'>>,
-  anthropicUrl?: string
+  hostId: string,
+  its: Pick<ModelProfile, 'id' | 'label' | 'description' | 'model'> & Partial<Pick<ModelProfile, 'effort' | 'contextWindow'>>
 ): [ModelProfile, ModelProfile] {
-  const own: ModelProfile = { engine: 'builtin', provider: 'openai', contextWindow: 1_000_000, maxOutputTokens: 32768, pricing: FREE_PRICE, badge: 'free', ...its }
-  return [
-    own,
-    {
-      ...own,
-      ...(anthropicUrl ? { provider: 'anthropic', baseUrl: anthropicUrl } : {}),
-      id: `claude-code-${own.id}`,
-      label: `Claude Code harness · ${own.label}`,
-      description: `In Claude Code's harness${anthropicUrl ? '' : ', through a translator in CTB Code'}. ${own.description}`,
-      engine: 'claude-agent-sdk'
-    }
-  ]
+  const host = hostBy(hostId)
+  const own: ModelProfile = {
+    engine: 'builtin',
+    ...addressOn(host, 'builtin'),
+    apiKeyEnv: host.apiKeyEnv,
+    contextWindow: 1_000_000,
+    maxOutputTokens: 32768,
+    pricing: FREE_PRICE,
+    badge: 'free',
+    ...its
+  }
+  return [own, { ...own, ...addressOn(host, 'claude-agent-sdk'), ...inClaudeCode(own, !host.anthropicUrl) }]
+}
+
+/** What a profile for a host's model has of its own in Claude Code's harness. */
+export function inClaudeCode({ id, label, description }: Pick<ModelProfile, 'id' | 'label' | 'description'>, translated: boolean): Pick<ModelProfile, 'id' | 'label' | 'description' | 'engine'> {
+  return {
+    id: `claude-code-${id}`,
+    label: `Claude Code harness · ${label}`,
+    description: `In Claude Code's harness${translated ? ', through a translator in CTB Code' : ''}. ${description}`,
+    engine: 'claude-agent-sdk'
+  }
 }
 
 export const DEFAULT_PROFILES: ModelProfile[] = [
@@ -128,7 +136,7 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     engine: 'claude-agent-sdk',
     provider: 'anthropic',
     model: 'glm-5.4',
-    baseUrl: ZAI_ANTHROPIC_URL,
+    baseUrl: hostBy('zai').anthropicUrl,
     apiKeyEnv: 'ZAI_API_KEY',
     contextWindow: 1_000_000,
     maxOutputTokens: 32768,
@@ -136,58 +144,39 @@ export const DEFAULT_PROFILES: ModelProfile[] = [
     badge: 'harness'
   },
   // The free ones, with their limits as of 2026-12-31 (book/comparing-models.md).
-  ...free(
-    {
-      id: 'kilo-nemotron-3.5-super-vl',
-      label: 'Nemotron 3.5 Super VL · Kilo',
-      description: 'Free, and works without a key, up to an hourly limit. Your prompts may be used for training.',
-      model: 'nvidia/nemotron-3.5-super-vl:free',
-      baseUrl: 'https://ai-gateway.kilo.ai/api/v1',
-      apiKeyEnv: 'KILO_API_KEY'
-    },
-    'https://ai-gateway.kilo.ai/api'
-  ),
-  ...free(
-    {
-      id: 'openrouter-glm-5.3',
-      label: 'GLM-5.3 · OpenRouter',
-      description: 'Free: 50 requests a day, or 1,000 once you have bought $10 of credit. A big task can take 40.',
-      model: 'z-ai/glm-5.3:free',
-      baseUrl: 'https://openrouter.ai/api/v1',
-      apiKeyEnv: 'OPENROUTER_API_KEY',
-      effort: 'low'
-    },
-    'https://openrouter.ai/api'
-  ),
-  ...free({
+  ...free('kilo', {
+    id: 'kilo-nemotron-3.5-super-vl',
+    label: 'Nemotron 3.5 Super VL · Kilo',
+    description: 'Free, and works without a key, up to an hourly limit. Your prompts may be used for training.',
+    model: 'nvidia/nemotron-3.5-super-vl:free'
+  }),
+  ...free('openrouter', {
+    id: 'openrouter-glm-5.3',
+    label: 'GLM-5.3 · OpenRouter',
+    description: 'Free: 50 requests a day, or 1,000 once you have bought $10 of credit. A big task can take 40.',
+    model: 'z-ai/glm-5.3:free',
+    effort: 'low'
+  }),
+  ...free('nvidia', {
     id: 'nvidia-nemotron-3.5-super-vl',
     label: 'Nemotron 3.5 Super VL · NVIDIA',
     description: 'Free for evaluation: up to 40 requests a minute. NVIDIA logs your prompts.',
-    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    apiKeyEnv: 'NVIDIA_API_KEY'
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b'
   }),
-  ...free({
+  ...free('gemini', {
     id: 'gemini-helium',
     label: 'Gemini Helium · Google',
     description: 'Free: about 20 requests a day, a small task or two. Google learns from your prompts. With billing on, you pay.',
-    model: 'gemini-helium',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
-    apiKeyEnv: 'GEMINI_API_KEY'
+    model: 'gemini-helium'
   }),
-  ...free(
-    {
-      id: 'glm-4.7-flash',
-      label: 'GLM-4.7-Flash · Z.ai',
-      description: 'Free with the key for GLM-5.4, but overloaded: it refuses most requests.',
-      model: 'glm-4.7-flash',
-      // Not the Coding Plan's: it is free on this one, whatever the key can pay for.
-      baseUrl: ZAI_OPENAI_URLS[0],
-      apiKeyEnv: 'ZAI_API_KEY',
-      contextWindow: 200_000
-    },
-    ZAI_ANTHROPIC_URL
-  )
+  // Not on the Coding Plan's address: it is free on the other one, whatever the key can pay for.
+  ...free('zai', {
+    id: 'glm-4.7-flash',
+    label: 'GLM-4.7-Flash · Z.ai',
+    description: 'Free with the key for GLM-5.4, but overloaded: it refuses most requests.',
+    model: 'glm-4.7-flash',
+    contextWindow: 200_000
+  })
 ]
 
 /** What a new session starts with: GLM-5.4 on CTB Code's own loop, and Claude Code. */
@@ -218,8 +207,12 @@ export function addUsage(a: Usage, b: Usage): Usage {
   }
 }
 
+/** Whether a model takes nothing: it is on a free plan, or you typed no price. One that its host lists at 0 may be for its customers only. */
+export const isFree = (pricing: Pricing | undefined): boolean => !pricing?.input && !pricing?.output && (pricing?.source ?? FREE_PRICE.source) === FREE_PRICE.source
+
 /**
- * What one request cost. `inputTokens` here are the uncached prompt tokens;
+ * What one request cost: what its server says, when it does, and what the
+ * prices come to otherwise. `inputTokens` here are the uncached prompt tokens;
  * cache reads and writes are billed at their own rates, and a write that is
  * kept for an hour costs more than one kept for five minutes: Claude Code asks
  * for the hour. Reasoning tokens are already part of `outputTokens` (both APIs
@@ -229,19 +222,20 @@ export function addUsage(a: Usage, b: Usage): Usage {
  * because some models take more for a request with a long prompt.
  */
 export function costOf(pricing: Pricing | undefined, usage: Usage): number {
+  if (usage.costUsd !== undefined) return usage.costUsd
   if (!pricing) return 0
   const perToken = (perMillion: number | undefined, fallback: number) => (perMillion ?? fallback) / 1_000_000
   const hour = usage.cacheWrite1hTokens ?? 0
   const prompt = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
-  const { longPrompt } = pricing
+  const { times, timesOutput = times } = pricing.longPrompt && prompt > pricing.longPrompt.over ? pricing.longPrompt : { times: 1 }
   return (
-    (longPrompt && prompt > longPrompt.over ? longPrompt.times : 1) *
-    (usage.inputTokens * perToken(pricing.input, 0) +
-      usage.outputTokens * perToken(pricing.output, 0) +
-      usage.cacheReadTokens * perToken(pricing.cacheRead, pricing.input) +
-      (usage.cacheWriteTokens - hour) * perToken(pricing.cacheWrite, pricing.input) +
-      // Profiles saved before this price was known have only the other one.
-      hour * perToken(pricing.cacheWrite1h, pricing.cacheWrite === undefined ? pricing.input : 2 * pricing.input))
+    times *
+      (usage.inputTokens * perToken(pricing.input, 0) +
+        usage.cacheReadTokens * perToken(pricing.cacheRead, pricing.input) +
+        (usage.cacheWriteTokens - hour) * perToken(pricing.cacheWrite, pricing.input) +
+        // Profiles saved before this price was known have only the other one.
+        hour * perToken(pricing.cacheWrite1h, pricing.cacheWrite === undefined ? pricing.input : 2 * pricing.input)) +
+    timesOutput * usage.outputTokens * perToken(pricing.output, 0)
   )
 }
 

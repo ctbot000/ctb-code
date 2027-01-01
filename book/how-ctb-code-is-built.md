@@ -120,6 +120,7 @@ Settings shows the build too.
 | [main/providers/own-servers.ts](../src/main/providers/own-servers.ts), [shared/servers.ts](../src/shared/servers.ts) | the servers you add in Settings: what each says it runs, or why it says nothing, and the profile that comes of it |
 | [main/providers/server-watch.ts](../src/main/providers/server-watch.ts), [relay.ts](../src/main/providers/relay.ts) | waiting for such a server while it is gone, and what keeps Claude Code's requests until it is back, or takes the key out of them for a host that wants none |
 | [main/providers/translator.ts](../src/main/providers/translator.ts) | Claude Code on a server that speaks only OpenAI's format |
+| [main/providers/host-lists.ts](../src/main/providers/host-lists.ts), [shared/host-models.ts](../src/shared/host-models.ts), [ModelPicker.tsx](../src/renderer/src/components/ModelPicker.tsx) | every model that the hosted APIs have for an agent: their lists, the profile that comes of one, and the dialog that you pick it in |
 | [main/providers/ollama-window.ts](../src/main/providers/ollama-window.ts) | the window of a model on Ollama: a copy for Claude Code, one size for all lanes that share the model |
 | [main/engines/](../src/main/engines/types.ts) | the two harnesses; [wire-trace.ts](../src/main/engines/wire-trace.ts) shows the requests that a lane sends itself in the inspector |
 | [main/engines/claude-code-lane.ts](../src/main/engines/claude-code-lane.ts) | what Claude Code is started with: another model and its limits, only the project's instructions |
@@ -153,7 +154,8 @@ Settings shows the build too.
 | Model APIs | `@anthropic-ai/sdk`, `openai`, `ollama` |
 | Requests to a server of your own | undici, the library inside Node's `fetch`, for its limits on silence |
 | Claude Code | `@anthropic-ai/claude-agent-sdk` |
-| Tool input schemas | zod |
+| Tool input schemas, and the hosted APIs' lists of models | zod |
+| Long lists: the trace, and the models to pick from | `@tanstack/react-virtual` |
 | Diffs | diff (jsdiff) |
 | The closest text to a failed edit | approx-string-match |
 | Grep | ripgrep, via `@vscode/ripgrep` |

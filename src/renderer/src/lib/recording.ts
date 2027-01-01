@@ -45,6 +45,7 @@ export function recordingApi(recording: Recording, openLink: (url: string) => vo
     setSettings: readOnly,
     resetProfiles: readOnly,
     providerStatus: async () => ({ statuses: [], ollamaModels: [], servers: [] }),
+    hostModels: async () => [],
     pickFolder: async () => null,
     folderInfo: readOnly,
     listSessions: async () => [summary],

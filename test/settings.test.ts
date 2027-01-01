@@ -74,6 +74,9 @@ describe('hostStatus', () => {
 
   it('is ready without a key where none is needed', () => {
     vi.stubEnv('KILO_API_KEY', '')
-    expect(statusOf('kilo')).toMatchObject({ ok: true, detail: expect.stringContaining('work without one too') })
+    // Those that are not free need one.
+    expect(statusOf('kilo')).toMatchObject({ ok: true, onlyFree: true, detail: expect.stringContaining('work without one too') })
+    vi.stubEnv('KILO_API_KEY', 'a-key')
+    expect(statusOf('kilo')).not.toHaveProperty('onlyFree')
   })
 })

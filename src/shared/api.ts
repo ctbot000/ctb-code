@@ -1,3 +1,4 @@
+import type { HostOffer } from './host-models'
 import type {
   AppSettings,
   BuildInfo,
@@ -50,6 +51,8 @@ export interface CtbApi {
    * settings may be others afterwards.
    */
   providerStatus(known?: ServerStatus[]): Promise<Connections>
+  /** What models the hosted APIs have, as their lists said within the last hour, or `again` say now. */
+  hostModels(again?: boolean): Promise<HostOffer[]>
 
   pickFolder(): Promise<FolderInfo | null>
   folderInfo(path: string): Promise<FolderInfo>
@@ -85,6 +88,7 @@ export const CHANNELS = {
   setSettings: 'settings:set',
   resetProfiles: 'settings:reset-profiles',
   providerStatus: 'settings:status',
+  hostModels: 'models:hosted',
   pickFolder: 'folder:pick',
   folderInfo: 'folder:info',
   listSessions: 'sessions:list',

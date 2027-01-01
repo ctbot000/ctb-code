@@ -18,7 +18,7 @@ import { abortIn, brokenOff, contextOverflow, ContextOverflowError, errorIn, fai
 // chunks over SSE, ending with `data: [DONE]`; a tool call's arguments arrive
 // in pieces keyed by `index`.
 
-export type OpenAIFlavor = 'zai' | 'gemini' | 'generic'
+export type OpenAIFlavor = 'zai' | 'gemini' | 'gateway' | 'generic'
 
 export interface OpenAIOptions {
   baseURL: string
@@ -44,6 +44,16 @@ interface StreamingCall {
   /** Whatever else the server sent with the call. */
   extra: Record<string, unknown>
 }
+
+/**
+ * A piece of what a model thought, as OpenRouter and Kilo hand it out: as text,
+ * in a summary, or locked up so that only its maker can read it, and some of
+ * it signed.
+ */
+type Reasoning = Record<string, unknown> & { type?: string }
+
+/** OpenRouter remembers a prompt for Claude only when it is asked to. Kilo asks by itself. */
+const ONLY_IF_ASKED = /^~?anthropic\//
 
 /**
  * Gemini signs its tool calls, and refuses a request in which the first call
@@ -79,9 +89,10 @@ export class OpenAIProvider implements Provider {
     return `POST ${this.options.baseURL.replace(/\/$/, '')}/chat/completions`
   }
 
-  /** Only to GLM, which keeps its reasoning in context: it goes back inside the native copy. */
+  /** To GLM, which keeps its reasoning in context, and through OpenRouter and Kilo: it goes back inside the native copy. */
   sendsThinking(message: AssistantMessage): boolean {
-    return this.options.flavor === 'zai' && message.native?.provider === 'openai'
+    if (message.native?.provider !== 'openai') return false
+    return this.options.flavor === 'zai' || 'reasoning_details' in (message.native.message as object)
   }
 
   buildBody(request: Omit<ModelRequest, 'signal'>): Record<string, unknown> {
@@ -104,6 +115,7 @@ export class OpenAIProvider implements Provider {
             tool_choice: 'auto'
           }
         : {}),
+      ...(flavor === 'gateway' && ONLY_IF_ASKED.test(this.model) ? { cache_control: { type: 'ephemeral' } } : {}),
       ...(zai
         ? {
             // GLM-5.4 always thinks. Keep earlier turns' reasoning in context
@@ -146,6 +158,7 @@ export class OpenAIProvider implements Provider {
     const notes: string[] = []
     const splitter = new ContentSplitter(sink)
     const calls: StreamingCall[] = []
+    const thought: Reasoning[] = []
     let finishReason: string | null = null
     let usage: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
     let servedBy = this.model
@@ -156,17 +169,19 @@ export class OpenAIProvider implements Provider {
 
     for await (const chunk of stream) {
       if (chunk.model) servedBy = fileName(chunk.model)
-      if (chunk.usage) usage = toUsage(chunk.usage)
+      if (chunk.usage) usage = toUsage(chunk.usage, this.options.flavor)
       const choice = chunk.choices?.[0]
       if (!choice) continue
       const delta = choice.delta as OpenAI.ChatCompletionChunk.Choice.Delta & {
         reasoning_content?: string
         reasoning?: string
+        reasoning_details?: Reasoning[] | null
       }
       const reasoning = delta.reasoning_content ?? delta.reasoning
       // The same error comes right after it, as one.
       if (abortIn(reasoning || delta.content || '')) continue
       if (typeof reasoning === 'string' && reasoning) splitter.pushThinking(reasoning)
+      if (this.options.flavor === 'gateway') for (const piece of delta.reasoning_details ?? []) addTo(thought, piece)
       if (typeof delta.content === 'string' && delta.content) splitter.pushContent(delta.content)
       for (const call of delta.tool_calls ?? []) {
         const index = slotFor(calls, call)
@@ -234,6 +249,7 @@ export class OpenAIProvider implements Provider {
             role: 'assistant',
             content: answer || null,
             ...(zai && splitter.thinkingText ? { reasoning_content: splitter.thinkingText } : {}),
+            ...(thought.length ? { reasoning_details: thought } : {}),
             ...(calls.length
               ? {
                   tool_calls: calls
@@ -266,6 +282,21 @@ function slotFor(calls: StreamingCall[], call: { index?: number; id?: string }):
   return calls.length - 1
 }
 
+/**
+ * Puts a piece of reasoning to the others: the model wants it back as it was.
+ * A text or a summary comes in many pieces, a signature with its last. What is
+ * locked up comes whole. OpenRouter's own client does it like this, and not by
+ * `index`, which is 0 for most.
+ */
+function addTo(thought: Reasoning[], piece: Reasoning): void {
+  const last = thought.at(-1)
+  if (!last || last.type !== piece.type || last['signature'] || 'data' in piece) return void thought.push({ ...piece })
+  for (const [part, value] of Object.entries(piece)) {
+    if (/^(text|summary)$/.test(part) && typeof value === 'string') last[part] = `${last[part] ?? ''}${value}`
+    else last[part] ??= value
+  }
+}
+
 const emptyCall = (): StreamingCall => ({ id: '', name: '', args: '', extra: {} })
 
 /** What a schema of Google's own can say (`Schema` in its discovery document, v1beta). */
@@ -291,15 +322,27 @@ function forGoogle(schema: Record<string, unknown>): Record<string, unknown> | u
   return out['type'] || out['anyOf'] ? out : undefined
 }
 
-function toUsage(u: OpenAI.CompletionUsage): Usage {
-  const cached = u.prompt_tokens_details?.cached_tokens ?? 0
+function toUsage(u: OpenAI.CompletionUsage, flavor: OpenAIFlavor): Usage {
+  const { cached_tokens: cached, cache_write_tokens: written } = (u.prompt_tokens_details ?? {}) as { cached_tokens?: number | null; cache_write_tokens?: number | null }
+  const costUsd = flavor === 'gateway' ? costIn(u) : undefined
   return {
-    inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cached),
+    inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - (cached ?? 0) - (written ?? 0)),
     outputTokens: u.completion_tokens ?? 0,
-    cacheReadTokens: cached,
-    cacheWriteTokens: 0,
-    reasoningTokens: u.completion_tokens_details?.reasoning_tokens ?? 0
+    cacheReadTokens: cached ?? 0,
+    cacheWriteTokens: written ?? 0,
+    reasoningTokens: u.completion_tokens_details?.reasoning_tokens ?? 0,
+    ...(costUsd === undefined ? {} : { costUsd })
   }
+}
+
+/**
+ * What OpenRouter or Kilo says that a request cost, in dollars, whichever
+ * format it was sent in. With a key of your own for the model's maker, `cost`
+ * is the fee alone, and the maker's bill stands beside it.
+ */
+export function costIn(usage: object | undefined): number | undefined {
+  const { cost, is_byok, cost_details } = (usage ?? {}) as { cost?: unknown; is_byok?: boolean; cost_details?: { upstream_inference_cost?: number | null } | null }
+  return typeof cost === 'number' ? cost + ((is_byok && cost_details?.upstream_inference_cost) || 0) : undefined
 }
 
 function mapFinishReason(reason: string | null, hasCalls: boolean): StopReason {

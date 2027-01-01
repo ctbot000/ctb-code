@@ -169,7 +169,9 @@ computer](a-model-on-your-computer.md#a-larger-window-and-another-harness)).
 ### Free models
 
 The [free models](comparing-models.md#free-models) come in Claude Code's harness,
-too, each beside its twin on CTB Code's loop. OpenRouter and Z.ai need no more than
+too, each beside its twin on CTB Code's loop, and so does [any other
+model](comparing-models.md#any-other-model) of their hosts that has a window large
+enough. OpenRouter and Z.ai need no more than
 the lines above, with your key for them. Between Claude Code and the others stands
 CTB Code:
 

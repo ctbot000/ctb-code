@@ -116,17 +116,20 @@ with three times the window, a 2, and twenty hours after that a 3 again.
 - Prices are list prices from the date in each profile; the costs shown are
   estimates. Each request is priced on its own, since some models charge more
   for a long prompt: Haiku 5.5 takes five times as much for one of more than
-  100,000 tokens.
+  100,000 tokens. OpenRouter and Kilo say with each answer what it cost, and
+  there the lane shows that
+  ([costIn](../src/main/providers/openai.ts#export%20function%20costIn)).
 
 ## Free models
 
-Five models cost nothing: a hosted API gives each away up to a limit (as of 31
-December 2026). Each has two built-in profiles, one for CTB Code's loop and one
-for Claude Code's harness:
+Five models that cost nothing are built in: a hosted API gives each away up to a
+limit (as of 31 December 2026). Each has two profiles, one for CTB Code's loop and
+one for Claude Code's harness. The same hosts have more, free or not ([Any other
+model](#any-other-model)).
 
 | Model | How much is free | Its key |
 |---|---|---|
-| Nemotron 3.5 Super VL · Kilo | up to an hourly limit that Kilo does not publish. Without a key, we reached it after about 100 requests in ten minutes | none, or `KILO_API_KEY` for a limit of your own |
+| Nemotron 3.5 Super VL · Kilo | up to an hourly limit that Kilo does not publish. Without a key, we reached it after about 100 requests in ten minutes, and another time after about 65 in twenty | none, or `KILO_API_KEY` for a limit of your own |
 | GLM-5.3 · OpenRouter | [20 requests a minute and 50 a day](https://openrouter.ai/docs/api_reference/limits), or 1,000 a day once you have bought $10 of credit | `OPENROUTER_API_KEY` |
 | Nemotron 3.5 Super VL · NVIDIA | up to 40 requests a minute, [for evaluation only](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) | `NVIDIA_API_KEY` |
 | Gemini Helium · Google | about 5 requests a minute and 20 a day, [as others report](https://github.com/frbelotto/health-coach-bot/issues/45). Google shows you yours in AI Studio. A project with billing on pays | `GEMINI_API_KEY` |
@@ -171,9 +174,8 @@ that the model had not seen.
 - **Kilo had no key from us**, and needs none. On 1 January, from 11:45 to 16:23
   KST, it answered all we asked of Nemotron 3.5 Super VL with *503, temporarily
   unavailable*. Both it and OpenRouter have that model from NVIDIA, and OpenRouter
-  showed it as up for 81% of the last day. So we put another of Kilo's free models
-  into the profile: `nvidia/nemotron-3.5-lightning:free`. You can do that in
-  Settings.
+  showed it as up for 81% of the last day. So we took another of Kilo's free models,
+  Nemotron 3.5 Lightning. **More models…** on the start page has it.
 - **Kilo needs no translator.** We sent it two of the runs through ours anyway, to
   try that with a real model.
 - **Claude Code's harness reads more**: 12,700 tokens in the first request, and
@@ -186,6 +188,72 @@ that the model had not seen.
 We have no key for the other three, so none of them has run a task here yet, in
 either harness. We know that their servers answer at the addresses in the
 profiles, and turn a wrong key away.
+
+## Any other model
+
+These five hosts have many more. On 1 January 2027 their lists had 827 for an agent
+to work with. Many are there twice: Kilo and OpenRouter share 333.
+
+| Host | In its list | For an agent | Free of those |
+|---|---|---|---|
+| Kilo | 482 | 428 | 14 |
+| OpenRouter | 489 | 343 | 15 |
+| Google | 37 | 22 | 2, and some more as long as billing is off |
+| Z.ai | 21 | 21 | 3 |
+| NVIDIA | 33 | 13 | 13 |
+
+**More models…** on the start page shows them all, the newest first. So does **Add
+lane** in a session, and **Choose a model** in Settings. Search by name, host or
+both, such as *kimi openrouter*, and choose a harness. That makes a profile like any
+other ([hostProfile](../src/shared/host-models.ts#export%20function%20hostProfile)).
+
+**The lists are live.** CTB Code asks for them when you open the picker, and keeps
+them for an hour ([hostModels](../src/main/providers/host-lists.ts#export%20async%20function%20hostModels)).
+[OpenRouter](https://openrouter.ai/api/v1/models) and Kilo say all that it has to
+know: the window, the prices, and whether a model can call tools. NVIDIA gives bare
+names, and Google and Z.ai give nothing without a key. What is missing there stands
+at [models.dev](https://models.dev), an open catalogue of models and their hosts. None
+of this needs a key. With yours for Google, its own list decides which of its models
+are still there.
+
+**What is left out** cannot do the work, or nobody says that it can. An agent needs a
+model that calls tools and answers in text, at once. Some only paint, speak or compare
+texts. 92 of OpenRouter's answer in batches, hours later. And of 17 of NVIDIA's the
+catalogue knows nothing.
+
+**What a row tells you:**
+
+- *needs …* names the variable with the key that is missing. Kilo's free models do
+  without.
+- *learns* means that your prompts may be used for training.
+- *until …* is the day on which the host takes the model away. On 1 January, 34 had
+  one.
+- *varies* in place of a price means a router, such as *Auto Router*: it picks a model
+  for each request, and you pay what that one costs.
+- **Claude Code** is greyed out where the window is too small for its harness. Six
+  models are like that, such as Qwen3 14B. They run on CTB Code's loop.
+
+**They cost money, unless they say *free*.** The account that your key belongs to
+pays. The prices go from $0.02 to $30 for a million tokens in the prompt, and half of
+them are $0.50 or less.
+
+**To be in a list is not to work.** At 21:03 KST on 1 January we asked each of Kilo's
+14 free models for a single tool call. 11 made it, and three were down. One of the 11,
+Solar Mini 4.5, answers in OpenAI's format alone, though Kilo speaks Anthropic's, too.
+So in Claude Code's harness it gets the translator. Some then got the small task from
+above, each with the profile that the picker makes:
+
+| | On CTB Code's loop | In Claude Code's harness |
+|---|---|---|
+| Solar Mini 4.5 · Kilo | 6 requests, 13 seconds: 8 of 8 | 6 requests, 34 seconds, through the translator: 8 of 8 |
+| Flint v1.1 · Kilo | 6 requests: 8 of 8. We stopped it after 170 seconds, in the middle of its last words | 8 requests, 88 seconds: 8 of 8 |
+| Beam · Kilo | 8 of 8 in 13 seconds, but Kilo's hourly limit took its last words | not run |
+| Auto Free · Kilo | not run | the hourly limit ended it at the eighth request, before it had changed a file |
+| GLM-4.5-Flash · Z.ai | overloaded: refused six times in 74 seconds | not run |
+| GLM-4.6V-Flash · Z.ai | not run | 8 requests answered, and 7 refused as overloaded. We stopped it after 170 seconds. Three of its four edits had failed |
+
+No model that costs money has run with a profile from the picker. We have no key for
+Kilo, OpenRouter, NVIDIA or Google, and our account at Z.ai has no credit now.
 
 ## Your own models
 
@@ -246,5 +314,7 @@ yourself stays ([profiles.ts](../src/shared/profiles.ts)).
 - Open **Compare changes** to read the two diffs side by side.
 - Or compare the harnesses for nothing: *Nemotron 3.5 Super VL · Kilo* and *Claude
   Code harness · Nemotron 3.5 Super VL · Kilo* are free, and need no key.
+- Open **More models…** on the start page, and tick *Free only*. What does *kilo*
+  have today? Give two of them the same task.
 - If the run is worth keeping, [Scorecard](scorecard.md#adding-a-run) says how to
   record it, so that it can be compared with the next one.

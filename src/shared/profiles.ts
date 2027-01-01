@@ -1,5 +1,5 @@
-import { hostOf } from './hosts'
-import { FREE_PRICE, LIST_PRICES, LOCAL_PRICE } from './models'
+import { addressOn, hostOf, isTranslated } from './hosts'
+import { FREE_PRICE, LIST_PRICES, LOCAL_PRICE, VARYING_PRICE } from './models'
 import { baseUrlOn, serverAt } from './servers'
 import type { EngineKind, ModelProfile, ModelServer, Pricing, ProviderKind } from './types'
 
@@ -58,7 +58,7 @@ export function ollamaProfile(model: string): ModelProfile {
 /**
  * Another engine or API format: what belongs to the server starts over. Back at
  * what was `saved`, it is as saved. One of your own `servers` may speak several
- * formats, so there only the base URL changes.
+ * formats, and so may a hosted API, so there only the base URL changes.
  */
 export function onServer(draft: ModelProfile, saved: ModelProfile, engine: EngineKind, format: ProviderKind, servers: ModelServer[] = []): ModelProfile {
   const provider = engine !== 'claude-agent-sdk' ? format : saved.engine === engine ? saved.provider : 'anthropic'
@@ -68,6 +68,9 @@ export function onServer(draft: ModelProfile, saved: ModelProfile, engine: Engin
   }
   const server = serverAt(draft.baseUrl, servers)
   if (server) return { ...draft, engine, provider, baseUrl: baseUrlOn(server, provider) }
+  const host = hostOf(draft)
+  const there = host && addressOn(host, engine)
+  if (there && (engine !== draft.engine || there.provider === provider)) return { ...draft, engine, ...there }
   return { ...draft, engine, provider, ...startOn(provider, engine, draft.model, '') }
 }
 
@@ -105,15 +108,20 @@ export function priceNote(pricing: Pricing | undefined): string {
   if (!pricing || (!pricing.input && !pricing.output)) {
     if (pricing?.source === LOCAL_PRICE.source) return 'Free: it runs locally.'
     if (pricing?.source === FREE_PRICE.source) return 'Free, up to the limits of its plan.'
+    if (pricing?.source === VARYING_PRICE.source) return 'It varies with the model that answers. Each answer says what it cost.'
     return 'CTB Code knows no price for this model. Left at 0, its costs show as $0.'
   }
   return [
     pricing.source ? `${pricing.source}.` : 'Your own.',
     pricing.cacheRead === undefined ? 'Cached input counts at the full price.' : `Cached input: $${pricing.cacheRead}.`,
-    pricing.longPrompt ? `A request with over ${pricing.longPrompt.over.toLocaleString('en-US')} tokens in its prompt costs ${pricing.longPrompt.times} times as much.` : ''
+    pricing.longPrompt ? longPromptNote(pricing.longPrompt) : ''
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+function longPromptNote({ over, times, timesOutput }: NonNullable<Pricing['longPrompt']>): string {
+  return `A request with over ${over.toLocaleString('en-US')} tokens in its prompt costs ${times} times as much${timesOutput === undefined ? '' : `, and its answer ${timesOutput} times`}.`
 }
 
 /**
@@ -125,7 +133,7 @@ export function priceNote(pricing: Pricing | undefined): string {
  */
 export function repairProfile(saved: ModelProfile): ModelProfile {
   let profile = saved
-  if (saved.engine === 'claude-agent-sdk' && saved.provider !== 'anthropic' && !hostOf(saved)?.onlyOpenAI) {
+  if (saved.engine === 'claude-agent-sdk' && saved.provider !== 'anthropic' && !isTranslated(saved)) {
     const old = startOn('openai', 'builtin', '', '')
     const baseUrl = saved.baseUrl === old.baseUrl ? '' : (saved.baseUrl ?? '')
     const now = startOn('anthropic', saved.engine, saved.model, baseUrl)

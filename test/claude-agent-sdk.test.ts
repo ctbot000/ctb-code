@@ -81,7 +81,7 @@ async function turn(generator: typeof says, more: Partial<ModelProfile> = {}, wo
   const engine = await ClaudeAgentEngine.create(host, profile, profile.contextWindow, { servers: [], maxStepsPerTurn, lanesTakeTurns: true } as unknown as AppSettings, workdir, undefined, new AbortController().signal)
   const stats = await engine.send('Hello', new AbortController().signal)
   await engine.dispose()
-  return { notices, trace, items: [...items.values()], stopReason: stats?.stopReason, url: profile.baseUrl }
+  return { notices, trace, items: [...items.values()], stopReason: stats?.stopReason, costUsd: stats?.costUsd, url: profile.baseUrl }
 }
 
 it('ends the turn when another server rejects the key, instead of trying it ten times', async () => {
@@ -479,6 +479,19 @@ describe('on a free model', () => {
     const body = JSON.stringify({ model: 'm', max_tokens: 9, messages: [{ role: 'user', content: 'Hello' }] })
     return (await fetch(`${ANTHROPIC_BASE_URL}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${ANTHROPIC_AUTH_TOKEN}` }, body })).status
   }
+
+  it('costs what its host says, if that is OpenRouter or Kilo, and elsewhere what the prices come to', async () => {
+    const answers = async function* () {
+      yield event('message_start', { message: { model: 'm', usage: { input_tokens: 1000, output_tokens: 1 } } })
+      yield event('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 1000, output_tokens: 10, cost: 0.0123 } })
+      yield event('message_stop')
+      yield result({ total_cost_usd: 0.17 })
+    }
+    vi.stubEnv('KILO_API_KEY', 'kilo-key')
+    const pricing = { input: 1, output: 4 }
+    expect((await turn(answers, { ...KILO, pricing })).costUsd).toBe(0.0123)
+    expect((await turn(answers, { pricing })).costUsd).toBeCloseTo(0.00104, 9)
+  })
 
   it('of a host without Anthropic’s format goes through the translator, and says what is wrong in the host’s words', async () => {
     vi.stubEnv('NVIDIA_API_KEY', 'nvidia-key')

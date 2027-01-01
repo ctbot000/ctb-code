@@ -1,19 +1,23 @@
 import clsx from 'clsx'
-import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, Server, TriangleExclamationPoint } from 'lucide-react'
+import { Check, Cloud, FolderGit2, FolderOpen, Laptop, Layers, Plus, Server, TriangleExclamationPoint } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Connections } from '@shared/api'
-import { hostOf } from '@shared/hosts'
+import { missingKey } from '@shared/host-models'
+import { hostOf, HOSTS } from '@shared/hosts'
 import { DEFAULT_SESSION_PROFILES, LANE_COLORS } from '@shared/models'
 import { isModel, serverAt } from '@shared/servers'
 import { PERMISSION_MODES, type FolderInfo, type Isolation, type ModelProfile, type PermissionMode, type ProviderStatus, type ServerStatus } from '@shared/types'
 import { isBusy } from '../lib/format'
 import { useStore } from '../state/store'
+import { ModelPicker } from './ModelPicker'
 import { Badge, Button, Notice, Spinner } from './ui'
 
 // The start page: pick a folder, the models to compare, and how their
 // workspaces are kept apart.
 
 const MAX_LANES = 5
+
+const HOST_NAMES = new Intl.ListFormat('en').format(HOSTS.map(({ name }) => name))
 
 /** How often to ask again what gave no answer. */
 const ASK_AGAIN_MS = 5000
@@ -30,6 +34,7 @@ export function NewSession() {
   const setSession = useStore((s) => s.setSession)
   const setView = useStore((s) => s.setView)
   const checkConnections = useStore((s) => s.checkConnections)
+  const keepProfile = useStore((s) => s.keepProfile)
   const atWork = useStore((s) => s.sessions.some(({ lanes }) => lanes.some((lane) => isBusy(lane.status))))
 
   const [folder, setFolder] = useState<FolderInfo | null>(null)
@@ -39,6 +44,7 @@ export function NewSession() {
   const [found, setFound] = useState<Connections | null>(null)
   const [creating, setCreating] = useState(false)
   const [newerCode, setNewerCode] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
 
   // Everything is asked when this page opens and when you come back to it. What
   // gave no answer is asked again every few seconds, as long as somebody can
@@ -115,7 +121,7 @@ export function NewSession() {
     const status = (id: string) => found?.statuses.find((s) => s.id === id)
     if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) return problemWith(status('ollama'))
     const host = hostOf(profile)
-    if (host) return problemWith(status(host.id))
+    if (host) return missingKey(status(host.id), profile.pricing)
     if (profile.engine === 'builtin' && profile.provider === 'anthropic') return problemWith(status('anthropic'))
     return null
   }
@@ -217,6 +223,16 @@ export function NewSession() {
                   </button>
                 )
               })}
+              <button
+                onClick={() => setPicking(true)}
+                className="col-span-2 flex items-center gap-2.5 rounded-xl border border-dashed border-line-strong p-3 text-left hover:border-accent/60 hover:bg-accent-soft/30"
+              >
+                <Plus size={15} className="shrink-0 text-muted" />
+                <span>
+                  <span className="block text-[13.5px] font-medium">More models…</span>
+                  <span className="block text-[12px] leading-snug text-muted">All that {HOST_NAMES} have for an agent, in either harness.</span>
+                </span>
+              </button>
             </div>
           </Section>
 
@@ -265,6 +281,14 @@ export function NewSession() {
           </div>
         </div>
       </div>
+      {picking && (
+        <ModelPicker
+          isPicked={(profile) => selected.includes(profile.id)}
+          full={selected.length >= MAX_LANES ? `A session has up to ${MAX_LANES} lanes. Take one away to pick another model.` : undefined}
+          onPick={(profile) => void keepProfile(profile).then(() => toggle(profile.id))}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>
   )
 }

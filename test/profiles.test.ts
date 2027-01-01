@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_PROFILES, DEFAULT_SESSION_PROFILES, LIST_PRICES } from '@shared/models'
+import { DEFAULT_PROFILES, DEFAULT_SESSION_PROFILES, LIST_PRICES, VARYING_PRICE } from '@shared/models'
 import { blankProfile, ollamaProfile, onServer, priceNote, repairProfile, withAddress, withModel, withPrice } from '@shared/profiles'
 import { serverProfile } from '@shared/servers'
 import type { ModelProfile } from '@shared/types'
@@ -97,6 +97,10 @@ describe('changing a profile', () => {
     expect(priceNote(gemini.pricing)).toBe('Free, up to the limits of its plan.')
     // Another model of the same host may cost something.
     expect(priceNote(withModel(gemini, 'gemini-4-neon').pricing)).toContain('CTB Code knows no price')
+    expect(priceNote(VARYING_PRICE)).toBe('It varies with the model that answers. Each answer says what it cost.')
+    expect(priceNote({ input: 2, output: 12, cacheRead: 0.2, longPrompt: { over: 200_000, times: 2, timesOutput: 1.5 }, source: 'models.dev, 2027-01-01' })).toBe(
+      'models.dev, 2027-01-01. Cached input: $0.2. A request with over 200,000 tokens in its prompt costs 2 times as much, and its answer 1.5 times.'
+    )
   })
 })
 
@@ -105,6 +109,15 @@ it('a built-in one that CTB Code translates for keeps its format, also when you 
   const own = onServer(nvidia, nvidia, 'builtin', nvidia.provider)
   expect(own).toMatchObject({ engine: 'builtin', provider: 'openai' })
   for (const draft of [nvidia, own]) expect(onServer(draft, nvidia, 'claude-agent-sdk', draft.provider)).toEqual(nvidia)
+})
+
+it('a model of a hosted API stays there when you look at the other engine, and may still go elsewhere', () => {
+  const own = DEFAULT_PROFILES.find((p) => p.id === 'openrouter-glm-5.3')!
+  const inHarness = claudeCode(own, own)
+  expect(inHarness).toEqual({ ...own, engine: 'claude-agent-sdk', provider: 'anthropic', baseUrl: 'https://openrouter.ai/api' })
+  expect(onServer(inHarness, own, 'builtin', 'anthropic')).toEqual(own)
+  // Another format than the host's: you mean another server.
+  expect(onServer(own, own, 'builtin', 'ollama')).toMatchObject({ provider: 'ollama', baseUrl: '', apiKeyEnv: '', contextWindow: 16384 })
 })
 
 describe('profiles saved before', () => {

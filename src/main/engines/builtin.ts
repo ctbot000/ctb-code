@@ -6,7 +6,7 @@ import { buildSystemPrompt } from '../agent/system-prompt'
 import { removedForTools, toolEnv } from '../env'
 import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
-import { createProvider, flavorOf } from '../providers/registry'
+import { createProvider, mayTrim } from '../providers/registry'
 import { ServerWatch } from '../providers/server-watch'
 import { TOOLS } from '../tools'
 import { openPageTool } from '../tools/page'
@@ -50,10 +50,7 @@ export class BuiltinEngine implements Engine {
     const server = ownServer(profile, settings)
     const gate = new PermissionGate(host.permissionMode)
     const env = toolEnv()
-
-    // Providers that sign (Claude, Gemini) or preserve (GLM) their reasoning need
-    // the conversation replayed exactly, so nothing old in it may be shortened.
-    const canTrimHistory = profile.provider !== 'anthropic' && flavorOf(profile) === 'generic'
+    const canTrimHistory = mayTrim(profile)
 
     const loopHost: LoopHost = {
       newId: () => host.newId(),

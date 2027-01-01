@@ -118,7 +118,7 @@ export async function providerStatus(settings: AppSettings, known: ServerStatus[
 export function hostStatus({ id, label, apiKeyEnv, keysAt, note, withoutKey }: Host): ProviderStatus {
   if (keyIn(apiKeyEnv)) return { id, label, ok: true, detail: `${apiKeyEnv} is set.` }
   const how = `Make a key at ${keysAt}${note ? ` (${note})` : ''}, and set ${apiKeyEnv} in the shell you start CTB Code from.`
-  return { id, label, ok: withoutKey !== undefined, detail: withoutKey ? `${how} ${withoutKey}` : how }
+  return withoutKey ? { id, label, ok: true, onlyFree: true, detail: `${how} ${withoutKey}` } : { id, label, ok: false, detail: how }
 }
 
 /**

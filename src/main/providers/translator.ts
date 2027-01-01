@@ -191,7 +191,7 @@ function idsFor({ messages }: Request): (theirs: string) => string {
 
 const endOf = ({ stopReason, usage }: ModelResponse) => ({
   reason: { stop_reason: stopReason === 'tool_use' || stopReason === 'max_tokens' ? stopReason : 'end_turn', stop_sequence: null },
-  usage: { input_tokens: usage.inputTokens, cache_read_input_tokens: usage.cacheReadTokens, cache_creation_input_tokens: 0, output_tokens: usage.outputTokens }
+  usage: { input_tokens: usage.inputTokens, cache_read_input_tokens: usage.cacheReadTokens, cache_creation_input_tokens: usage.cacheWriteTokens, output_tokens: usage.outputTokens, cost: usage.costUsd }
 })
 
 const messageOf = (model: string) => ({ id: `msg_${randomUUID().replaceAll('-', '')}`, type: 'message', role: 'assistant', model })

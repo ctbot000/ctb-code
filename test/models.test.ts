@@ -45,6 +45,21 @@ describe('costOf', () => {
     expect(2 * costOf(haiku, request)).toBeLessThan(costOf(haiku, addUsage(request, request)) / 4)
   })
 
+  it('takes another rise for the answer to a long prompt, where a model has one', () => {
+    const gemini = { input: 2, output: 12, cacheRead: 0.2, longPrompt: { over: 200_000, times: 2, timesOutput: 1.5 } }
+    const at = (inputTokens: number): Usage => ({ ...emptyUsage(), inputTokens, outputTokens: 1000 })
+    expect(costOf(gemini, at(200_000))).toBeCloseTo((200_000 * 2 + 1000 * 12) / 1e6, 12)
+    expect(costOf(gemini, at(200_001))).toBeCloseTo((200_001 * 4 + 1000 * 18) / 1e6, 12)
+  })
+
+  it('takes the host’s word for what an answer cost, if it says', () => {
+    const usage: Usage = { ...emptyUsage(), inputTokens: 1_000_000, costUsd: 0.25 }
+    expect(costOf({ input: 4, output: 20 }, usage)).toBe(0.25)
+    expect(costOf({ input: 4, output: 20 }, { ...usage, costUsd: 0 })).toBe(0)
+    // A sum of requests is not one: each was counted already.
+    expect(addUsage(usage, usage)).not.toHaveProperty('costUsd')
+  })
+
   it('comes to what the Haiku lane of the fourth scored run cost, where the meter showed $0.00', () => {
     const { session } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-25-addition-speed-game.json'), 'utf8')) as { session: SessionSnapshot }
     const lane = session.lanes.find((l) => l.profile.model === 'claude-haiku-5-5' && l.meters.requests > 0)!

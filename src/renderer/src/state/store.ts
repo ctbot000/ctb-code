@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { AppInfo, Connections } from '@shared/api'
-import type { AppSettings, LaneEvent, LaneSnapshot, ServerStatus, SessionSnapshot, SessionSummary } from '@shared/types'
+import type { AppSettings, LaneEvent, LaneSnapshot, ModelProfile, ServerStatus, SessionSnapshot, SessionSummary } from '@shared/types'
 import { applyLaneEvent } from '@shared/reduce'
 
 // The renderer's state. The main process is the source of truth: we load a
@@ -37,6 +37,8 @@ interface State {
   closeInspector(): void
   toggleTarget(laneId: string): void
   setSettings(settings: AppSettings): void
+  /** Puts a profile among yours, unless it is there. */
+  keepProfile(profile: ModelProfile): Promise<void>
   /** Ask what can be reached, and take over what that changed in the settings. */
   /** Your servers whose answer is `known` are not asked. */
   checkConnections(known?: ServerStatus[]): Promise<Connections>
@@ -47,6 +49,8 @@ interface State {
 /** Events that arrived before their session was loaded, replayed afterwards. */
 let early: LaneEvent[] = []
 let reloading = false
+/** The profiles that are being added to yours. */
+let keeping = Promise.resolve()
 
 export const useStore = create<State>((set, get) => ({
   info: null,
@@ -132,6 +136,18 @@ export const useStore = create<State>((set, get) => ({
 
   setSettings(settings) {
     set({ settings })
+  },
+
+  keepProfile(profile) {
+    // One after the other, so that each is put beside the last, and not in its place.
+    keeping = keeping
+      .then(async () => {
+        const settings = await window.ctb.getSettings()
+        if (settings.profiles.some((p) => p.id === profile.id)) return
+        set({ settings: await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, profile] }) })
+      })
+      .catch((error: unknown) => set({ error: error instanceof Error ? error.message : String(error) }))
+    return keeping
   },
 
   async checkConnections(known) {

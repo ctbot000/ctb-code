@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { CHANNELS, type AppInfo } from '@shared/api'
 import type { AppSettings, NewSessionRequest, PermissionMode, PermissionResponse, ServerStatus } from '@shared/types'
 import { BUILD, isBehind, restartNotice } from './build'
+import { hostModels } from './providers/host-lists'
 import { SessionManager } from './sessions'
 import { providerStatus, SettingsStore } from './settings'
 import { folderInfo, workspacesRoot } from './workspace'
@@ -87,6 +88,8 @@ function registerIpc(): void {
     settings.follow(found.servers)
     return found
   })
+
+  handle(CHANNELS.hostModels, (again?: boolean) => hostModels(again))
 
   handle(CHANNELS.pickFolder, async () => {
     const result = await dialog.showOpenDialog(window!, { properties: ['openDirectory', 'createDirectory'], title: 'Choose a project folder' })

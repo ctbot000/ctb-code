@@ -17,7 +17,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
-import { hostOf } from '@shared/hosts'
+import { isGateway } from '@shared/hosts'
 import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
@@ -30,7 +30,8 @@ import { harnessEnv } from '../env'
 import { openPage } from '../open-page'
 import { ownServer, writingSpeedOf } from '../providers/local-server'
 import { withWindow, type WindowedModel } from '../providers/ollama-window'
-import { apiKeyFor, createProvider, keyIn } from '../providers/registry'
+import { costIn } from '../providers/openai'
+import { apiKeyFor, createProvider, goesWithoutKey, keyIn } from '../providers/registry'
 import { openRelay, type Relay } from '../providers/relay'
 import { ServerWatch } from '../providers/server-watch'
 import { openTranslator } from '../providers/translator'
@@ -222,7 +223,7 @@ export class ClaudeAgentEngine implements Engine {
     const { baseUrl, maxOutputTokens } = profile
     if (!baseUrl) return new ClaudeAgentEngine(host, profile, settings, workdir, {}, profile, {}, saved as SdkState | undefined)
 
-    const keyless = hostOf(profile)?.withoutKey !== undefined && !keyIn(profile.apiKeyEnv)
+    const keyless = goesWithoutKey(profile)
     const key = keyless ? undefined : apiKeyFor(profile)
     const translated = profile.provider === 'openai'
     const server = translated ? null : ownServer(profile, settings)
@@ -668,7 +669,9 @@ export class ClaudeAgentEngine implements Engine {
         return
       }
       case 'message_delta': {
-        if (this.request && event.usage) this.request.usage = mergeUsage(this.request.usage, toUsage(event.usage))
+        if (!this.request || !event.usage) return
+        const costUsd = isGateway(this.profile.baseUrl) ? costIn(event.usage) : undefined
+        this.request.usage = { ...mergeUsage(this.request.usage, toUsage(event.usage)), ...(costUsd === undefined ? {} : { costUsd }) }
         return
       }
       case 'message_stop': {

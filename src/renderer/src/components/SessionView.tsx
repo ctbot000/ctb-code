@@ -2,12 +2,13 @@ import clsx from 'clsx'
 import { ArrowUp, FolderGit2, GitCompareArrows, Plus, RefreshCw, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { LANE_COLORS } from '@shared/models'
-import { PERMISSION_MODES, type LaneDiff, type PermissionMode, type SessionSnapshot } from '@shared/types'
+import { PERMISSION_MODES, type LaneDiff, type ModelProfile, type PermissionMode, type SessionSnapshot } from '@shared/types'
 import { buildLabel, isBusy } from '../lib/format'
 import { useStore } from '../state/store'
 import { DiffView } from './DiffView'
 import { Inspector } from './Inspector'
 import { LaneColumn } from './LaneColumn'
+import { ModelPicker } from './ModelPicker'
 import { Button, IconButton, Menu, MenuItem, Modal, Spinner } from './ui'
 
 // A session: its lanes side by side, one composer that can talk to all of
@@ -64,7 +65,9 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
   const setError = useStore((s) => s.setError)
   const reloadSession = useStore((s) => s.reloadSession)
   const readOnly = useStore((s) => s.readOnly)
+  const keepProfile = useStore((s) => s.keepProfile)
   const [adding, setAdding] = useState(false)
+  const [picking, setPicking] = useState(false)
   const isolation = session.lanes[0]?.isolation
 
   const rename = async () => {
@@ -75,10 +78,12 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
     useStore.setState((s) => (s.session ? { session: { ...s.session, title } } : {}))
   }
 
-  const addLane = async (profileId: string) => {
+  const addLane = async (profile: ModelProfile) => {
+    setPicking(false)
     setAdding(true)
     try {
-      await window.ctb.addLane(session.id, profileId)
+      await keepProfile(profile)
+      await window.ctb.addLane(session.id, profile.id)
       await reloadSession()
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error))
@@ -88,45 +93,60 @@ function Header({ session, onCompare }: { session: SessionSnapshot; onCompare: (
   }
 
   return (
-    <div className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-      <button onDoubleClick={() => void rename()} title={readOnly ? undefined : 'Double-click to rename'} className="max-w-[45%] shrink-0 truncate text-[14px] font-semibold">
-        {session.title}
-      </button>
-      <span className="flex min-w-0 items-center gap-1 truncate text-[12px] text-faint" title={session.folder}>
-        <FolderGit2 size={13} className="shrink-0" />
-        <span className="truncate">{session.folder}</span>
-        {isolation && <span className="shrink-0">· {isolation === 'worktree' ? 'a worktree per lane' : isolation === 'copy' ? 'a copy per lane' : 'shared folder'}</span>}
-      </span>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="ghost" onClick={onCompare} disabled={session.lanes.length === 0}>
-          <GitCompareArrows size={14} /> Compare changes
-        </Button>
-        {!readOnly && (
-          <Menu
-            trigger={(toggle) => (
-              <Button size="sm" variant="ghost" onClick={toggle} disabled={adding || session.lanes.length >= 5}>
-                {adding ? <Spinner /> : <Plus size={14} />} Add lane
-              </Button>
-            )}
-          >
-            {(close) =>
-              (settings?.profiles ?? []).map((profile) => (
-                <MenuItem
-                  key={profile.id}
-                  hint={profile.engine === 'claude-agent-sdk' ? 'Claude Code harness' : 'CTB loop'}
-                  onClick={() => {
-                    close()
-                    void addLane(profile.id)
-                  }}
-                >
-                  {profile.label}
-                </MenuItem>
-              ))
-            }
-          </Menu>
-        )}
+    <>
+      <div className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+        <button onDoubleClick={() => void rename()} title={readOnly ? undefined : 'Double-click to rename'} className="max-w-[45%] shrink-0 truncate text-[14px] font-semibold">
+          {session.title}
+        </button>
+        <span className="flex min-w-0 items-center gap-1 truncate text-[12px] text-faint" title={session.folder}>
+          <FolderGit2 size={13} className="shrink-0" />
+          <span className="truncate">{session.folder}</span>
+          {isolation && <span className="shrink-0">· {isolation === 'worktree' ? 'a worktree per lane' : isolation === 'copy' ? 'a copy per lane' : 'shared folder'}</span>}
+        </span>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={onCompare} disabled={session.lanes.length === 0}>
+            <GitCompareArrows size={14} /> Compare changes
+          </Button>
+          {!readOnly && (
+            <Menu
+              trigger={(toggle) => (
+                <Button size="sm" variant="ghost" onClick={toggle} disabled={adding || session.lanes.length >= 5}>
+                  {adding ? <Spinner /> : <Plus size={14} />} Add lane
+                </Button>
+              )}
+            >
+              {(close) => (
+                <>
+                  <MenuItem
+                    icon={<Plus size={13} />}
+                    hint="All that the hosted APIs have"
+                    onClick={() => {
+                      close()
+                      setPicking(true)
+                    }}
+                  >
+                    More models…
+                  </MenuItem>
+                  {(settings?.profiles ?? []).map((profile) => (
+                    <MenuItem
+                      key={profile.id}
+                      hint={profile.engine === 'claude-agent-sdk' ? 'Claude Code harness' : 'CTB loop'}
+                      onClick={() => {
+                        close()
+                        void addLane(profile)
+                      }}
+                    >
+                      {profile.label}
+                    </MenuItem>
+                  ))}
+                </>
+              )}
+            </Menu>
+          )}
+        </div>
       </div>
-    </div>
+      {picking && <ModelPicker isPicked={() => false} onPick={(profile) => void addLane(profile)} onClose={() => setPicking(false)} />}
+    </>
   )
 }
 
@@ -273,7 +293,7 @@ function CompareDialog({ session, onClose }: { session: SessionSnapshot; onClose
 
   return (
     <Modal
-      wide
+      width="max-w-[min(1400px,96vw)]"
       onClose={onClose}
       title={
         <span className="flex items-center gap-2">

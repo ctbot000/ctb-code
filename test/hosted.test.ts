@@ -2,15 +2,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hostOf } from '@shared/hosts'
+import { hostProfile, type HostModel } from '@shared/host-models'
+import { hostBy, hostOf, isTranslated } from '@shared/hosts'
 import { RETRY_WAITS } from '@shared/loop-limits'
-import { DEFAULT_PROFILES } from '@shared/models'
+import { DEFAULT_PROFILES, VARYING_PRICE } from '@shared/models'
 import type { AppSettings, ModelProfile } from '@shared/types'
 import type { AssistantMessage, Message } from '../src/main/agent/conversation'
 import { AgentLoop } from '../src/main/agent/loop'
 import { PermissionGate } from '../src/main/agent/permissions'
 import { AnthropicProvider } from '../src/main/providers/anthropic'
-import { createProvider } from '../src/main/providers/registry'
+import { createProvider, mayTrim } from '../src/main/providers/registry'
 import type { ProviderError, StreamSink } from '../src/main/providers/types'
 import { TOOLS } from '../src/main/tools'
 import { toolSpec } from '../src/main/tools/types'
@@ -91,11 +92,11 @@ describe('the free models', () => {
     const inHarness = FREE.map((p) => DEFAULT_PROFILES[DEFAULT_PROFILES.indexOf(p) + 1]!)
     for (const [i, { id, label, model, contextWindow, pricing, badge, apiKeyEnv, effort }] of FREE.entries())
       expect(inHarness[i]).toMatchObject({ id: `claude-code-${id}`, label: `Claude Code harness · ${label}`, engine: 'claude-agent-sdk', model, contextWindow, pricing, badge, apiKeyEnv, ...(effort && { effort }) })
-    expect(inHarness.map((p) => [p.provider, p.baseUrl, hostOf(p)?.onlyOpenAI ?? false])).toEqual([
+    expect(inHarness.map((p) => [p.provider, p.baseUrl, isTranslated(p)])).toEqual([
       ['anthropic', 'https://ai-gateway.kilo.ai/api', false],
       ['anthropic', 'https://openrouter.ai/api', false],
       ['openai', 'https://integrate.api.nvidia.com/v1', true],
-      ['openai', 'https://generativelanguage.googleapis.com/v1beta/openai/', true],
+      ['openai', 'https://generativelanguage.googleapis.com/v1beta/openai', true],
       ['anthropic', 'https://api.z.ai/api/anthropic', false]
     ])
   })
@@ -199,6 +200,85 @@ describe('Gemini', () => {
       },
       { type: 'function', function: { name: 'List', description: 'Takes nothing.' } }
     ])
+  })
+})
+
+describe('OpenRouter and Kilo', () => {
+  const picked = (host: string, id: string, more: Partial<HostModel> = {}): ModelProfile =>
+    hostProfile(hostBy(host), { id, name: id, contextWindow: 1_000_000, efforts: ['high'], pricing: { input: 1, output: 4, source: 'a list' }, ...more }, 'builtin')
+  const thinks = (...reasoning_details: object[]) => ({ choices: [{ index: 0, delta: { reasoning: 'Hm', reasoning_details } }] })
+  const text = (text: string | undefined, more = {}) => ({ type: 'reasoning.text', text, format: 'anthropic-claude-v1', index: 0, ...more })
+  const reads = { index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'Read', arguments: '{"file_path":"README.md"}' } }] }, finish_reason: 'tool_calls' }
+
+  it('get back what a model thought, as they sent it, with the calls it made', async () => {
+    const asked = serve((_, n) =>
+      n > 1
+        ? says('Read.')
+        : stream(
+            thinks(text('The ', { signature: null })),
+            thinks(text('README'), text(' first.')),
+            thinks({ type: 'reasoning.text', signature: 'c2ln', format: 'anthropic-claude-v1', index: 0 }),
+            // A signature ends what it signs, and each of these is whole, though all have the same index.
+            thinks(text('Then the rest.')),
+            thinks({ type: 'reasoning.encrypted', data: 'QQ==', id: 'a', index: 0 }, { type: 'reasoning.encrypted', data: 'Qg==', id: 'b', index: 0 }),
+            thinks({ type: 'reasoning.summary', summary: 'Two ', index: 0 }),
+            thinks({ type: 'reasoning.summary', summary: 'steps.', index: 0 }),
+            { choices: [reads] }
+          )
+    )
+    const { send, items } = await lane(picked('openrouter', 'anthropic/claude-opus-5.6'))
+    await send('Read it.')
+    expect(asked).toHaveLength(2)
+    expect(asked[1]!.body.messages.find((m) => m.role === 'assistant')).toMatchObject({
+      tool_calls: [{ id: 'call_1' }],
+      reasoning_details: [
+        text('The README first.', { signature: 'c2ln' }),
+        text('Then the rest.'),
+        { type: 'reasoning.encrypted', data: 'QQ==', id: 'a', index: 0 },
+        { type: 'reasoning.encrypted', data: 'Qg==', id: 'b', index: 0 },
+        { type: 'reasoning.summary', summary: 'Two steps.', index: 0 }
+      ]
+    })
+    // You see what it thought once.
+    expect([...items.values()].filter((item) => item.kind === 'thinking')).toMatchObject([{ text: 'Hm'.repeat(7) }])
+  })
+
+  it('are asked to remember the prompt for Claude, which others do by themselves', async () => {
+    const asked = serve(() => says('Fine.'))
+    for (const id of ['anthropic/claude-opus-5.6', '~anthropic/claude-sonnet-latest', 'openai/gpt-6.2-sol']) await ask(picked('openrouter', id))
+    expect(asked.map(({ body }) => (body as Body & { cache_control?: object }).cache_control)).toEqual([{ type: 'ephemeral' }, { type: 'ephemeral' }, undefined])
+  })
+
+  it('say what an answer cost, and CTB Code takes their word for it', async () => {
+    const usage = { prompt_tokens: 1000, completion_tokens: 10, cost: 0.0123, is_byok: false, prompt_tokens_details: { cached_tokens: 300, cache_write_tokens: 600 }, cost_details: { upstream_inference_cost: 0.0123 } }
+    serve((_, n) => stream({ choices: [{ index: 0, delta: { content: 'Hi' }, finish_reason: 'stop' }] }, { choices: [], usage: n === 1 ? usage : { ...usage, cost: 0.001, is_byok: true } }))
+    // A router has no price of its own.
+    const auto = picked('openrouter', 'openrouter/auto', { pricing: VARYING_PRICE })
+    expect((await ask(auto)).usage).toEqual({ inputTokens: 100, cacheReadTokens: 300, cacheWriteTokens: 600, outputTokens: 10, reasoningTokens: 0, costUsd: 0.0123 })
+    // With your own key at the model's maker, you pay there, too.
+    expect((await ask(auto)).usage.costUsd).toBeCloseTo(0.0133, 9)
+  })
+
+  it('take no other words for a cost than theirs', async () => {
+    serve(() => stream({ choices: [{ index: 0, delta: { content: 'Hi' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 5 } }))
+    expect((await ask(profile('nvidia-nemotron-3.5-super-vl'))).usage).not.toHaveProperty('costUsd')
+  })
+
+  it('may lose old results on the way, unless their maker wants the conversation as it was', () => {
+    const may = (id: string) => mayTrim(picked('kilo', id))
+    expect(['openai/gpt-6.2-sol', 'google/gemma-4-31b-it:free', 'kilo-auto/free'].map(may)).toEqual([true, true, true])
+    expect(['anthropic/claude-opus-5.6', '~anthropic/claude-sonnet-latest', 'google/gemini-helium', 'z-ai/glm-5.3:free'].map(may)).toEqual([false, false, false, false])
+    // And as before, for the makers themselves, and for any other server.
+    expect(['glm-5.4', 'gemini-helium', 'claude-api-haiku', 'nvidia-nemotron-3.5-super-vl'].map((id) => mayTrim(profile(id)))).toEqual([false, false, false, true])
+  })
+
+  it('a model of Kilo that costs something is not asked for without a key', async () => {
+    const asked = serve(() => says('Hello.'))
+    vi.stubEnv('KILO_API_KEY', '')
+    for (const p of [picked('kilo', 'anthropic/claude-opus-5.6'), picked('kilo', 'kilo-auto/balanced', { pricing: VARYING_PRICE })]) {
+      await expect(ask(p)).rejects.toMatchObject({ message: 'No API key: the environment variable KILO_API_KEY is not set.' })
+    }
+    expect(asked).toHaveLength(0)
   })
 })
 

@@ -1,6 +1,6 @@
 import type { AppSettings, ModelProfile } from '@shared/types'
-import { hostOf } from '@shared/hosts'
-import { ZAI_OPENAI_URLS } from '@shared/models'
+import { hostOf, isGateway } from '@shared/hosts'
+import { isFree, ZAI_OPENAI_URLS } from '@shared/models'
 import { AnthropicProvider } from './anthropic'
 import { isLocalServer, isOwnServer, patientFetch, PATIENT_TIMEOUT } from './local-server'
 import { OllamaProvider } from './ollama'
@@ -69,14 +69,28 @@ export function apiKeyFor(profile: ModelProfile): string | undefined {
   return key
 }
 
+/** Whether a model answers without a key, and there is none: one that its host gives to anybody. */
+export const goesWithoutKey = (profile: ModelProfile): boolean => hostOf(profile)?.withoutKey !== undefined && isFree(profile.pricing) && !keyIn(profile.apiKeyEnv)
+
 /** GLM on Z.ai, or on a server that passes its model on. The same model on a server of your own has none of Z.ai's extras. */
 function isZai({ provider, baseUrl, model }: ModelProfile): boolean {
   return provider === 'openai' && (!baseUrl || baseUrl.includes('z.ai') || (model.startsWith('glm-') && !isLocalServer(baseUrl)))
 }
 
 /** Which server wants something of its own in OpenAI's format. */
-export function flavorOf(profile: ModelProfile): OpenAIFlavor {
-  return isZai(profile) ? 'zai' : profile.baseUrl?.includes('googleapis.com') ? 'gemini' : 'generic'
+function flavorOf(profile: ModelProfile): OpenAIFlavor {
+  if (isZai(profile)) return 'zai'
+  return profile.baseUrl?.includes('googleapis.com') ? 'gemini' : isGateway(profile.baseUrl) ? 'gateway' : 'generic'
+}
+
+/** Claude and Gemini sign what they think, and GLM wants all of it kept: on OpenRouter and Kilo, too. */
+const WANTS_IT_EXACT = /^~?(anthropic\/|google\/gemini|z-ai\/)/
+
+/** Whether old parts of a conversation may be shortened before a model gets them back. Some need it exactly as it was. */
+export function mayTrim(profile: ModelProfile): boolean {
+  if (profile.provider === 'anthropic') return false
+  const flavor = flavorOf(profile)
+  return flavor === 'generic' || (flavor === 'gateway' && !WANTS_IT_EXACT.test(profile.model))
 }
 
 export async function createProvider(profile: ModelProfile, settings: AppSettings, tap: WireTap): Promise<Provider> {
@@ -101,7 +115,7 @@ export async function createProvider(profile: ModelProfile, settings: AppSetting
       })
     case 'openai': {
       const zai = isZai(profile)
-      const apiKey = zai || hostOf(profile)?.withoutKey ? keyIn(profile.apiKeyEnv) : apiKeyFor(profile)
+      const apiKey = zai ? keyIn(profile.apiKeyEnv) : goesWithoutKey(profile) ? undefined : apiKeyFor(profile)
       if (zai && !apiKey) {
         throw new ProviderError(
           `No API key: the environment variable ${profile.apiKeyEnv || 'ZAI_API_KEY'} is not set.`,

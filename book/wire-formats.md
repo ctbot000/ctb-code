@@ -105,6 +105,12 @@ with a call in it counts as one, whatever its reason to stop.
 Each adapter maps these onto one neutral form, so the loop asks one question:
 did the model call a tool?
 
+OpenRouter and Kilo say one thing more, in both formats: what the request cost, in
+dollars, as `usage.cost`. The lane shows that, and not what the list prices come to
+([costIn](../src/main/providers/openai.ts#export%20function%20costIn)). Claude Code
+makes its own guess, from prices that it knows only for Claude. But it hands on what
+the server said, and the lane reads it there.
+
 An answer that is cut off in the middle of a tool call stops for the same
 reasons as any other: its own limit (`max_tokens`, `length`) or the window's
 end (`model_context_window_exceeded`). Ollama is the exception, for models
@@ -151,6 +157,17 @@ A call that Gemini did not write as one, but in its text, has no signature. For
 that Google has a stand-in
 ([UNSIGNED](../src/main/providers/openai.ts#const%20UNSIGNED)).
 
+OpenRouter and Kilo have models of many makers, and one form for what they think:
+`reasoning_details`, a list of pieces. A piece is text, or a summary, or locked up so
+that only its maker can read it, and some are signed. While a model calls tools, [all
+of it has to go back
+unmodified](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens). But it
+arrives in fragments, and their `index` is no help: many pieces have the same one. So
+the adapter puts them together as [OpenRouter's own
+client](https://github.com/OpenRouterTeam/ai-sdk-provider/blob/main/src/chat/index.ts)
+does. Text joins the text before it, until a signature closes that. What is locked up
+stays as it is ([addTo](../src/main/providers/openai.ts#function%20addTo)).
+
 ## What each lane adds to the request
 
 - **Claude**: `thinking: {type: "adaptive"}` (the model decides how much to
@@ -176,6 +193,11 @@ that Google has a stand-in
   ([forGoogle](../src/main/providers/openai.ts#function%20forGoogle)). Of CTB
   Code's tools that is `additionalProperties`. Claude Code's tools have four
   more. The harness checks the arguments anyway.
+- **Claude on OpenRouter**: `cache_control`, since OpenRouter [remembers a prompt for
+  Claude only when it is asked
+  to](https://openrouter.ai/docs/guides/best-practices/prompt-caching). Kilo asks by
+  itself. Six older Qwen and DeepSeek models on OpenRouter want a mark of their own on
+  single messages, which CTB Code does not set.
 - **Ollama**: `num_ctx`, `num_predict`, `keep_alive`, and `think` for
   models that can; `truncate: false` and `shift: false`, so that it never
   drops the start of a conversation that is too long
@@ -200,9 +222,10 @@ gives the SDK a placeholder, and takes the header with it out of the request
 
 Claude Code speaks Anthropic's format and no other. Kilo, OpenRouter and Z.ai
 have an address for that, next to the one for OpenAI's. Google has none, and
-NVIDIA's says *model not found* for every model that we tried. So for their models in Claude Code's harness, CTB Code has a translator, on this
-computer ([translator.ts](../src/main/providers/translator.ts)). It reads each
-request into the neutral conversation, and the same adapter sends it that CTB
+NVIDIA's says *model not found* for every model that we tried. And Kilo runs a few
+models in a way of its own, which know OpenAI's format alone. So for all of these in
+Claude Code's harness, CTB Code has a translator, on this computer
+([translator.ts](../src/main/providers/translator.ts)). It reads each request into the neutral conversation, and the same adapter sends it that CTB
 Code's own loop uses. The answer it writes down again as Anthropic's API would
 stream it.
 

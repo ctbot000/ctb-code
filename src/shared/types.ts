@@ -34,8 +34,8 @@ export interface Pricing {
   cacheWrite?: number
   /** For a cache that lasts an hour. Claude's costs twice as much as plain input. */
   cacheWrite1h?: number
-  /** Where a long prompt costs more: with over `over` tokens in it, cached or not, every price of that request is `times` as high. */
-  longPrompt?: { over: number; times: number }
+  /** Where a long prompt costs more: with over `over` tokens in it, cached or not, every price of that request is `times` as high, and the answer's `timesOutput`, if that is another number. */
+  longPrompt?: { over: number; times: number; timesOutput?: number }
   /** Where and when the numbers were taken from. */
   source?: string
 }
@@ -273,6 +273,8 @@ export interface Usage {
   /** The part of cacheWriteTokens that was written to last an hour, when there is any. */
   cacheWrite1hTokens?: number
   reasoningTokens: number
+  /** What the server itself says that this one request cost, in dollars. OpenRouter and Kilo do. */
+  costUsd?: number
 }
 
 export interface LaneMeters {
@@ -365,6 +367,8 @@ export interface ProviderStatus {
   detail: string
   /** It gave no answer now, but may give one later, when it is awake or started. */
   askAgain?: boolean
+  /** Its key is missing, and without one it has only its free models. */
+  onlyFree?: boolean
 }
 
 /** A server of your own, such as another computer in your network that runs models (src/shared/servers.ts). */

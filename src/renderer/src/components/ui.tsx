@@ -136,7 +136,7 @@ export function MenuItem({ icon, children, onClick, danger, hint }: { icon?: Rea
   )
 }
 
-export function Modal({ title, onClose, children, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, width = 'max-w-2xl' }: { title: ReactNode; onClose: () => void; children: ReactNode; width?: string }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -144,7 +144,7 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={clsx('flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-2xl', wide ? 'max-w-[min(1400px,96vw)]' : 'max-w-2xl')}>
+      <div className={clsx('flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-2xl', width)}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="text-[15px] font-semibold">{title}</div>
           <button onClick={onClose} className="rounded-md px-2 py-1 text-muted hover:bg-hover">
