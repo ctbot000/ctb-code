@@ -1,3 +1,5 @@
+import { TEST_FILE } from './test-runs'
+
 // How the tests that a command ran came out.
 //
 // The exit code should say it. But a model likes to write `npm test | tail -20`,
@@ -86,6 +88,9 @@ export function resultOf(output: string, exitCode: number | null, tells: Tells):
   return NOTHING_THERE.test(text) ? 'not run' : 'passed'
 }
 
+/** Whether a test stopped because it needs a browser, which a command has none of. Then it says nothing of the code. */
+export const needsBrowser = (output: string): boolean => /^(?:Uncaught )?ReferenceError: (?:window|document|HTMLElement|localStorage) is not defined/m.test(output)
+
 /** Whether an output ends with the summary of tests that all passed, whoever ran them. */
 export const saysPassed = (output: string): boolean => signsIn(linesOf(output)).at(-1) === 'passed'
 
@@ -98,9 +103,13 @@ export const titlesIn = (output: string): string[] => linesOf(output).flatMap((l
 /** A file that is named as failed, or a place in it: "FAIL js/a.test.js", "at test/a.test.js:5:12", "tests/test_a.py::test_x". */
 const PLACES = /(?<=^\s*(?:FAIL(?:ED)?|[✖✗✘×❯])\s+)[^\s:]+|[^\s('"[:]+(?=:\d|::|", line \d)/g
 
+/** The tests on a line that says that one failed. A model's own loop may put the name last: "Node.js v26.11.0  js/a.test.js". */
+const testsOn = (line: string): string[] => (FAILED.test(line) ? line.split(/\s+/).filter((word) => TEST_FILE.test(word)) : [])
+
 /** Which of these tests the output blames. None, if it does not say. */
 export function blamedIn(output: string, tests: string[]): string[] {
-  const named = linesOf(output).flatMap((line) => (!PASSED.test(line) && line.match(PLACES)) || []).map((name) => `/${name.replace(/^\.\//, '')}`)
+  const lines = linesOf(output).filter((line) => !PASSED.test(line))
+  const named = lines.flatMap((line) => [...(line.match(PLACES) ?? []), ...testsOn(line)]).map((name) => `/${name.replace(/^\.\//, '')}`)
   const blamed = new Set(
     named.flatMap((name) => {
       // All of its path, where the longest that fits is meant, or the end of it.

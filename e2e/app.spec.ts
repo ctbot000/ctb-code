@@ -417,6 +417,79 @@ test('a script that types nothing is not held against the page, and a long page 
   }
 })
 
+test("a script can have the time of a page go by, and hears of a clock that it left running", async () => {
+  // A round of 90 seconds, which is as long as a script may take. Three things end with it: one by the time of day, one drawn frame by frame, and one a little later.
+  const round = `<!doctype html><title>Round</title><button id="go">Start</button><p id="left"></p><p id="say"></p><script>
+    const say = (text) => (document.querySelector('#say').textContent += text)
+    // It runs from the start, and ends nothing.
+    setInterval(() => {}, 500)
+    document.querySelector('#go').onclick = () => {
+      const end = Date.now() + 90_000
+      const begun = performance.now()
+      const tick = setInterval(() => {
+        document.querySelector('#left').textContent = Math.ceil((end - Date.now()) / 1000)
+        if (Date.now() < end) return
+        clearInterval(tick)
+        say('Time is up.')
+        setTimeout(() => say(' Here are your points.'), 300)
+      }, 200)
+      requestAnimationFrame(function draw(now) {
+        if (now - begun < 90_000) requestAnimationFrame(draw)
+        else say(' The bar is empty.')
+      })
+    }
+  </script>`
+  const open = (script: string) => ({ call: { name: 'OpenPage', args: { file_path: 'round.html', script } } })
+  const wait = (ms: number) => `await new Promise((go) => setTimeout(go, ${ms}))`
+  const text = (id: string) => `document.querySelector('#${id}').textContent`
+  const answers = [
+    { call: { name: 'Write', args: { file_path: 'round.html', content: round } } },
+    open(`await userEvent.click('#go'); ${wait(300)}; return ${text('left')}`),
+    open(`await userEvent.click('#go'); await passTime(90); return ${text('say')}`),
+    // After that, the time goes by as ever: for the page, and for the script. And there may be another round.
+    open(`await userEvent.click('#go'); await passTime(91); const from = Date.now(); ${wait(500)}; const ms = Date.now() - from; await userEvent.click('#go'); ${wait(1300)}; return [${text('left')}, ms >= 500 && ms < 1500]`),
+    open("passTime(5); await userEvent.click('#go'); await passTime(5); return " + text('left')),
+    open("await passTime('a minute')"),
+    open(`return ${text('say')}`),
+    // What it has seen, it has seen of the page as it was.
+    { call: { name: 'Write', args: { file_path: 'round.html', content: round.replace('Start', 'Begin') } } },
+    open("await userEvent.click('#go'); return 'begun'"),
+    { text: 'The round begins and ends.' }
+  ]
+  const model = await startMockOpenAI((_, n) => answers[n - 1] ?? { text: 'The round begins and ends.' })
+  try {
+    await page.evaluate(
+      async ([url, folder]) => {
+        const settings = await window.ctb.getSettings()
+        const mock = settings.profiles.find((p) => p.id === 'mock')!
+        await window.ctb.setSettings({ ...settings, profiles: [...settings.profiles, { ...mock, id: 'clock', label: 'Clock maker', baseUrl: url }] })
+        await window.ctb.createSession({ folder: folder!, title: 'A round', profileIds: ['clock'], isolation: 'worktree', permissionMode: 'acceptEdits' })
+      },
+      [model.url, repo]
+    )
+    await page.getByText('A round', { exact: true }).click()
+    const composer = page.getByPlaceholder('Ask the agent…')
+    await composer.fill('Make a round of 90 seconds.')
+    await composer.press('Enter')
+    await expect(page.getByText('The round begins and ends.')).toBeVisible({ timeout: 20_000 })
+
+    const results = (model.requests.at(-1)!['messages'] as { role: string; content: string }[]).filter((m) => m.role === 'tool').map((m) => m.content)
+    const runs = 'A clock still runs in the page. If it ends something, such as a round or a break, see that end, too: await passTime(90)'
+    expect(results[1]).toMatch(/The script returned: 90\n/)
+    expect(results[1]).toContain(runs)
+    expect(results[2]).toMatch(/The script returned: Time is up\. The bar is empty\.\n[\s\S]*\n#left: 0\n#say: Time is up\. The bar is empty\. Here are your points\.$/)
+    expect(results[3]).toContain('The script returned: ["89",true]')
+    expect(results[4]).toContain('The script returned: 85')
+    expect(results[5]).toContain('The script failed: Uncaught Error: passTime takes how many seconds are to pass, as in passTime(60).')
+    for (const result of results.slice(2, 7)) expect(result).not.toContain(runs)
+    expect(results[8]).toContain(runs)
+    await expect(page.getByText('A clock was still running in round.html when the model last used it. Nobody has seen what comes when the time is up.')).toBeVisible()
+    await page.screenshot({ path: 'test-results/02h-clock.png' })
+  } finally {
+    await model.close()
+  }
+})
+
 test('a test that failed is not called done without a word', async () => {
   const done = { text: 'The sum is right now, and the test passes.' }
   const answers = [
@@ -790,4 +863,22 @@ test("the book's figures run the app's own code, within the page's content polic
   await expect(verdict.getByText('Exit code 1: that of the tests.')).toBeVisible()
   await expect(verdict.getByText('✗ failed')).toBeVisible()
   expect(await refused.jsonValue()).toEqual([])
+})
+
+// Last, since the app gives this answer from here on, whatever is asked.
+test('the start page warns of a model that its host has trouble with', async () => {
+  const warning = page.getByText('Kilo has trouble with this model now, so a lane may get no answer.', { exact: true })
+  const answer = (troubled: string[]) =>
+    app.evaluate(({ ipcMain }, troubled) => {
+      ipcMain.removeHandler('settings:status')
+      ipcMain.handle('settings:status', () => ({ statuses: [], ollamaModels: [], servers: [], troubled }))
+    }, troubled)
+  await answer(['kilo-nemotron-3.5-super-vl'])
+  await page.getByRole('button', { name: 'New session' }).click()
+  await expect(warning).toHaveCount(1)
+  await warning.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/12-trouble.png' })
+  await answer([])
+  await page.evaluate("window.dispatchEvent(new Event('focus'))")
+  await expect(warning).toHaveCount(0)
 })

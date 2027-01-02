@@ -1,7 +1,7 @@
 import { BlockList, isIP } from 'node:net'
 import { fileName, serverAt, tidyServer } from '@shared/servers'
 import type { AppSettings, ModelProfile, ModelServer } from '@shared/types'
-import { WritingSpeed } from '@shared/writing-speed'
+import { WritingSpeed, type Timed } from '@shared/writing-speed'
 import { Agent, fetch as undiciFetch } from 'undici'
 
 // Servers of your own: Ollama, LM Studio, llama.cpp… on this computer or
@@ -64,7 +64,7 @@ export function ownModel(profile: ModelProfile, settings: Servers): string | nul
   return `${host}:${port || (protocol === 'https:' ? 443 : 80)} ${model.includes(':') ? model : `${model}:latest`}`
 }
 
-const usualSpeeds = new Map<string, number[]>()
+const usualSpeeds = new Map<string, Timed[]>()
 
 /**
  * Watches how fast the model of a lane writes, where it runs on a server of

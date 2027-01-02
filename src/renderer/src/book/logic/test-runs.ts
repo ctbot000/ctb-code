@@ -96,6 +96,35 @@ ReferenceError: window is not defined
     command: `node js/addspeed.test.js`,
     output: `FAIL 올림 빠뜨림 진단 — 실제: calc, 기대: noCarry
 addspeed.test: 22/23 passed`
+  },
+  {
+    label: 'Muse, all tests',
+    session: '2027-01-02-addition-speed-game',
+    exitCode: 0,
+    command: `fail=0; for f in js/*.test.js; do out=$(node "$f" 2>&1 | tail -1); echo "$out  $f"; case "$out" in FAIL*) fail=1;; esac; done; echo "overall: $([ $fail = 0 ] && echo PASS || echo FAIL)"`,
+    output: `PASS 46 / 46  js/flight.test.js
+PASS 15 / 15  js/fraceq.test.js
+Node.js v26.11.0  js/korean-number.test.js
+PASS 23 / 23  js/laws.test.js
+PASS 19 / 19  js/lentime.test.js
+PASS 11 / 11  js/mulword.test.js
+PASS 31 / 31  js/near.test.js
+PASS 29 / 29  js/overlap.test.js
+PASS 22 / 22  js/perimeter.test.js
+PASS  js/progress.test.js
+PASS 12 / 12  js/quiz.test.js
+PASS 24 / 24  js/quotient.test.js
+PASS 21 / 21  js/remain.test.js
+PASS 27 / 27  js/riddle.test.js
+PASS 16 / 16  js/spacing.test.js
+PASS 96 / 96  js/speed.test.js
+PASS 56 / 56  js/stack.test.js
+PASS 14 / 14  js/stairs.test.js
+PASS 50 / 50  js/sumdiff.test.js
+PASS 16 / 16  js/tape.test.js
+PASS 12 / 12  js/unitrel.test.js
+PASS 19 / 19  js/wrongcalc.test.js
+overall: PASS`
   }
 ]
 

@@ -53,6 +53,8 @@ describe('a command that runs tests', () => {
     (command) => expect(testRun(command, FILES)?.undone).toBe(true)
   )
 
+  it.each(['npm test; git stash list', 'npm test; git stash show -p | head', 'npm test; git status'])('puts nothing back: %s', (command) => expect(testRun(command, FILES)?.undone).toBe(false))
+
   it.each(['pgrep -f "node --test"', 'openapi-typescript api-test.json', 'node server.js test/data.json', 'ls js/*.test.js | xargs wc -l', 'T=js/a.test.js', 'npm run dev -- "how do I test this"'])(
     'is not one that only looks so: %s',
     (command) => expect(testRun(command, FILES)).toBeNull()
@@ -131,6 +133,8 @@ describe('the result of a test run', () => {
     expect(blamedIn('test at js/b.test.js:1:107\n      at file:///work/js/b.test.js:1:139', files)).toEqual(['js/b.test.js'])
     expect(blamedIn('FAILED tests/test_c.py::test_adds - assert 2 == 1', files)).toEqual(['tests/test_c.py'])
     expect(blamedIn('  File "/work/tests/test_c.py", line 4, in test_adds', files)).toEqual(['tests/test_c.py'])
+    // The last line of each test, in a loop of the model's own.
+    expect(blamedIn('PASS 74 / 74  js/a.test.js\nNode.js v26.11.0  js/b.test.js\noverall: PASS', files)).toEqual(['js/b.test.js'])
     expect(blamedIn('running 2 tests from ./js/a.test.js\nFAILED | 1 passed | 1 failed', files)).toEqual([])
     // A project with a test of that name in each of its packages.
     const packages = ['a.test.js', 'one/a.test.js', 'two/a.test.js']

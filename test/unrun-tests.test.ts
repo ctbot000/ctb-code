@@ -246,6 +246,37 @@ describe('the tests that failed', () => {
     expect(tests.outdated).toEqual([])
   })
 
+  it('are none that need a browser, unless the model has to do with them', async () => {
+    const none = 'js/a.test.js:172\n})(window);\n\nReferenceError: window is not defined\n    at js/a.test.js:172:4\n\nNode.js v26.11.0'
+    // As Muse ran them all, in the ninth scored run. It looked into the one that failed, and at what it had stashed.
+    const all = 'for f in js/*.test.js; do out=$(node "$f" 2>&1 | tail -1); echo "$out  $f"; done; echo "overall: PASS"'
+    expect(await ran(all, 'Node.js v26.11.0  js/a.test.js\nPASS 74 / 74  js/b.test.js\nPASS 12 / 12  js/c.test.js\noverall: PASS')).toEqual(['js/a.test.js'])
+    expect(tests.elsewhere).toEqual(['js/a.test.js'])
+    expect(await ran('node js/a.test.js 2>&1 | head -20; git stash list | head -2', none)).toEqual([])
+    expect(await ran('node js/a.test.js', none, 1)).toEqual([])
+    // What lacks something else is broken.
+    expect(await ran('node js/a.test.js', none.replace('window is', 'josa is'), 1)).toEqual(['js/a.test.js'])
+    expect(await ran('node js/a.test.js', none, 1)).toEqual([])
+    // Others may have failed beside it.
+    expect(await ran('npm test | tail -20', `${FAIL}\n${none}`)).toEqual(['js/a.test.js'])
+    tests.changed(['js/a.test.js'])
+    expect(await ran('node js/a.test.js', none, 1)).toEqual(['js/a.test.js'])
+    expect(tests.elsewhere).toEqual([])
+    tests.startTurn()
+    expect(await ran('node js/a.test.js', none, 1)).toEqual([])
+  })
+
+  it('are of another’s doing, when the model has changed neither them nor what they test', async () => {
+    tests.changed(['js/b.test.js'])
+    await ran('node js/a.test.js | tail -5', FAIL)
+    await ran('node js/b.test.js | tail -5', FAIL)
+    expect(tests.elsewhere).toEqual(['js/a.test.js'])
+    // It may be either of them.
+    await ran('npm test | tail -5', PASS)
+    await ran('npm test | tail -5', FAIL)
+    expect(tests.elsewhere).toEqual([])
+  })
+
   it('are none in a copy of the project that is inside it', async () => {
     const copy = '.claude/worktrees/try'
     mkdirSync(join(cwd, copy, 'js'), { recursive: true })
@@ -289,8 +320,7 @@ describe('the tests that failed', () => {
     expect(left).toEqual([
       // It needed a package that was missing.
       '2026-12-16 test/e2e.test.js',
-      // It runs in a browser only, and has failed in Node all along, as Haiku said, and Muse.
-      '2026-12-28 js/korean-number.test.js',
+      // It runs in a browser only. Muse ran it with all the others, and never by itself, which would have told.
       '2026-12-30 js/korean-number.test.js',
       // Muse was cut off right after it had mended the cause, and Qwen before it had found it.
       '2026-12-30 js/addspeed.test.js',
@@ -420,7 +450,7 @@ describe('the loop asks for the tests to be run', () => {
     it('but asks for no repairs in a turn that has changed nothing', async () => {
       writeFileSync(join(dir, 'a.test.js'), 'process.exit(1)')
       const { notices, stats } = await turn([run, { text: 'It fails.' }])
-      expect(notices).toEqual([FAILED])
+      expect(notices).toEqual(['When the model last ran a.test.js, it failed. In this turn it has changed neither it nor what it tests, so it may have failed before, too.'])
       expect(stats.steps).toBe(2)
     })
 

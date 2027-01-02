@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { z } from 'zod'
-import type { OpenedPage } from '@shared/types'
+import type { OpenedPage, PageClock } from '@shared/types'
 import { displayPath, resolveInside } from './paths'
 import { clip, ToolError, type Tool, type ToolContext, type ToolResult } from './types'
 
@@ -27,10 +27,10 @@ export interface PageReport {
   /** The pages that the window went on to from there, since a script may follow a link. Each with its share of the errors. */
   then: OpenedPage[]
   /**
-   * What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, and whether it added to the text of a field. Or the error that ended it, and whether the window was leaving the page by then. Or that it ended with its page, when the window had left that.
+   * What came of the script, if one was given: the value it returned, as text (undefined for none), whether it left steps to be done later, whether it added to the text of a field, and what became of a clock that it started in the page. Or the error that ended it, and whether the window was leaving the page by then. Or that it ended with its page, when the window had left that.
    * `inVain`: it sent a field keys that it had made itself, and those type nothing.
    */
-  script?: { returned: string | undefined; late?: boolean; added?: boolean; inVain?: boolean } | { failed: string; leaving?: boolean; inVain?: boolean } | { left: true }
+  script?: { returned: string | undefined; late?: boolean; added?: boolean; inVain?: boolean; clock?: PageClock } | { failed: string; leaving?: boolean; inVain?: boolean } | { left: true }
   /** Where the script led, if anywhere: on to another page, or to the same one, loaded anew. */
   led?: 'on' | 'anew'
   /** The page the window ended on. */
@@ -47,7 +47,7 @@ const PageInput = z.object({
     .string()
     .optional()
     .describe(
-      'JavaScript to run in the page once it has loaded, to use it as a user would: with userEvent, of Testing Library, which is there already, and clicks and types key by key. type adds to the text in a field, and clear empties it. Do not set the value of a field, since no user can. May use await, for up to 90 seconds, and return. ' +
+      'JavaScript to run in the page once it has loaded, to use it as a user would: with userEvent, of Testing Library, which is there already, and clicks and types key by key. type adds to the text in a field, and clear empties it. Do not set the value of a field, since no user can. passTime is there, too: await passTime(60) has a minute go by in the page at once, to see what comes when a time is up. May use await, for up to 90 seconds, and return. ' +
         "Example: await userEvent.type(document.querySelector('#answer'), '12'); await userEvent.click(document.querySelector('#ok')); return document.querySelector('#message').textContent"
     )
 })
@@ -95,6 +95,7 @@ export function openPageTool(open: OpenPage): PageTool {
           errors: report.errors.length + report.missing.length - then.reduce((sum, { errors }) => sum + errors, 0),
           scriptFailed: failedScript(report),
           ...(typedNothing(report) ? { typedNothing: true } : {}),
+          ...(report.script && 'clock' in report.script && report.script.clock ? { clock: report.script.clock } : {}),
           wantsMore: report.outside.length > 0,
           ...(then.length ? { then } : {})
         }
@@ -169,6 +170,10 @@ export function quoteLine(error: string, line: string, number: number, column: n
 /** Qwen's script did that, found no answer in the field, and failed. Its page was fine (book/checking-the-work.md). */
 const IN_VAIN = 'It made key events itself and sent them to a field. No browser types anything for those, in any page. To type, use await userEvent.type(field, text), which is there already.'
 
+/** Three models looked at the first second of a round, and called the game done. One of them did not work after the last (book/checking-the-work.md). */
+const CLOCK =
+  'A clock still runs in the page. If it ends something, such as a round or a break, see that end, too: await passTime(90) has 90 seconds go by at once. Then use the page once more, as after any end.'
+
 /** ornith was only told that the window "went on to addition.html?", and did not see what that means. */
 const ANEW = 'A form does that when it is sent, unless its submit handler calls event.preventDefault().'
 
@@ -203,6 +208,7 @@ function describeScript(script: NonNullable<PageReport['script']>, { led, at, th
     said.push('It set the value of a field itself, which no user can do. Whether typing works is still open: use await userEvent.type(field, text), which is there already, and types key by key.')
   }
   if (led === 'anew') said.push(`Then the page loaded itself anew. ${ANEW}`)
+  else if (script.clock === 'runs') said.push(CLOCK)
   return said.join('\n')
 }
 

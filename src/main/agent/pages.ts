@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { OpenedPage, ToolDisplay } from '@shared/types'
+import type { OpenedPage, PageClock, ToolDisplay } from '@shared/types'
 import { fateOf, inProject, Waiting } from './waiting'
 
 // Pages that the model has written or changed, and that nobody has opened since.
@@ -18,6 +18,8 @@ export class UnopenedPages {
   private readonly wrong = new Map<string, { what: string; perhaps?: string }>()
   /** Of those, the ones that have not changed since. */
   private readonly broken = new Waiting()
+  /** The clocks that the model has started in a page, such as that of a timed round, and whether it has seen one end. */
+  private readonly clocks = new Map<string, PageClock>()
 
   constructor(private readonly cwd: string) {}
 
@@ -26,6 +28,7 @@ export class UnopenedPages {
     this.waiting.startTurn()
     this.broken.startTurn()
     for (const page of this.wrong.keys()) this.mended(page)
+    for (const page of this.unseenEnds) this.clocks.delete(page)
   }
 
   /** Notes what a tool call did. Returns the pages that have to be opened because of it, and did not before. */
@@ -35,15 +38,16 @@ export class UnopenedPages {
     if (display?.kind === 'page') {
       this.opened(display, display)
       // A script may follow a link. Then the window has shown that page, too.
-      for (const page of display.then ?? []) this.opened(page, { ...display, scriptFailed: false })
+      for (const page of display.then ?? []) this.opened(page, { ...display, scriptFailed: false, clock: undefined })
     }
     return []
   }
 
-  private opened({ path, files, errors }: OpenedPage, { scriptFailed, typedNothing, wantsMore }: { scriptFailed: boolean; typedNothing?: boolean; wantsMore: boolean }): void {
+  private opened({ path, files, errors }: OpenedPage, { scriptFailed, typedNothing, clock, wantsMore }: { scriptFailed: boolean; typedNothing?: boolean; clock?: PageClock; wantsMore: boolean }): void {
     this.loaded.set(path, files)
     this.waiting.delete(path)
     this.mended(path)
+    if (clock && this.clocks.get(path) !== 'passed') this.clocks.set(path, clock)
     const what = [errors && `it had ${errors} ${errors === 1 ? 'error' : 'errors'}`, scriptFailed && 'its script failed'].filter(Boolean).join(' and ')
     const perhaps = wantsMore ? 'its window cannot load what is outside the project' : scriptFailed && typedNothing && !errors ? 'the script made key events itself, which type nothing' : undefined
     if (what) this.wrong.set(path, { what, perhaps })
@@ -86,6 +90,15 @@ export class UnopenedPages {
       .map(([page, { what, perhaps }]) => `When the model last opened ${page}, ${what}, ${perhaps ? `perhaps only because ${perhaps}` : 'so it may not work'}.`)
   }
 
+  /**
+   * The pages that had a clock running when the model last looked. In two scored
+   * runs the best game went wrong at the end of its timed round, and its model
+   * had seen the first second of that (book/checking-the-work.md).
+   */
+  get unseenEnds(): string[] {
+    return [...this.clocks].flatMap(([page, clock]) => (clock === 'runs' && !this.waiting.has(page) && !this.wrong.has(page) ? [page] : []))
+  }
+
   /** The pages to have opened now that the model calls the work done. */
   toAskFor(): string[] {
     return this.waiting.toAskFor()
@@ -104,6 +117,7 @@ export class UnopenedPages {
     for (const page of pages) {
       this.waiting.add(page)
       this.broken.delete(page)
+      if (this.clocks.get(page) === 'passed') this.clocks.delete(page)
     }
     return added
   }
@@ -118,6 +132,7 @@ export class UnopenedPages {
         this.waiting.delete(file)
         this.loaded.delete(file)
         this.mended(file)
+        this.clocks.delete(file)
       } else if (fate === 'changed') {
         pages.push(...(await this.changed(file)))
       }

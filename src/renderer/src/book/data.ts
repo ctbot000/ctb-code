@@ -2,8 +2,8 @@
 // scripts/book-data.mjs from docs/sessions/: the daily-reward task of
 // 2026-12-16, the streak-stickers task of 2026-12-22, the spelling words of
 // 2026-12-24, the addition game of 2026-12-25, the same task once more on
-// 2026-12-27, not scored, and with five lanes on 2026-12-28, 2026-12-29 and
-// the evening of 2026-12-30.
+// 2026-12-27, not scored, and with five lanes on 2026-12-28, 2026-12-29, the
+// evening of 2026-12-30 and 2027-01-02.
 import run from '@book/data/2026-12-16-daily-reward.json'
 import streak from '@book/data/2026-12-22-streak-stickers.json'
 import spelling from '@book/data/2026-12-24-spelling-words.json'
@@ -12,6 +12,7 @@ import again from '@book/data/2026-12-27-addition-speed-game.json'
 import fiveLanes from '@book/data/2026-12-28-addition-speed-game.json'
 import withMuse from '@book/data/2026-12-29-addition-speed-game.json'
 import evening from '@book/data/2026-12-30-addition-speed-game-2.json'
+import newYear from '@book/data/2027-01-02-addition-speed-game.json'
 import nextToken from '@book/data/next-token.json'
 import cutOff from '@book/data/cut-off.json'
 import thinking from '@book/data/thinking.json'
@@ -150,6 +151,8 @@ export const MUSE_LANES = (withMuse as unknown as { note: string; lanes: RunLane
 export const RUN_8 = evening as unknown as { note: string; lanes: RunLane[] }
 export const HAIKU_8 = RUN_8.lanes.find((lane) => lane.model.startsWith('claude-haiku'))!
 export const MUSE_8 = RUN_8.lanes.find((lane) => lane.model.startsWith('Muse') && lane.fixed !== null)!
+/** The ninth scored run's two lanes on the same computer, which was well all the time. */
+export const MUSE_9_LANES = (newYear as unknown as { note: string; lanes: RunLane[] }).lanes.filter((lane) => lane.model.startsWith('Muse'))
 
 /** ornith's lane in the scored runs long enough to need trims, oldest first. */
 export const LOCAL_RUNS: ReadonlyArray<{ title: string; lane: RunLane }> = [

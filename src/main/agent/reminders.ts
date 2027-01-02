@@ -129,12 +129,17 @@ const FEW_LEFT: Record<Exclude<Done, 'nothing'>, [text: string, notice: string]>
 
 /** What the user is told after a turn, whatever the model says of its work. First, of pages that nobody has opened… */
 export const leftUnopened = (pages: string[]): string => `Nobody has opened ${listed(pages)} since the last change, so ${they(pages)} may not work.`
+/** …of those with a clock, such as that of a timed round, when the model has only seen it begin… */
+export const leftRunning = (pages: string[]): string => `A clock was still running in ${listed(pages)} when the model last used ${them(pages)}. Nobody has seen what comes when the time is up.`
 /** …of tests that nobody has run… */
 export const leftUnrun = (tests: string[]): string => `Nobody has run ${listed(tests)} since the last change, so ${they(tests)} may not pass.`
 /** …of those that failed before that change, which may have mended them, or not… */
 export const leftOutdated = (tests: string[]): string => `Nobody has run ${listed(tests)} since the last change. Before that ${they(tests)} failed, so ${they(tests)} may still not pass.`
-/** …and of those that failed, with no change since. */
+/** …of those that failed, with no change since… */
 export const leftFailing = (tests: string[]): string => `When the model last ran ${listed(tests)}, ${they(tests)} failed, so something may not work.`
+/** …and of those among them that its work has nothing to do with, as far as names tell. In three of nine scored runs that was a test which fails in Node whatever one does. */
+export const leftFailingElsewhere = (tests: string[]): string =>
+  `When the model last ran ${listed(tests)}, ${they(tests)} failed. In this turn it has changed neither ${them(tests)} nor what ${they(tests)} test${tests.length > 1 ? '' : 's'}, so ${they(tests)} may have failed before, too.`
 
 /** The turn's end is near: what to tell the model before its next request, and the transcript. `begin`: how to ask it to begin, if it has not. */
 export function endIsNear(left: number, done: Done, unchecked: Unchecked, begin = NOTHING_YET): [text: string, notice: string] | null {

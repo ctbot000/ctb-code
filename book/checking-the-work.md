@@ -413,9 +413,43 @@ loop says when nobody has opened a page. Since that run a Claude Code lane says 
 few requests are left and when the turn is over ([The budget of a
 turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
 
+In the ninth run all three models had a browser, and none of them saw the end. Each built the game
+with a timed round. Each had a script that answered some questions, and then, as its last step,
+began the round and read the clock: 90 seconds left, 60 seconds left, 90 seconds left. Then they
+called it checked. Two of the rounds end as they should. This is the third:
+
+```widget endless-round
+The timed round of Haiku's game, with a clock that you move. Have the 90 seconds go by. Then choose
+another stage, and have them go by again.
+```
+
+When the time is up, the code stops its clock and notes that the round is over. Another stage brings a
+new question, so the round is not over any more. But the clock stays off. That function is right for as
+long as a round lasts, and nobody had tried it after one.
+
+Nor could a script have done so. It may take 90 seconds at most, and so does the round. So now a script
+can have the time go by: `await passTime(90)`, and the page is 90 seconds older. Chromium has a clock for
+each page that can be moved. All that is due in that time comes at once, and in its order
+([keepClock](../src/main/open-page.ts#async%20function%20keepClock)). If a script starts a clock and
+leaves it running, the result says: *"If it ends something, such as a round or a break, see that end,
+too."* And if the model lets it be, you hear of it after the turn: *"A clock was still running in
+addition.html when the model last used it. Nobody has seen what comes when the time is up."*
+
+Then six new lanes of Haiku got the task of that run:
+
+| What they did with the timed round | Lanes |
+|---|---|
+| Had the time go by, unasked. The description of the tool says how | 3 |
+| Had it go by when the result told them of a clock | 1 |
+| Were told as well, and went on to something else | 1 |
+| Never began it, and said so in the summary | 1 |
+
+So four of six saw an end, where it had been none of three. One of the four found a slip there. Beside
+*time is up* the clock stood at 1, and Haiku mended it.
+
 ## Read the words, too
 
-In that next run Muse built the game on CTB Code's loop, and did much of what this chapter asks
+In the eighth run Muse built the game on CTB Code's loop, and did much of what this chapter asks
 for. It ran its tests until they passed, and the project's. It opened its page, and played it with
 a script that types. None of the 120,000 sums that we had its game make was wrong. And this is the rule that
 the page teaches:
@@ -443,11 +477,50 @@ parts](#the-whole-not-the-parts)). In both games the code adds rightly, the word
 something else, and nothing compares the two. So read each sentence that a user will read, and do
 what it says, to the letter, with a pencil.
 
+## Reading is not using
+
+Korean has a trap for programs that put numbers into a sentence. A small word after the number says
+what it does there, and many of these words come in two forms: one after a consonant, one after a vowel.
+What counts is how the number is read aloud. 12 ends in *i*, so it is 12를. 13 ends in *sam*, so it is
+13을. Three games of the ninth run have one form fixed in their code:
+
+```widget particles
+Put in a number, and see what the three games say. Which of them is right most often?
+```
+
+The project has had an answer to this for a long time. 22 of its files have a few lines that choose the
+word, like these in `js/speed.js`:
+
+```js
+var DIGIT_JONG = { 0: 17, 1: 8, 3: 16, 6: 1, 7: 8, 8: 8 };
+…
+function josa(word, withB, noB) { return word + (jong(word) ? withB : noB); }
+```
+
+Muse read that file in both harnesses, as the example to follow. It took over how the page looks, how the
+stages work and how the points are kept. It did not take over this. Haiku read the first 20 lines of a
+file that has it further down.
+
+Nor did anybody see it afterwards. One of Muse's tests has *2을* for the right answer, and its summary
+quotes that line to you. Haiku did see that *2을* is wrong. It put 를 in place of every 을, and now *2* was
+right and *1* was wrong.
+
+**What a project wants followed, a test should ask for.** In the same project the list of games has to be
+in the order of the home page, and `js/progress.test.js` compares the two. Muse put its game in the
+wrong place, that test failed, and Muse put it right. For the word after a number there is a helper in 22
+files and a line in the README, and no test that reads the sentences of a new game.
+
+Would it help to tell the model? We put the rule into the project's `CLAUDE.md`, with the name of the
+helper and its file. Three of the six new lanes from above had that line, and three did not. None of the
+six used the helper. With the line, one of three had a fixed word after a number, and without it two of
+three. The others had left the small word out, as in *5 쓰고*, "write 5", and that is fine, too. Six lanes
+are too few to say whether the line helps. But a model can pass over a line, and a test that fails it cannot.
+
 ## Name what is not checked
 
-CTB Code's loop could have told it. It had seen both errors. With five requests
-left it asked ornith to check its work and run the tests, and did not mention
-them. Qwen it could have told something, too. Qwen had written 117 tests for its
+In the fifth run CTB Code's loop could have said more. It had seen both errors of
+ornith's page. With five requests left it asked ornith to check its work and run the
+tests, and did not mention them. Qwen it could have told something, too. Qwen had written 117 tests for its
 game, and then this: *"Now let me run the tests and add the card to
 index.html"*. It added the card.
 
@@ -508,11 +581,13 @@ another number when a test fails.
 But a model often runs more than the tests. It writes `npm test 2>&1 | tail -20`, to get the
 end of a long output and no more. That saves room in the window, and it hides the exit
 code. Programs joined by a pipe end with the code of the last one, and `tail` has nothing
-to complain of. In the lanes we have recorded, tests failed in 22 commands. Twelve of
-those ended with 0, and carry a green *done* in the transcript.
+to complain of. In the lanes we have recorded, tests failed in 28 commands. Fourteen of
+those ended with 0, and carry a green *done* in the transcript. One of them even sums up
+with *"overall: PASS"*. It is a loop of Muse's over all test files, and it looks for the word
+FAIL. One file had stopped with an error before it could write that.
 
 ```widget test-verdict
-Five runs that failed and one that passed, from the recorded lanes. What does the exit
+Six runs that failed and one that passed, from the recorded lanes. What does the exit
 code say of the tests, and what does the output?
 ```
 
@@ -607,6 +682,19 @@ the last change. Before that it failed, so it may still not pass."* CTB Code doe
 itself to find out. It says what it knows, and that is that nobody knows
 ([outdated](../src/main/agent/tests.ts#get%20outdated)).
 
+And a test can fail whatever anybody does. Under Muse's game of the ninth run stood that the project's
+tests had failed, *"so something may not work"*. One of them had, `js/korean-number.test.js`. It needs a
+browser, and stops in Node: *"window is not defined"*. In three of nine runs that one test has set off the
+alarm. Muse had even done what one should. It ran the test by itself, read the error and looked at what it
+had changed. CTB Code had missed that, since the same command also listed what is in git's stash. That
+looked like putting old code back.
+
+Now it no longer does. When a test of the project's is run by itself, and a browser is all it lacks, that
+does not count as failed, unless the model has changed it, or what it tests. Of any other, the line says when the work has nothing to do
+with it, as far as the names tell: *"In this turn it has changed neither it nor what it tests, so it may
+have failed before, too"*
+([elsewhere](../src/main/agent/tests.ts#get%20elsewhere)).
+
 ## How to check
 
 1. **Read the whole diff**, not the summary. CTB Code's **Compare
@@ -626,7 +714,9 @@ itself to find out. It says what it knows, and that is that nobody knows
    own hands, go on to the end, and do what its words tell you, to the letter.
 7. **Look for state that is merged** or copied, and check the rule for each
    field.
-8. **Check what ran**: which build of the harness, and whether the task can
+8. **Look for what the project had already.** Does the new code do by hand what
+   a helper there does, and does it do it rightly?
+9. **Check what ran**: which build of the harness, and whether the task can
    be done as it was asked.
 
 ## Try it
@@ -648,6 +738,11 @@ itself to find out. It says what it knows, and that is that nobody knows
 - In [the eighth run](https://ctbot000.github.io/ctb-code/sessions/2026-12-30-addition-speed-game-2/),
   open the **Changes** of the fourth lane, and read its `addspeed.html` as a child would. Do you
   stumble over the rule, or read on?
+- In [the ninth run](https://ctbot000.github.io/ctb-code/sessions/2027-01-02-addition-speed-game/),
+  open the third `Read` of the second lane, and look for `josa` in it. Then look for it in the lane's
+  **Changes**.
+- Ask a lane for a small game against the clock, and open its `OpenPage` cards. Does a script have the time
+  go by? If not, what does the line under the answer say?
 - In the transcript, open the model's reasoning before the calls that
   touched the files in its diff, and look for *presumably* and its kin.
 - Rest the pointer on a message you sent, to see when it went out and

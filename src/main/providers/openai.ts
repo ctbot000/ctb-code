@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { hostAt, troubleAt } from '@shared/hosts'
 import { fileName } from '@shared/servers'
 import type { Effort, Usage } from '@shared/types'
 import { toolCallsOf, type AssistantMessage, type Block, type Message } from '../agent/conversation'
@@ -462,7 +463,8 @@ function toProviderError(error: unknown, { baseURL, apiKey }: OpenAIOptions): Er
     if (/^prefill_memory_/.test(code)) return new OutOfMemoryError(words)
     const overflow = contextOverflow(words) ?? (code === 'context_length_exceeded' ? new ContextOverflowError() : null)
     if (overflow) return overflow
-    return failedWith(status, error.headers, `API error${status ? ` ${status}` : ''}: ${words}`)
+    const host = (status ?? 0) >= 500 ? hostAt(baseURL) : undefined
+    return failedWith(status, error.headers, `API error${status ? ` ${status}` : ''}: ${words}`, undefined, host && troubleAt(host))
   }
   return brokenOff(error, baseURL) ?? (error instanceof Error ? error : new Error(String(error)))
 }

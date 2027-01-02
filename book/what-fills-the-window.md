@@ -77,15 +77,17 @@ from the page, and the script returned them, in one line. The page's text came a
 characters, and Muse read for 4 minutes and 40 seconds before it could go on.
 
 The cap on a result did what it is for, and kept the window from running over. But a result can
-fit the window and still be much longer than it is worth. In all the lanes that we have recorded,
-a model has opened a page 23 times. None of the other 21 results is longer than 3,655 characters.
+fit the window and still be much longer than it is worth. Up to that day, a model had opened a page
+23 times in the lanes that we have recorded. None of the other 21 results is longer than 3,655
+characters.
 
 So `OpenPage` now shows no more than 4,000 characters of a page, in both harnesses: its start and
 its end. The answer says that there is more, and how to see it: with a script that returns the text
 of just that part ([MOST_SHOWN](../src/main/tools/page.ts#const%20MOST_SHOWN)). We opened the test
 page of that run again. Its first line, the one that both had come for, is still there, in 4,360
 characters for Haiku and 4,476 for Muse. Haiku's turn would have cost $0.062 that way, instead of
-$0.093, and Muse would have read for about 20 seconds.
+$0.093, and Muse would have read for about 20 seconds. In the next run Muse opened the home page and
+the test page in one go, and read both in 45 seconds.
 
 And if the model needs what is missing? We made a page that runs 3,000 tests. Two of them fail,
 far from the start and from the end. Haiku was asked which ones:

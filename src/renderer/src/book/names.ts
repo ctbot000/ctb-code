@@ -57,7 +57,9 @@ export const WIDGET_NAMES = [
   'type-or-set',
   'hidden-message',
   'bent-test',
+  'endless-round',
   'rule-in-words',
+  'particles',
   'test-verdict'
 ] as const
 

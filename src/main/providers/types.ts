@@ -106,13 +106,14 @@ const LONGEST_WAIT = 120_000
  * A request that a server answered with an error, and whether it is worth
  * sending again: when the reason may pass, such as too many requests or
  * trouble in the server. A server that knows better says so with
- * `x-should-retry`, as the SDKs of OpenAI and Anthropic have it.
+ * `x-should-retry`, as the SDKs of OpenAI and Anthropic have it. The hint is
+ * for when all tries have failed.
  */
-export function failedWith(status: number | undefined, headers: Headers | undefined, message: string, waitMs = waitIn(status, headers)): ProviderError {
+export function failedWith(status: number | undefined, headers: Headers | undefined, message: string, waitMs = waitIn(status, headers), hint = status === 429 ? 'Wait a moment and send again.' : undefined): ProviderError {
   if (waitMs && waitMs > LONGEST_WAIT) return new ProviderError(message, `The server takes requests again in ${roughly(waitMs)}.`, false, waitMs, status)
   const says = headers?.get('x-should-retry')
   const passes = says ? says === 'true' : status === 408 || status === 409 || status === 429 || (status ?? 0) >= 500
-  return new ProviderError(message, passes && status === 429 ? 'Wait a moment and send again.' : undefined, passes, waitMs, status)
+  return new ProviderError(message, passes ? hint : undefined, passes, waitMs, status)
 }
 
 /** How long a server asks to wait, in milliseconds: for so long, until a date, or, as OpenRouter says it of its free plan, until the limit starts over. */

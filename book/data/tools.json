@@ -247,7 +247,7 @@
       "description": "The HTML file to open, absolute or relative to the working directory."
      },
      "script": {
-      "description": "JavaScript to run in the page once it has loaded, to use it as a user would: with userEvent, of Testing Library, which is there already, and clicks and types key by key. type adds to the text in a field, and clear empties it. Do not set the value of a field, since no user can. May use await, for up to 90 seconds, and return. Example: await userEvent.type(document.querySelector('#answer'), '12'); await userEvent.click(document.querySelector('#ok')); return document.querySelector('#message').textContent",
+      "description": "JavaScript to run in the page once it has loaded, to use it as a user would: with userEvent, of Testing Library, which is there already, and clicks and types key by key. type adds to the text in a field, and clear empties it. Do not set the value of a field, since no user can. passTime is there, too: await passTime(60) has a minute go by in the page at once, to see what comes when a time is up. May use await, for up to 90 seconds, and return. Example: await userEvent.type(document.querySelector('#answer'), '12'); await userEvent.click(document.querySelector('#ok')); return document.querySelector('#message').textContent",
       "type": "string"
      }
     },

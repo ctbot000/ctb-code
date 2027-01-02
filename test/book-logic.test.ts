@@ -20,6 +20,7 @@ import {
   HAIKU_5,
   HAIKU_8,
   MUSE_8,
+  MUSE_9_LANES,
   MUSE_LANES,
   NOTES,
   ORNITH,
@@ -54,11 +55,13 @@ import { spanAt, spans, timeOf } from '../src/renderer/src/book/logic/harnesses'
 import { at, jsonLines, shows } from '../src/renderer/src/book/logic/json-lines'
 import { HAIKU_PAGE, MUSE_PAGE, pricesWith, waitsWith } from '../src/renderer/src/book/logic/long-result'
 import { ollamaKeeps, secondPrompt, type Part } from '../src/renderer/src/book/logic/overflow'
+import { fits, GAMES, josa } from '../src/renderer/src/book/logic/particles'
 import { purpose, roundsOf } from '../src/renderer/src/book/logic/protocol'
+import { answerRightly, begin, left, otherStage, pass, SET_STAGE, TICK } from '../src/renderer/src/book/logic/round'
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { byRule, HINT_TEST, RULE } from '../src/renderer/src/book/logic/rule'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
-import { judgeAnswers, readSlowly } from '../src/renderer/src/book/logic/speed'
+import { judgeAnswers, middleOne, readSlowly } from '../src/renderer/src/book/logic/speed'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
 import { read, RUNS } from '../src/renderer/src/book/logic/test-runs'
 import { cutIntoStretches, handCounts, spellingLines, thinkingTokens, wordProblem } from '../src/renderer/src/book/logic/thinking'
@@ -78,9 +81,23 @@ describe('a computer that slows down', () => {
   })
 
   it('needs a rule with some room: a stricter one takes a long thought for a slow computer', () => {
-    expect(warned({ share: 0.5, inARow: 1 })).toEqual(['loop #31, false', 'Claude Code #11', 'Claude Code #14'])
-    expect(warned({ share: 0.6 }).filter((w) => w.endsWith('false'))).toHaveLength(2)
+    expect(warned({ share: 0.5, inARow: 1 })).toEqual(['Claude Code #11', 'Claude Code #14'])
+    expect(warned({ share: 0.8 }).filter((w) => w.endsWith('false'))).toHaveLength(3)
     expect(warned({ share: 0.2 })).toEqual([])
+  })
+
+  it('and one that knows a long answer from a short one: the first rule raised a false alarm in the ninth run', () => {
+    const under = (rule: Partial<SlowRule> = {}) => judgeAnswers(MUSE_9_LANES.map((lane) => lane.requests), { ...SLOW, ...rule })
+    expect(under().filter((a) => a.slow)).toEqual([])
+    const [alarm, ...more] = under({ usual: middleOne }).filter((a) => a.warn)
+    expect(more).toEqual([])
+    expect(alarm).toMatchObject({ lane: 0, n: 5, tokens: 2362 })
+    expect([alarm!.speed, alarm!.usual].map((x) => Math.round(x!))).toEqual([14, 48])
+    // What it read was read as fast as ever.
+    expect(under().some(readSlowly)).toBe(false)
+    expect(under().flatMap(({ read }) => (read ? [Math.round(read)] : [])).sort((a, b) => a - b).at(0)).toBe(89)
+    // In the sixth run, both say the same.
+    expect(judgeAnswers(MUSE_LANES.map((lane) => lane.requests), { ...SLOW, usual: middleOne }).flatMap((a) => (a.warn ? [a.n] : []))).toEqual([12, 15])
   })
 })
 
@@ -994,16 +1011,18 @@ describe('the test runs of the recorded lanes', () => {
       ['GLM, mended', 0, 'grep', 'passed'],
       ['ornith', 0, 'tail', 'failed'],
       ['Haiku', 0, 'rm', 'failed'],
-      ['Muse', 1, null, 'failed']
+      ['Muse', 1, null, 'failed'],
+      ['Muse, all tests', 0, 'echo', 'failed']
     ])
     expect(read(RUNS[3]!)!.signs).toEqual(['ℹ fail 1', '✖ failing tests:', '✖ test/ranking.test.js (131.112125ms)'])
     expect(read({ command: 'ls js | tail -5', exitCode: 0, output: '' })).toBeNull()
   })
-  it('failed 22 times, and twelve of those commands ended with 0', () => {
+  it('failed 28 times, and fourteen of those commands ended with 0', () => {
     const failed = commands.filter((run) => read(run)?.result === 'failed')
-    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(12)
-    // In one more it was sed that failed, before the tests. Six are Qwen's, of 30 December: it ran its test bare.
-    expect(failed.filter(({ exitCode }) => exitCode).map(({ output }) => /\bsed: /.test(output))).toEqual([true, ...Array(10).fill(false)])
+    expect(failed.filter(({ exitCode }) => exitCode === 0)).toHaveLength(14)
+    // In two more it was sed that failed, before the tests. Six are Qwen's, of 30 December: it ran its test bare.
+    expect(failed.filter(({ exitCode }) => exitCode).filter(({ output }) => !/\bsed: /.test(output))).toHaveLength(14)
+    expect(failed).toHaveLength(30)
     expect(failed.filter(({ command }) => command === 'node js/fastadd.test.js')).toHaveLength(6)
   })
 })
@@ -1105,13 +1124,16 @@ describe('one long result', () => {
       { request: 26, chars: 39_899, tokens: 35_451 },
       { request: 36, chars: 59_898, tokens: 28_230 }
     ])
-    // No other page in the recorded lanes had nearly as much to say.
+    // No other page in the lanes recorded until then had nearly as much to say. Since then, none may.
     const folder = join(__dirname, '../docs/sessions')
-    const lengths = readdirSync(folder).flatMap((file) => {
+    const lengthsIn = (files: string[]) => files.flatMap((file) => {
       const { session } = JSON.parse(readFileSync(join(folder, file), 'utf8')) as { session: SessionSnapshot }
       return session.lanes.flatMap(({ items }) => items.flatMap((item) => (item.kind === 'tool' && item.name === 'OpenPage' ? [(item.result ?? '').length] : [])))
     })
-    expect(lengths.toSorted((a, b) => b - a).slice(0, 3)).toEqual([59_898, 39_899, 3655])
+    const [before, after] = [true, false].map((old) => lengthsIn(readdirSync(folder).filter((file) => file < '2026-12-31' === old)))
+    expect(before!.toSorted((a, b) => b - a).slice(0, 3)).toEqual([59_898, 39_899, 3655])
+    expect(before).toHaveLength(23)
+    expect(Math.max(...after!)).toBe(5999)
   })
   it('costs Haiku what Claude Code says the turn cost', () => {
     const rows = pricesWith(Infinity)
@@ -1156,5 +1178,47 @@ describe('the rule on the page of Muse’s game', () => {
         expect(written === a + b, `${a} + ${b}`).toBe(columns.every(({ sum }) => sum < 10 || sum === 11))
       }
     }
+  })
+})
+
+describe('the three games of the ninth run', () => {
+  const { session, diffs } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2027-01-02-addition-speed-game.json'), 'utf8')) as {
+    session: SessionSnapshot
+    diffs: Record<string, { patch: string }>
+  }
+  const [haiku, loop, harness] = session.lanes.map(({ id }) => (diffs[id]?.patch ?? '').replace(/^\+/gm, ''))
+
+  it('have the code that the figures run, word for word', () => {
+    for (const code of [SET_STAGE, TICK]) expect(haiku).toContain(code)
+    expect(haiku).toContain(`gained = POINTS[q.kind] + Math.min(state.streak - 1, 5) * 2;`)
+    expect(haiku).toContain('var POINTS = { one: 4,')
+    for (const [i, game] of [haiku, harness, loop].entries()) expect(game, GAMES[i]!.name).toContain(GAMES[i]!.code)
+    // The other two begin a new round with another stage.
+    for (const game of [loop, harness]) expect(game).toMatch(/state\.stageId = b\.dataset\.stage;\s+savePrefs\(\);\s+syncToggles\(\);\s+startRound\(\);/)
+  })
+
+  it('end as they should, until another stage is chosen after the end', () => {
+    const played = [1, 2, 3, 4, 5].reduce((round) => answerRightly(round), begin())
+    expect([played.score, left(played)]).toEqual([40, 90])
+    const over = pass(pass(played, 89), 1)
+    expect([over.phase, left(over), answerRightly(over).score]).toEqual(['over', 0, 40])
+    // As we played it in Chrome: no time is left, and the points go on.
+    const endless = pass(otherStage(over, false), 95)
+    expect([endless.phase, left(endless), pass(answerRightly(endless), 1000).phase]).toEqual(['answer', 0, 'answer'])
+    const again = otherStage(over, true)
+    expect([again.score, left(again), pass(again, 90).phase]).toEqual([0, 90, 'over'])
+    // Before the end, the clock goes on.
+    expect(pass(otherStage(played, false), 90).phase).toBe('over')
+  })
+
+  it('have a particle that is right after some digits only, where the project has a helper for it', () => {
+    const right = GAMES.map((game) => Array.from({ length: 10 }, (_, d) => d).filter((d) => fits(d + 10, game)))
+    expect(right).toEqual([[2, 4, 5, 9], [0, 1, 3, 6, 7, 8], []])
+    expect([josa(0, '을', '를'), josa(12, '을', '를'), josa(20, '이에요', '예요')]).toEqual(['0을', '12를', '20이에요'])
+    // The helper, as Muse read it in js/speed.js.
+    const read = session.lanes[1]!.items.flatMap((item) => (item.kind === 'tool' ? [item.result ?? ''] : [])).join('\n')
+    const [, digits] = /var DIGIT_JONG = \{([^}]*)\}/.exec(read)!
+    expect([...digits!.matchAll(/(\d):/g)].map((m) => Number(m[1]))).toEqual(right[1])
+    expect(read).toContain("function josa(word, withB, noB) { return word + (jong(word) ? withB : noB); }")
   })
 })

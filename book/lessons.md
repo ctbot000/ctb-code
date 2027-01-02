@@ -5,6 +5,39 @@ what happened, what changed because of it, and which chapter explains it.
 Each run's own record, with its scores and its published session, is on
 the [scorecard](scorecard.md).
 
+## 2027-01-02 · The addition game, and an end that nobody saw
+
+[The ninth scored run](scorecard.md): the same sentence for Haiku, for Muse in both harnesses, and
+for a free model at Kilo in both. Haiku and Muse built three whole games. Kilo's model never
+answered.
+
+- **Somebody has to see the end.** Three models began the timed round of their game with the last
+  step of a script, read its first second, and called it checked. In Haiku's game another stage after
+  the end begins a round that never ends. A script could not have waited for it, since both take 90
+  seconds. *Changed:* a script can have the time go by at once, and hears of a clock that it leaves
+  running. So do you. Of six new lanes of Haiku, four then saw an end. *Explained in* [Checking an
+  agent's work](checking-the-work.md#play-it-to-the-end).
+- **Reading is not using.** In 22 files the project has a helper that picks the right Korean word after a
+  number. Muse had read it in both harnesses, and wrote a fixed word that is wrong after four to six
+  digits of ten. What all three did follow is the order of a list, because a test checks it. *Explained
+  in* [Checking an agent's work](checking-the-work.md#reading-is-not-using).
+- **A page can be dead while every test passes.** Haiku's script looked for a form by a name that the page
+  does not have. It opened the page, read which element was missing, and mended it. *Explained in*
+  [Checking an agent's work](checking-the-work.md#have-the-agent-open-it-too).
+- **The host of a model knows when it is down.** Two lanes asked Kilo 17 times for a model that had been
+  out of order for half a day. Kilo says so of each model, without a key. *Changed:* the start page asks
+  first, and warns. *Explained in* [Comparing models](comparing-models.md#free-models).
+- **Three quick answers are no measure.** They made Muse's computer look slow when it was well. *Changed:*
+  the usual speed goes by all tokens of the last eight answers together. *Explained in* [A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down).
+- **A test may have failed before you came.** One of the project's only runs in a browser, and has set off
+  the same false alarm in three runs. *Changed:* it no longer counts, and of any other the line says when
+  the work has not touched it. *Explained in* [Checking an agent's
+  work](checking-the-work.md#an-alarm-can-be-false).
+- **A summary can come when there is nothing left to do.** Claude Code took more than six minutes for one
+  right before Muse's closing words. *Explained in* [Context for a long
+  task](context-for-a-long-task.md#a-lane-that-only-sums-up).
+
 ## 2026-12-30, evening · The addition game, and a rule that teaches the wrong digit
 
 [The eighth scored run](scorecard.md): the same sentence twenty hours later, on the newest

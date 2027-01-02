@@ -443,9 +443,9 @@ Nor did the lane say anything. It showed that the model was at work, and that wa
 true. But a summary that takes 39 minutes looks just like one that hangs.
 
 So CTB Code now times each answer, from its first token to its last. It knows what
-is usual for the model: the middle one of its last eight speeds, in all lanes that
-use it. An answer at less than two fifths of that is slow. After two in a row the
-lane says so, once
+is usual for the model: the tokens of its last eight answers, over the time they took
+together, in all lanes that use it. An answer at less than two fifths of that is slow.
+After two in a row the lane says so, once
 ([WritingSpeed](../src/shared/writing-speed.ts#export%20class%20WritingSpeed)).
 Here that would have been at 10:07, and again at 11:19:
 
@@ -460,8 +460,21 @@ with too little patience takes a long thought for a slow computer:
 ```widget slow-computer
 The answers of both lanes, one after the other, and how fast each was written.
 Move the limit, and see which warnings would come, and how many of them for
-nothing.
+nothing. Then choose the ninth run, and the middle one of eight.
 ```
+
+At first the usual speed was the middle one of the last eight speeds. In the ninth run
+that went wrong. Muse's first three answers were short: 76, 264 and 357 tokens, and two
+of them came at 48 and 50 tokens a second. They were hardly more than calls of a tool, and
+those are [easy to guess](#guessing-ahead). Then came two long thoughts, of 3,174 and 2,362
+tokens, at 15 and 14 a second. *"The model has become slow"*, said the lane. *"Look at
+the computer it runs on."* There was nothing to see. All through the run it read its
+prompts at 89 to 145 tokens a second, and it slowed down only as they grew.
+
+Three short answers are a poor measure. Counted by their tokens, a long one weighs more,
+and then the two thoughts are at 57% and 84% of the usual. We went through 209 answers
+in our recorded lanes, all from a computer that was well. By the middle one of eight, seven
+of them came below two fifths. Now none comes below 51%.
 
 ## When the computer falls asleep
 

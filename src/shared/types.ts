@@ -145,8 +145,11 @@ export type ToolDisplay =
   | { kind: 'file'; path: string; lines: number; startLine: number }
   | { kind: 'command'; exitCode: number | null; durationMs: number }
   | { kind: 'todos'; todos: TodoItem[] }
-  /** A page that was opened, whether the model's script failed (and whether the keys that it sent typed nothing), whether anything was asked for outside the project, which it did not get, and the pages that the window went on to from there. */
-  | ({ kind: 'page'; scriptFailed: boolean; typedNothing?: boolean; wantsMore: boolean; then?: OpenedPage[] } & OpenedPage)
+  /** A page that was opened, whether the model's script failed (and whether the keys that it sent typed nothing), whether it left a clock running or had its time pass, whether anything was asked for outside the project, which it did not get, and the pages that the window went on to from there. */
+  | ({ kind: 'page'; scriptFailed: boolean; typedNothing?: boolean; clock?: PageClock; wantsMore: boolean; then?: OpenedPage[] } & OpenedPage)
+
+/** A clock that a page started while a script used it: it `runs` on, or the script had time pass and could see its end. */
+export type PageClock = 'runs' | 'passed'
 
 export interface TurnStats {
   /** Model requests made during the turn (the loop's iterations). */

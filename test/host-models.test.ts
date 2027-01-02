@@ -3,8 +3,10 @@ import { hostProfile, missingKey, profileFor, tooSmallForHarness, type HostModel
 import { hostBy, hostOf, HOSTS, isTranslated } from '@shared/hosts'
 import { DEFAULT_PROFILES, FREE_PRICE, VARYING_PRICE } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
+import type { ModelProfile } from '@shared/types'
+import { inTrouble } from '../src/main/providers/gateway-trouble'
 import { hostModels } from '../src/main/providers/host-lists'
-import { hostStatus } from '../src/main/settings'
+import { hostStatus, providerStatus } from '../src/main/settings'
 import lists from './helpers/host-lists.json'
 
 // All that the hosted APIs have for an agent. In helpers/host-lists.json are a
@@ -238,5 +240,52 @@ describe('a model of a host', () => {
     expect(await wants('openrouter', 'z-ai/glm-5.3:free')).toContain('set OPENROUTER_API_KEY')
     vi.stubEnv('KILO_API_KEY', 'a-key')
     expect(await wants('kilo', 'kilo-auto/balanced')).toBeNull()
+  })
+})
+
+describe('what a gateway says of a model’s servers', () => {
+  const GLYPH: HostModel = { id: '', name: 'Glyph', contextWindow: 1_000_000, efforts: [], pricing: FREE_PRICE }
+  const on = (host: string, id: string): ModelProfile => ({ ...hostProfile(hostBy(host), { ...GLYPH, id }, 'builtin'), id })
+  const servers = (...statuses: number[]) => () => Response.json({ data: { id: 'x', endpoints: statuses.map((status) => ({ name: 'Acme', status })) } })
+  const at = (host: string, id: string) => `${hostBy(host).openaiUrl}/models/${id}/endpoints`
+
+  it('tells of trouble when none of them is well, in whichever harness, and of nothing that nobody knows', async () => {
+    instead = {
+      [at('kilo', 'acme/down')]: servers(-2),
+      [at('openrouter', 'acme/down')]: servers(-2, -5),
+      [at('openrouter', 'acme/one-left')]: servers(-2, 0),
+      [at('openrouter', 'acme/chooses')]: servers(),
+      [at('openrouter', 'acme/odd')]: () => new Response('<html>')
+    }
+    const kilo = on('kilo', 'acme/down')
+    const harness: ModelProfile = { ...kilo, id: 'harness', engine: 'claude-agent-sdk', provider: 'anthropic', baseUrl: hostBy('kilo').anthropicUrl }
+    const asOpenAI = { ...kilo, id: 'other-key', apiKeyEnv: 'MY_KEY' }
+    const well = ['acme/one-left', 'acme/chooses', 'acme/odd', 'acme/unknown'].map((id) => on('openrouter', id))
+    const down = { ...on('openrouter', 'acme/down'), id: 'twice' }
+    const others = [on('nvidia', 'acme/down'), ...DEFAULT_PROFILES.filter((p) => !p.baseUrl || p.baseUrl.includes('localhost'))]
+    expect(await inTrouble([kilo, harness, asOpenAI, down, ...well, ...others])).toEqual(['acme/down', 'harness', 'other-key', 'twice'])
+    // One request for each model, without a key, and none to any other host.
+    expect(asked.map(({ url }) => url).sort()).toEqual([at('kilo', 'acme/down'), ...['acme/chooses', 'acme/down', 'acme/odd', 'acme/one-left', 'acme/unknown'].map((id) => at('openrouter', id))].sort())
+    expect(asked.every(({ key }) => key === null)).toBe(true)
+  })
+
+  it('is asked again after a minute', async () => {
+    const profile = on('kilo', 'acme/for-a-while')
+    const now = async (...statuses: number[]) => {
+      instead[at('kilo', 'acme/for-a-while')] = servers(...statuses)
+      return inTrouble([profile])
+    }
+    expect(await now(-2)).toEqual(['acme/for-a-while'])
+    vi.setSystemTime(Date.now() + 59_000)
+    expect(await now(0)).toEqual(['acme/for-a-while'])
+    vi.setSystemTime(Date.now() + 2000)
+    expect(await now(0)).toEqual([])
+    expect(asked).toHaveLength(2)
+  })
+
+  it('is part of what the start page asks for', async () => {
+    instead[at('kilo', 'acme/down-today')] = servers(-2)
+    const found = await providerStatus({ profiles: [on('kilo', 'acme/down-today')], ollamaUrl: 'http://127.0.0.1:1', servers: [], claudeCodeUserSettings: false, maxStepsPerTurn: 40, lanesTakeTurns: true })
+    expect(found.troubled).toEqual(['acme/down-today'])
   })
 })

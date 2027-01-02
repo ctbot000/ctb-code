@@ -26,7 +26,7 @@ const INLINE = /^(-e|-c|-p|--eval|--print)$/
  * js/game.js. Tests that ran before it in the same command ran on other code,
  * to see them fail.
  */
-const PUTS_BACK = /^(cp|mv) .* (?![~$]|\/(tmp|var|private)\b)\S+$|^git (stash|checkout|restore|reset|apply)\b|^patch\b|^(sed|perl) (.* )?-\w*i|^rm (.* )?(?![~$/])\S*(test|spec)/s
+const PUTS_BACK = /^(cp|mv) .* (?![~$]|\/(tmp|var|private)\b)\S+$|^git (stash(?! (list|show)\b)|checkout|restore|reset|apply)\b|^patch\b|^(sed|perl) (.* )?-\w*i|^rm (.* )?(?![~$/])\S*(test|spec)/s
 
 /** Programs that write no errors of their own to speak of. What they write after the tests is short. */
 const QUIET = /^(rm|cp|mv|mkdir|touch|cd|true|export|kill|pkill|wait|sleep|echo|printf|date|git)$/

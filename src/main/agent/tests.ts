@@ -5,7 +5,7 @@ import { dirname, join, parse, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { projectFiles } from '../tools/search'
 import type { ToolResult } from '../tools/types'
-import { blamedIn, resultOf, saysPassed, titlesIn } from './test-results'
+import { blamedIn, needsBrowser, resultOf, saysPassed, titlesIn } from './test-results'
 import { TEST_FILE, testRun, testsRunBy } from './test-runs'
 import { ASKS, fateOf, inProject, Waiting } from './waiting'
 
@@ -60,6 +60,8 @@ export class FailedTests {
   /** Those that the model was asked about in this turn, and how often it was asked. */
   private readonly asked = new Set<string>()
   private asks = 0
+  /** The tests that the model has changed in this turn, and those of the files that it has. */
+  private readonly its = new Set<string>()
 
   constructor(private readonly cwd: string) {}
 
@@ -69,10 +71,12 @@ export class FailedTests {
     this.before.clear()
     this.asked.clear()
     this.asks = 0
+    this.its.clear()
   }
 
-  /** The model has changed a file. */
-  changed(): void {
+  /** The model has changed a file, which has these tests. */
+  changed(tests: string[] = []): void {
+    for (const test of tests) this.its.add(test)
     for (const name of this.failed.keys()) this.before.add(name)
   }
 
@@ -86,20 +90,30 @@ export class FailedTests {
     }
     const tests = (await projectFiles(this.cwd)).filter((file) => TEST_FILE.test(file))
     const { files, all, name, tells, folders, undone } = testRun(command, tests)!
+    // One of the project's that only runs in a browser has failed here all along.
+    if (files.length === 1 && needsBrowser(output) && !this.its.has(files[0]!)) {
+      this.ranAgain(files)
+      return true
+    }
     const result = resultOf(output, exitCode, tells)
     if (result === 'not run') return false
     // Somewhere else, or on code that is put back right after, to see them fail: that says nothing of what the model leaves.
     if (result === 'failed' && (undone || !this.isHere(folders))) return true
-    for (const [earlier, maybe] of this.failed) {
-      for (const file of files) maybe.delete(file)
-      if (all || !maybe.size) this.failed.delete(earlier)
-    }
+    this.ranAgain(files, all)
     if (result === 'failed') {
       const blamed = await this.blamed(output, files)
       if (blamed.length && blamed.length <= NAMED) for (const test of blamed) this.fails(test, [test])
       else this.fails(name, blamed.length ? blamed : files)
     }
     return true
+  }
+
+  /** What is known of these tests from before no longer counts. */
+  private ranAgain(files: string[], all = false): void {
+    for (const [earlier, maybe] of this.failed) {
+      for (const file of files) maybe.delete(file)
+      if (all || !maybe.size) this.failed.delete(earlier)
+    }
   }
 
   private fails(name: string, maybe: string[]): void {
@@ -135,6 +149,14 @@ export class FailedTests {
   /** Those that failed, and have not been run again although something has changed since. */
   get outdated(): string[] {
     return this.names.filter((name) => this.before.has(name))
+  }
+
+  /** Those of the project that failed, where the model has changed neither them nor what they test. */
+  get elsewhere(): string[] {
+    return this.names.filter((name) => {
+      const maybe = this.failed.get(name)!
+      return maybe.size > 0 && ![...maybe].some((test) => this.its.has(test))
+    })
   }
 
   /** Which of `names` to ask about now that the model calls the work done: each once in a turn. It may have failed before the model came. */
@@ -188,8 +210,9 @@ export class UnrunTests {
   /** A test was written or changed, or a file that has some. */
   private async changed(file: string): Promise<void> {
     this.changes = true
-    this.results.changed()
-    for (const test of TEST_FILE.test(file) ? [file] : testsOf(file, await projectFiles(this.cwd))) this.waiting.add(test)
+    const tests = TEST_FILE.test(file) ? [file] : testsOf(file, await projectFiles(this.cwd))
+    this.results.changed(tests)
+    for (const test of tests) this.waiting.add(test)
   }
 
   /** A command has run the tests, or was to, and you did not allow it: nobody needs to be asked for them again. */
@@ -209,6 +232,11 @@ export class UnrunTests {
   /** What failed when it was last run, before the last change. */
   get outdated(): string[] {
     return this.results.outdated
+  }
+
+  /** What failed when it was last run, and is not of the model's doing, as far as names tell. */
+  get elsewhere(): string[] {
+    return this.results.elsewhere
   }
 
   toAskFor(): string[] {

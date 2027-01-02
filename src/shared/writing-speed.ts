@@ -7,20 +7,34 @@
 /** Shorter answers, and those that a server sends in one piece, say nothing about speed. */
 const TOKENS_AT_LEAST = 50
 const MS_AT_LEAST = 1000
-/** The usual speed is the middle one of the last eight that were not slow, once there are three. */
+/**
+ * The usual speed is that of the last eight answers that were not slow, once
+ * there are three: all of their tokens, over all of their time. It was the
+ * middle one of their speeds, and in the ninth run that came from three short
+ * answers, which had mostly copied. Two long ones after them looked slow.
+ */
 const REMEMBERED = 8
 const ENOUGH = 3
+
+/** An answer: its tokens, and the milliseconds from the first of them to the last. */
+export type Timed = readonly [tokens: number, ms: number]
+
+/** Tokens a second. */
+const speedOf = (answers: Timed[]): number => (answers.reduce((sum, [tokens]) => sum + tokens, 0) / answers.reduce((sum, [, ms]) => sum + ms, 0)) * 1000
+
 /**
  * Slow is under two fifths of the usual speed, twice in a row. On a computer
  * that is well, a model that guesses ahead writes a thought half as fast as
- * code. No answer in the recorded lanes there came below 0.49 of the usual.
+ * code. No answer in the recorded lanes there came below half of the usual.
  */
-export const SLOW: SlowRule = { share: 0.4, inARow: 2 }
+export const SLOW: SlowRule = { share: 0.4, inARow: 2, usual: speedOf }
 
 export interface SlowRule {
   /** Of the usual speed. */
   share: number
   inARow: number
+  /** What the usual speed is, by the last answers that were not slow. */
+  usual: (answers: Timed[]) => number
 }
 
 /** One answer, against the usual speed before it. */
@@ -39,19 +53,19 @@ export class WritingSpeed {
   private slow = 0
 
   constructor(
-    private readonly usual: number[] = [],
+    private readonly usual: Timed[] = [],
     private readonly rule: SlowRule = SLOW
   ) {}
 
   /** Notes an answer, and the time from its first token to its last. Null when that says nothing about speed. */
   judge(tokens: number, ms: number): Judged | null {
     if (tokens < TOKENS_AT_LEAST || ms < MS_AT_LEAST) return null
-    const speed = (tokens / ms) * 1000
-    const usual = this.usual.length < ENOUGH ? null : middle(this.usual)
+    const speed = speedOf([[tokens, ms]])
+    const usual = this.usual.length < ENOUGH ? null : this.rule.usual(this.usual)
     const slow = usual !== null && speed < usual * this.rule.share
     if (slow) return { speed, usual, slow, warn: ++this.slow === this.rule.inARow }
     this.slow = 0
-    this.usual.push(speed)
+    this.usual.push([tokens, ms])
     if (this.usual.length > REMEMBERED) this.usual.shift()
     return { speed, usual, slow, warn: false }
   }
@@ -65,10 +79,4 @@ export class WritingSpeed {
       'Look at the computer it runs on. It may be hot, saving power, short of memory, or busy with something else. This lane goes on, but takes that much longer.'
     )
   }
-}
-
-function middle(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const half = sorted.length >> 1
-  return sorted.length % 2 ? sorted[half]! : (sorted[half - 1]! + sorted[half]!) / 2
 }

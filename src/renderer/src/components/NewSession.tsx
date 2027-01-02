@@ -121,7 +121,7 @@ export function NewSession() {
     const status = (id: string) => found?.statuses.find((s) => s.id === id)
     if (profile.provider === 'ollama' || (profile.engine === 'claude-agent-sdk' && profile.baseUrl?.includes('11434'))) return problemWith(status('ollama'))
     const host = hostOf(profile)
-    if (host) return missingKey(status(host.id), profile.pricing)
+    if (host) return missingKey(status(host.id), profile.pricing) ?? (found?.troubled?.includes(profile.id) ? `${host.name} has trouble with this model now, so a lane may get no answer.` : null)
     if (profile.engine === 'builtin' && profile.provider === 'anthropic') return problemWith(status('anthropic'))
     return null
   }

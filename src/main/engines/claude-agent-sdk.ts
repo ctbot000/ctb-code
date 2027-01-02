@@ -17,7 +17,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
-import { isGateway } from '@shared/hosts'
+import { hostOf, isGateway, troubleAt } from '@shared/hosts'
 import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { AppSettings, ModelProfile, PermissionMode, ToolDisplay, TurnStats, Usage } from '@shared/types'
 import { addUsage, costOf, emptyUsage } from '@shared/models'
@@ -599,10 +599,13 @@ export class ClaudeAgentEngine implements Engine {
   private sayError(words: string): void {
     if (this.turn?.error === words) return
     if (this.turn) this.turn.error = words
+    const host = /^API Error: (Repeated )?5\d\d\b/.test(words) ? hostOf(this.profile) : undefined
     // oMLX's, when it runs out of memory. Claude Code cannot shorten the prompt, as CTB Code's own loop does.
     const hint = /memory (guard|limit)/.test(words)
       ? '\nSend “continue” to try once more. If that fails too, give this model’s profile a smaller context window (in Settings) and start a new session: Claude Code then summarizes the conversation sooner.'
-      : ''
+      : host
+        ? `\n${troubleAt(host)}`
+        : ''
     // It knows the server only by the address of what stands between.
     const { relay } = this.way
     this.host.notice('error', (relay ? words.replaceAll(new URL(relay.url).host, new URL(this.profile.baseUrl!).host) : words) + hint)

@@ -56,7 +56,9 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'type-or-set': lazy(() => import('./widgets/TypeOrSet')),
   'hidden-message': lazy(() => import('./widgets/HiddenMessage')),
   'bent-test': lazy(() => import('./widgets/BentTest')),
+  'endless-round': lazy(() => import('./widgets/EndlessRound')),
   'rule-in-words': lazy(() => import('./widgets/RuleInWords')),
+  particles: lazy(() => import('./widgets/Particles')),
   'test-verdict': lazy(() => import('./widgets/TestVerdict'))
 }
 

@@ -567,6 +567,13 @@ after 14, with not a line written, and the lane stopped after ten minutes. On CT
 same model built its game in the same window. And the rule kept out of the way of Muse, which
 filled its larger window once that evening, and had begun to write long before.
 
+In the ninth run Muse filled that window once more, and by then its game was done. Its
+last request but one had tried the test page, and only the closing words were missing.
+Claude Code does not know that. It summed up 102,125 tokens in 7,714, for 6 minutes and
+38 seconds. Then Muse wrote 520 tokens, and since half of what it read for that was new to
+its server, they took 1 minute and 41 seconds. So a fifth of the turn went by after the work
+was over. On a hosted model that is a matter of seconds.
+
 What would have helped more is room. Claude Code sums up when it has less left than
 an answer and 13,000 tokens take
 ([summarizesAt](../src/main/engines/claude-code-lane.ts#export%20function%20summarizesAt)).

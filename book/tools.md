@@ -215,8 +215,13 @@ make the events of the keys themselves. No browser types anything for those,
 and the answer says that, too.
 [Checking an agent's work](checking-the-work.md) has the pages that showed it.
 
-A script may take 90 seconds, enough to watch a clock of a minute run out. It
-is waited for even where its steps are in a function or a timer. The answer
+A script may take 90 seconds, and it does not have to wait for what takes longer,
+such as a round against the clock: `await passTime(90)` has 90 seconds go by in
+the page at once ([keepClock](../src/main/open-page.ts#async%20function%20keepClock)).
+When it leaves a clock running, the answer says so ([Checking an agent's
+work](checking-the-work.md#play-it-to-the-end)).
+
+A script is waited for even where its steps are in a function or a timer. The answer
 says in words what a small model takes for good news: a script that came back
 too early or did nothing, and one that only looked at the page. It also asks
 the model to work out what each value should be, and to compare

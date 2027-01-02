@@ -118,8 +118,38 @@ window.userEvent = new Proxy(hands, {
   }
 })
 
+// Three models started the timed round of their game, looked at the first second
+// of it, and called the game done. What was wrong came after the last one
+// (book/checking-the-work.md). So a script can move the page's clock on. It is
+// Chromium that does it (open-page.ts), and says when it is there.
+const ask = window.ctbCodeMoveClock
+delete window.ctbCodeMoveClock
+let moved = false
+let arrived
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+
+window.passTime = (seconds) =>
+  inTurn(async () => {
+    if (!(seconds > 0)) throw new Error('passTime takes how many seconds are to pass, as in passTime(60).')
+    moved = true
+    for (const end = performance.now() + seconds * 1000; performance.now() < end - 1; ) {
+      const there = new Promise((resolve) => (arrived = resolve))
+      ask(String(Math.ceil(end - performance.now())))
+      if (!(await there)) throw new Error('passTime: the page had too much to do in that time. Let less of it pass.')
+    }
+    // For what the page draws frame by frame.
+    await nextFrame()
+    await nextFrame()
+  })
+
+/** The clocks of the page (page-start.js), and those among them that ran before the script. They go on without end, or nobody has asked for theirs. */
+const { clocks } = window[Symbol.for('CTB Code')]
+const before = new Set(clocks)
+
 /** The script's own timers, so that those of the page do not count. */
 window[Symbol.for('CTB Code')] = {
+  /** The clock has been moved on, or could not be. */
+  arrived: (there) => arrived(there),
   setTimeout: (act, ms, ...given) => {
     const id = setTimeout(() => {
       left.delete(id)
@@ -137,7 +167,7 @@ window[Symbol.for('CTB Code')] = {
     const late = left.size > 0
     for (const end = Date.now() + ms; left.size && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 20))
     lookForIt()
-    return { late, added, inVain }
+    return { late, added, inVain, clock: moved ? 'passed' : [...clocks].some((id) => !before.has(id)) ? 'runs' : undefined }
   },
   /** The same of a script that failed. Nothing of it is left to be done. */
   get inVain() {

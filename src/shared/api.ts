@@ -36,6 +36,8 @@ export interface Connections {
   ollamaModels: string[]
   /** One for each server in Settings. */
   servers: ServerStatus[]
+  /** The profiles whose model OpenRouter or Kilo has trouble with now. */
+  troubled: string[]
 }
 
 export interface CtbApi {

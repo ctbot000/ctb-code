@@ -1,9 +1,9 @@
-import { WritingSpeed, type Judged, type SlowRule } from '@shared/writing-speed'
+import { WritingSpeed, type Judged, type SlowRule, type Timed } from '@shared/writing-speed'
 import type { RunRequest } from '../data'
 
 // Two lanes on one computer, answer by answer: how fast it wrote each, and when
-// the app's own rule for a slow computer (src/shared/writing-speed.ts) would say
-// so. How fast it read the prompt tells whether the rule is right: that does not
+// the app's own rule for a slow computer (src/shared/writing-speed.ts), or its
+// first one, would say so. How fast it read the prompt tells whether the rule is right: that does not
 // depend on what the model writes.
 
 export interface Answer extends Judged {
@@ -22,7 +22,7 @@ const READ_AT_LEAST = 500
 const SLOW_READ = 80
 
 export function judgeAnswers(lanes: RunRequest[][], rule: SlowRule): Answer[] {
-  const usual: number[] = []
+  const usual: Timed[] = []
   const answers: Answer[] = []
   for (const [lane, requests] of lanes.entries()) {
     const speed = new WritingSpeed(usual, rule)
@@ -38,6 +38,13 @@ function readSpeed(r: RunRequest): number | null {
   const ms = r.firstTokenMs ?? (r.fullMs && r.ms ? r.fullMs - r.ms : 0)
   const fresh = r.prompt == null || r.cached == null ? 0 : r.prompt - r.cached
   return ms > 0 && fresh >= READ_AT_LEAST ? (fresh / ms) * 1000 : null
+}
+
+/** The usual speed as CTB Code had it until the ninth run: the middle one of the speeds, whether an answer was short or long. */
+export function middleOne(answers: Timed[]): number {
+  const speeds = answers.map(([tokens, ms]) => (tokens / ms) * 1000).sort((a, b) => a - b)
+  const half = speeds.length >> 1
+  return speeds.length % 2 ? speeds[half]! : (speeds[half - 1]! + speeds[half]!) / 2
 }
 
 /** Whether the computer itself was slow, by how fast it read. */

@@ -9,6 +9,7 @@ import { HOSTS, type Host } from '@shared/hosts'
 import { DEFAULT_OLLAMA_URL, DEFAULT_PROFILES, RETIRED_PROFILES } from '@shared/models'
 import { repairProfile } from '@shared/profiles'
 import { followServers, tidyServer } from '@shared/servers'
+import { inTrouble } from './providers/gateway-trouble'
 import { isWindowedCopy } from './providers/ollama-window'
 import { askServer } from './providers/own-servers'
 import { keyIn } from './providers/registry'
@@ -87,6 +88,7 @@ function sanitizeProfile(profile: ModelProfile): ModelProfile {
 /** What can be reached right now: shown in Settings and on the start page, which asks again for what is not `known` yet. */
 export async function providerStatus(settings: AppSettings, known: ServerStatus[] = []): Promise<Connections> {
   const servers = Promise.all(settings.servers.map((server) => known.find(({ id }) => id === server.id) ?? askServer(server)))
+  const troubled = inTrouble(settings.profiles)
   const statuses: ProviderStatus[] = []
   let ollamaModels: string[] = []
   try {
@@ -111,7 +113,7 @@ export async function providerStatus(settings: AppSettings, known: ServerStatus[
     ok: true,
     detail: `Bundled Claude Code ${claudeCodeVersion()}. Uses your Claude Code login (run \`claude\` once and /login if it asks).`
   })
-  return { statuses, ollamaModels, servers: await servers }
+  return { statuses, ollamaModels, servers: await servers, troubled: await troubled }
 }
 
 /** Whether a hosted API has its key, or does without. Only a request would tell whether the key is good. */

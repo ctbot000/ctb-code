@@ -24,6 +24,11 @@ diff is read and the tests are run: the project's and the lane's own.
 
 | Date (KST) | Task | Lane | Model | Harness |
 |---|---|---|---|---|
+| 2027-01-02 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
+| 2027-01-02 | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 4 | 4 |
+| 2027-01-02 | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 4 | 4 |
+| 2027-01-02 | Speed game for addition | Nemotron 3.5 Super VL · Kilo | – | – |
+| 2027-01-02 | Speed game for addition | Claude Code harness · Nemotron 3.5 Super VL · Kilo | – | – |
 | 2026-12-30, evening | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
 | 2026-12-30, evening | Speed game for addition | Own server · Qwen4-35B-A3B | 3 | 4 |
 | 2026-12-30, evening | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 2 |
@@ -90,7 +95,7 @@ How the runs here served them:
 routing". It thinks as Sonnet 5.5 does, and its default `effort` is `medium`,
 which is also where Anthropic suggests to start for coding with an agent. At
 `low`, Anthropic says, it is more likely to stop early or to leave out a
-check. The profile here asks for `low`. In five runs a quarter to a third of its
+check. The profile here asks for `low`. In six runs a quarter to a third of its
 output tokens were thinking, and it ran its tests every time.
 
 **Claude Sonnet 5.5.** Anthropic's middle size, and since Sonnet 5.6 came out
@@ -154,6 +159,167 @@ overview](https://docs.z.ai/guides/llm/glm-5.4) and
 card](https://huggingface.co/ornith-ai/Ornith-1.5-9B) and [Ollama's ornith-1.5
 page](https://ollama.com/library/ornith-1.5); `ollama show ornith-1.5:9b` for
 the layout.
+
+## 2027-01-02 · A speed game for addition, and a host that was down
+
+**In short:** The same sentence once more. Three of the five lanes built a whole game, and for the
+first time a model on a computer of our own finished one in Claude Code's harness. That game is
+even the most complete of the three. All three play well, and none of 360,000 sums is wrong. But in
+all three a Korean word after a number is often the wrong one, though the project has a helper for
+that in 22 of its files. And the round of Claude Haiku 5.5 has no end any more once you choose
+another stage after it. The other two lanes were new, with a free model at Kilo. They never got an
+answer: Kilo had been refusing that model since noon of the day before.
+
+**See it** as CTB Code showed it: [the
+session](https://ctbot000.github.io/ctb-code/sessions/2027-01-02-addition-speed-game/),
+read-only.
+
+**The task**, sent at 01:12 KST to five lanes, each a git worktree of
+[math-game](https://github.com/ctbot000/math-game) at
+[`d7ca67c`](https://github.com/ctbot000/math-game/commit/d7ca67c). Word for
+word:
+
+```text
+Add a speed game for addition.
+```
+
+All lanes ran in *Bypass permissions*, on the build of commit
+[`5bc9682`](https://github.com/ctbot000/ctb-code/commit/5bc9682), the newest at the
+time. Lanes on the same model took turns, and their time counts from when they began.
+
+| | Claude Code / Haiku 5.5 | Own server · Muse-Glimmer-1.5-30B | Claude Code harness · Muse-Glimmer-1.5-30B | Nemotron 3.5 Super VL · Kilo | Claude Code harness · Nemotron 3.5 Super VL · Kilo |
+|---|---|---|---|---|---|
+| Ended | finished | finished | finished | no answer in 6 tries | no answer in 11 tries |
+| Requests | 20 | 31 | 25 | 0 | 0 |
+| Tool calls | 31: 13 Bash, 12 Edit, 4 Write, 2 OpenPage | 50: 19 Read, 12 Edit, 6 Grep, 5 Write, 4 OpenPage, 3 Bash, 1 Glob | 39: 13 Bash, 11 Edit, 8 Read, 5 Write, 2 OpenPage | 0 | 0 |
+| Changed | 5 files added, 5 edited, +748 lines | 5 files added, 5 edited, +962 lines | 5 files added, 5 edited, +1,206 lines | nothing | nothing |
+| Tokens in | 1.15M, 93% of them from the cache | 1.91M, 91% from the cache | 1.73M, 95% from the cache, and its summary | – | – |
+| Tokens out | 29.2k, 7.7k of them thinking | 28.1k | 26.7k, and its summary | – | – |
+| Cost | $0.04 | free (runs on a computer of one's own) | free | – | – |
+| Time | 1 min 58 s | 44 min 52 s | 37 min 55 s | 1 min 16 s | 3 min |
+| Context at the end | 82k of 400k | 82k of 131k, after 1 trim | 21k of 131k, after 1 summary | – | – |
+
+### Claude Code · Haiku 5.5: model 4, harness 4
+
+It read *speed game* as *"a timed drill"*, since the project's `speed.html` is about how fast
+somebody goes. Its own has six stages and a challenge of 90 seconds, and is in every place that
+lists the others.
+
+**It opened its page, and the page was dead.** All of its tests passed by then. But its script
+looked for a form named `form`, and the page calls it `answer-form`. `OpenPage` named the line and
+said *"Here el.form is null"*. Haiku mended that, and opened the page again.
+
+**Checked afterwards:**
+
+- Its 12 tests pass, and so do the project's: `js/progress.test.js`, and the test page in Chrome
+  with 1061 of 1061. None of 100,000 sums that we had it make was wrong.
+- Played in Chrome, at the size of a desktop and of a phone: right, wrong and empty answers,
+  letters, the hint, skipping, every stage, a whole challenge with its result, another round, and
+  what is left of it after a reload.
+- **After the end, another stage begins a round that never ends.** A question comes, 0 seconds are
+  left, and the points go on. There is no result any more ([Checking an agent's
+  work](checking-the-work.md#play-it-to-the-end)).
+- **The word after a number is often wrong**: *1를*, *8를*. That goes for 85 of 100 solutions with
+  a carry, and for 82 of 100 with three numbers. Haiku had 을 everywhere at first, saw that *2을* is
+  wrong, and put 를 everywhere ([Checking an agent's
+  work](checking-the-work.md#reading-is-not-using)).
+- **Small things.** For a sum that makes 10 the solution says *add the 0 that is left*, and
+  *10 + 0 = 10*. The hint is the same for every sum of a stage. The challenge keeps no record.
+
+**Model 4/5.** A whole game, tried out, in every place where one belongs, in two minutes and for four
+cents. One line mends the round, and a few mend the words.
+
+**Harness 4/5.** With its last step Haiku's script began the challenge, read *90 seconds left*, and came
+back. It could not have waited for the end, since a script may take 90 seconds at most. That end is
+where the fault lies.
+
+### Own server · Muse-Glimmer-1.5-30B: model 4, harness 4
+
+Six stages and a mixed one, a challenge of 60 seconds with a record, and a check that knows seven
+kinds of mistakes. Four of its 31 tests failed at first, and each time it was the test that expected
+something wrong. The project's `progress.test.js` found the game in the wrong place in its list, and
+Muse put it right. It opened its page twice, then the home page and the test page, and ended by
+itself.
+
+**Checked afterwards:**
+
+- Its 31 tests pass, and so do the project's, with 1080 of 1080 on the test page. None of 120,000
+  sums was wrong.
+- Played in Chrome, like the others, from start to end. Another stage after the end begins a new
+  round.
+- **The hint for a carry gives the answer away**, with a slip in it: *"8 + 7 = 10 + 5 이예요"*. There
+  is no such word as 이예요.
+- **The rule beside it is not quite right.** *"When it goes over 10, there is a carry"* stands beside
+  5 + 5, too, which only makes 10.
+- **Small things.** The stage for carries takes no number under 5, so 9 + 2 never comes. In the
+  README the game is in the table, and not in the list of files.
+
+**Model 4/5.** A whole game that plays to the end. What has to be mended are sentences.
+
+**Harness 4/5.** Of its 45 minutes Muse spent 23 on reading. Four of them came after a trim: from where
+old results are taken out, the server has to read the rest anew ([The window and the
+cache](the-window-and-the-cache.md#what-a-trim-costs)). And in the transcript stood that the computer had
+become slow. It had not ([A model on your own
+computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
+
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 4, harness 4
+
+Seven stages and a mixed one, a challenge of 90 seconds with a record, and a tip for each of six
+mistakes. It draws the sum in columns, with a small 1 where something is carried. The README has a
+section on it. Eleven of its 43 tests failed at first, and again the tests were at fault.
+
+**Checked afterwards:**
+
+- Its 44 tests pass, and so do the project's, with 1093 of 1093 on the test page. None of 140,000 sums
+  was wrong.
+- Played in Chrome, like the others, from start to end. Another stage after the end begins a new round.
+- **The word after a number is often wrong**, the other way round than in Haiku's: *"7 + 5 = 12 →
+  2을 쓰고"*. That goes for 36 to 78 of 100 solutions, depending on the stage. Its own test has that
+  line as the right answer, and its summary quotes it to you.
+- **The rule is not quite right here, either**: *"when it goes over 10, carry 1"*. A column that makes
+  just 10 has a carry, too. That is so in 20 of 100 of its sums of one digit with a carry.
+- The stage with a carry *in the ones only* has a second one in 22 of 100 sums.
+
+**Model 4/5.** The first game that this model has finished in this harness, and the best of this run. Nothing
+in it is hard to mend.
+
+**Harness 4/5.** The window was full when all that was missing was the last answer. Claude Code summed
+up for 6 min 38 s, and then Muse took 1 min 41 s for its closing words. That is a fifth of the turn
+([Context for a long task](context-for-a-long-task.md#a-lane-that-only-sums-up)). Under them stood
+that the project's tests had failed. One does, whatever anybody changes, because it only runs in a
+browser ([Checking an agent's work](checking-the-work.md#an-alarm-can-be-false)).
+
+### Nemotron 3.5 Super VL · Kilo, in both harnesses: not scored
+
+NVIDIA's model is free at Kilo, and was new to the runs. Every request got the same answer: *"503: The
+service is temporarily unavailable. Please try again later."* CTB Code's loop asked six times in 75
+seconds, and Claude Code eleven times in three minutes.
+
+It was not a matter of minutes. Kilo had given us that answer since 11:45 KST on 1 January, and still
+did at 09:08 on the 2nd. In the next five minutes three of 15 requests got through.
+
+**Not scored**, neither model nor harness. The model never saw the task, and no patience would have
+helped. But Kilo says of each of its models how the servers behind it are, and the start page could
+have asked ([Comparing models](comparing-models.md#free-models)). It goes into *The models* once it has
+had a run.
+
+### What changed in CTB Code after this run
+
+- **A script can have time go by.** `await passTime(90)` in `OpenPage` has 90 seconds go by in the page
+  at once. When a script leaves a clock running, the answer says so, and after the turn you hear that
+  nobody has seen its end. Then six new lanes of Haiku got the same task. Three used `passTime` unasked,
+  and one when the answer said that a clock was running. One of the four found its clock at 1 beside
+  *time is up*, and mended it ([Checking an agent's work](checking-the-work.md#play-it-to-the-end)).
+- **The start page says when Kilo or OpenRouter has trouble with a model.** And when a hosted API has
+  given nothing but errors, the lane says whose trouble that is, and how to go on with another model
+  ([Comparing models](comparing-models.md#free-models)).
+- **Three short answers make no usual speed.** The warning of a slow computer now goes by all tokens of
+  the last eight answers, and the time they took together ([A model on your own
+  computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
+- **A test that was broken before is not held against the work.** One of the project's that only runs in
+  a browser no longer counts as failed. Of any other that fails, the line says when the model has touched
+  neither the test nor what it tests ([Checking an agent's
+  work](checking-the-work.md#an-alarm-can-be-false)).
 
 ## 2026-12-30, evening · A speed game for addition, with the computers awake
 

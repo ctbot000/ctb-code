@@ -1,6 +1,6 @@
 import type { ToolResult } from '../tools/types'
 import { UnopenedPages } from './pages'
-import { leftFailing, leftOutdated, leftUnopened, leftUnrun, type Unchecked } from './reminders'
+import { leftFailing, leftFailingElsewhere, leftOutdated, leftRunning, leftUnopened, leftUnrun, type Unchecked } from './reminders'
 import { UnrunTests } from './tests'
 
 // What a turn has changed and not checked: its pages (pages.ts) and its tests
@@ -55,8 +55,17 @@ export class Checks {
     const { unopened, unrun, failedTests } = this.unchecked(means)
     const outdated = means.run ? this.tests.outdated : []
     const others = (tests: string[]) => tests.filter((test) => !outdated.includes(test))
+    const { elsewhere } = this.tests
     const said = (tests: string[], words: (tests: string[]) => string) => (tests.length ? [words(tests)] : [])
-    return [...said(unopened, leftUnopened), ...this.pages.faults, ...said(others(unrun), leftUnrun), ...said(outdated, leftOutdated), ...said(others(failedTests), leftFailing)]
+    return [
+      ...said(unopened, leftUnopened),
+      ...this.pages.faults,
+      ...said(this.pages.unseenEnds, leftRunning),
+      ...said(others(unrun), leftUnrun),
+      ...said(outdated, leftOutdated),
+      ...said(others(failedTests).filter((test) => !elsewhere.includes(test)), leftFailing),
+      ...said(others(failedTests).filter((test) => elsewhere.includes(test)), leftFailingElsewhere)
+    ]
   }
 
   private toCheck(unopened: string[], failed: string[], unrun: string[], failedTests: string[]): Unchecked {

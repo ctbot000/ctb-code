@@ -125,6 +125,23 @@ it('says how to go on when a server of your own ran out of memory', async () => 
   expect(stopReason).toBe('error')
 })
 
+it('says where the trouble is when a hosted API has nothing but errors, and how to go on', async () => {
+  // All that two lanes of the ninth scored run got: eleven tries, and this.
+  const words = (status: number) => `API Error: ${status} The service is temporarily unavailable. Please try again later.`
+  const said = async (status: number, more: Partial<ModelProfile>) =>
+    (
+      await turn(async function* () {
+        yield result({ is_error: true, result: words(status) })
+      }, more)
+    ).notices
+  vi.stubEnv('KILO_API_KEY', 'k')
+  const kilo = { apiKeyEnv: 'KILO_API_KEY', baseUrl: 'https://ai-gateway.kilo.ai/api' }
+  expect(await said(503, kilo)).toEqual([`${words(503)}\nThe trouble is at Kilo, and may last for hours. To go on now, add a lane with another model: More models… there shows all that Kilo has.`])
+  // No trouble of the host's, and no host at all.
+  expect(await said(400, kilo)).toEqual([words(400)])
+  expect(await said(503, { apiKeyEnv: undefined, baseUrl: undefined })).toEqual([words(503)])
+})
+
 it('takes no answer for one in which the server gave up, though Claude Code does', async () => {
   // What Claude Code said of the last lane of the fifth scored run: success, with the server's error at the end of the answer.
   const { session } = JSON.parse(readFileSync(join(__dirname, '../docs/sessions/2026-12-28-addition-speed-game.json'), 'utf8')) as { session: SessionSnapshot }

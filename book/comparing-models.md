@@ -171,11 +171,10 @@ that the model had not seen.
 | GLM-4.7-Flash · Z.ai | 18 requests, 14 refused as overloaded: gave up at the fifth step | 34 requests, 24 refused. We stopped it after 100 seconds: 8 of 8, but its own tests had not passed |
 | the same again | | 29 requests, 23 refused. We stopped it after 300 seconds: the same |
 
-- **Kilo had no key from us**, and needs none. On 1 January, from 11:45 to 16:23
-  KST, it answered all we asked of Nemotron 3.5 Super VL with *503, temporarily
-  unavailable*. Both it and OpenRouter have that model from NVIDIA, and OpenRouter
-  showed it as up for 81% of the last day. So we took another of Kilo's free models,
-  Nemotron 3.5 Lightning. **More models…** on the start page has it.
+- **Kilo had no key from us**, and needs none. But from 11:45 KST on 1 January to
+  09:08 on the 2nd it answered all we asked of Nemotron 3.5 Super VL with *503,
+  temporarily unavailable*. So we took another of its free models, Nemotron 3.5
+  Lightning. **More models…** on the start page has it.
 - **Kilo needs no translator.** We sent it two of the runs through ours anyway, to
   try that with a real model.
 - **Claude Code's harness reads more**: 12,700 tokens in the first request, and
@@ -184,6 +183,25 @@ that the model had not seen.
 - **Claude Code is more patient.** It sends a request eleven times before it gives
   up, and CTB Code's loop six times. On an overloaded server it gets further, and
   takes longer.
+
+**A free model can be down for a day, and its host knows.** [The ninth scored
+run](scorecard.md) had two lanes with Nemotron 3.5 Super VL. They asked Kilo for one
+and for three minutes, and got nothing but that 503. Kilo runs no model itself, and
+neither does OpenRouter. They pass a request on to whoever does, and keep count of how
+those are. Anyone may ask, without a key:
+[`…/models/nvidia/nemotron-3.5-super-vl:free/endpoints`](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints)
+has a `status` for each server behind a model. 0 means that it is well, and less than
+0 that it is not. On the morning of 2 January both had -2 for the only server of this
+model, and OpenRouter counted it as up for 69% of the last day.
+
+So the start page asks them now, at most once a minute, about each such model in your
+profiles. If none of its servers is well, it says: *"Kilo has trouble with this model
+now, so a lane may get no answer"*
+([inTrouble](../src/main/providers/gateway-trouble.ts#export%20async%20function%20inTrouble)).
+It is a hint, and no more. In five minutes of that morning, three of 15 requests got
+through after all. And when a lane has got nothing but errors from a hosted API, its last
+line says where the trouble is, and how to go on with another model
+([troubleAt](../src/shared/hosts.ts#export%20const%20troubleAt)).
 
 We have no key for the other three, so none of them has run a task here yet, in
 either harness. We know that their servers answer at the addresses in the

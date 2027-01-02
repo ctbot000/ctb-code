@@ -88,6 +88,13 @@ export function hostOf({ apiKeyEnv }: Pick<ModelProfile, 'apiKeyEnv'>): Host | u
   return HOSTS.find((host) => host.apiKeyEnv === apiKeyEnv)
 }
 
+/** The host that answers at an address. */
+export const hostAt = (url: string): Host | undefined => HOSTS.find(({ openaiUrl }) => new URL(openaiUrl).origin === new URL(url).origin)
+
+/** What a lane is told that got nothing but errors of the host's own. Kilo had them for most of a day with a free model of NVIDIA's, and for none of its others. */
+export const troubleAt = ({ name }: Host): string =>
+  `The trouble is at ${name}, and may last for hours. To go on now, add a lane with another model: More models… there shows all that ${name} has.`
+
 /** Where a host answers an engine, and in which format. `translated`: in OpenAI's, whatever else it speaks, for a model that answers in no other. */
 export function addressOn(host: Host, engine: EngineKind, translated = !host.anthropicUrl): Pick<ModelProfile, 'provider' | 'baseUrl'> {
   return engine === 'claude-agent-sdk' && !translated ? { provider: 'anthropic', baseUrl: host.anthropicUrl } : { provider: 'openai', baseUrl: host.openaiUrl }

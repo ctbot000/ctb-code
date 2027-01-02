@@ -2,7 +2,7 @@ import type { Session, WebContents } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { OpenedPage } from '@shared/types'
+import type { OpenedPage, PageClock } from '@shared/types'
 import { quoteLine, type OpenPage, type PageReport } from './tools/page'
 import { displayPath, resolveInside } from './tools/paths'
 import outline from './page-outline.js?raw'
@@ -27,16 +27,24 @@ const ORIGIN = 'http://localhost'
 /** How long a page may take to load, and to settle after that and after a script, in milliseconds. */
 const LOAD_MS = 20_000
 const SETTLE_MS = 500
-/** How long a script may take: enough to see a clock of a minute run out. */
+/** How long a script may take. */
 const SCRIPT_MS = 90_000
 /** How long it may work without a pause: then it is taken to run without end. */
 const BUSY_MS = 15_000
 /** How long a script that has ended may leave steps to be done, in timers or without await. */
 const LATE_MS = 5000
+/** How long a page may take for all that is due when its clock is moved on, and how often it gets more time after that. */
+const MOVE_MS = 10_000
+const TICK_MS = 25
 /** How long a page that has loaded may take to say what it shows. Long, for a computer that is busy with a model. */
 const READ_MS = 10_000
 /** The longest text of a page that is kept. The model sees the start and the end of it (tools/page.ts), so it has to reach the real end. */
 const MOST_CHARS = 1_000_000
+
+/** What page-start.js and page-user.js keep in a page. */
+const OWN = "window[Symbol.for('CTB Code')]"
+/** What page-user.js calls to have the clock moved on, and takes off the page before the script can see it. */
+const MOVE_CLOCK = 'ctbCodeMoveClock'
 
 /** The last opening in each lane's folder. The next one waits for it, since they share a session. */
 const last = new Map<string, Promise<unknown>>()
@@ -134,6 +142,7 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
   })
   const { webContents } = window
   const messages: string[] = []
+  let stopClock = () => {}
   const pause = () => within(SETTLE_MS, signal, new Promise(() => {}))
   try {
     webContents.setAudioMuted(true)
@@ -151,6 +160,7 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
     // Before a window has a page, Chromium's debugger does not answer.
     await webContents.loadURL('about:blank')
     await watch(webContents, asked, messages)
+    stopClock = await keepClock(webContents)
 
     // A page that failed to load has said why in its errors.
     const loaded = await within(LOAD_MS, signal, webContents.loadURL(`${ORIGIN}/${page.split('/').map(encodeURIComponent).join('/')}`).catch(() => {}))
@@ -181,8 +191,43 @@ async function open(root: string, page: string, { script, signal }: Parameters<O
       shown: String(shown?.value ?? '')
     }
   } finally {
+    stopClock()
     window.destroy()
   }
+}
+
+/**
+ * Lets a script move the page's clock on (passTime in page-user.js). Chromium
+ * can do that: it runs all that is due in that time at once, in its order. Then
+ * it has the clock stand still until it gets more time. So from there on it gets
+ * as much as goes by. Returns what ends that.
+ */
+async function keepClock({ debugger: chromium }: WebContents): Promise<() => void> {
+  let ticking: NodeJS.Timeout | undefined
+  let used = () => {}
+  /** Gives the page so much time, and waits until it is used up. */
+  const give = async (ms: number) => {
+    const all = new Promise<void>((resolve) => (used = resolve))
+    await chromium.sendCommand('Emulation.setVirtualTimePolicy', { policy: 'pauseIfNetworkFetchesPending', budget: ms, maxVirtualTimeTaskStarvationCount: 10_000 })
+    return all
+  }
+  const move = async (ms: number) => {
+    clearInterval(ticking)
+    const there = await within(MOVE_MS, NEVER, give(ms))
+    let last = performance.now()
+    ticking = setInterval(() => {
+      const now = performance.now()
+      void give(now - last).catch(() => {})
+      last = now
+    }, TICK_MS)
+    await chromium.sendCommand('Runtime.evaluate', { expression: `${OWN}.arrived(${there !== null})` })
+  }
+  chromium.on('message', (_event, method, params) => {
+    if (method === 'Emulation.virtualTimeBudgetExpired') used()
+    else if (method === 'Runtime.bindingCalled' && params.name === MOVE_CLOCK) void move(Number(params.payload)).catch(() => {})
+  })
+  await chromium.sendCommand('Runtime.addBinding', { name: MOVE_CLOCK })
+  return () => clearInterval(ticking)
 }
 
 /** Ends whatever script the page is busy with, so that it can still be read. */
@@ -276,8 +321,7 @@ async function run(webContents: WebContents, script: string, signal: AbortSignal
   const send = (method: string, params: object): Promise<{ value: Evaluated } | null> =>
     within(SCRIPT_MS, signal, webContents.debugger.sendCommand(`Runtime.${method}`, { ...params, awaitPromise: true }))
   const evaluate = (expression: string, replMode = false) => send('evaluate', { expression, replMode, timeout: BUSY_MS })
-  const own = "window[Symbol.for('CTB Code')]"
-  const code = `{ const { setTimeout, clearTimeout } = ${own}; {${script}\n} }`
+  const code = `{ const { setTimeout, clearTimeout } = ${OWN}; {${script}\n} }`
   try {
     await evaluate(user)
     let answer = await evaluate(code, true)
@@ -289,9 +333,9 @@ async function run(webContents: WebContents, script: string, signal: AbortSignal
     }
     if (!answer) return { failed: `It did not finish in ${SCRIPT_MS / 1000} seconds.` }
     const { result, exceptionDetails } = answer.value
-    const ask = async (what: string) => (await send('evaluate', { expression: `${own}.${what}`, returnByValue: true, timeout: BUSY_MS }).catch(() => null))?.value.result.value
+    const ask = async (what: string) => (await send('evaluate', { expression: `${OWN}.${what}`, returnByValue: true, timeout: BUSY_MS }).catch(() => null))?.value.result.value
     if (exceptionDetails) return { leaving: asked.leaving, failed: await describe(exceptionDetails), inVain: (await ask('inVain')) === true }
-    return { returned: result.type === 'undefined' ? undefined : valueOf(result), ...((await ask(`settle(${LATE_MS})`)) as { late: boolean; added: boolean; inVain: boolean } | undefined) }
+    return { returned: result.type === 'undefined' ? undefined : valueOf(result), ...((await ask(`settle(${LATE_MS})`)) as { late: boolean; added: boolean; inVain: boolean; clock?: PageClock } | undefined) }
   } catch (error) {
     if (signal.aborted) throw error
     const { message } = error as Error

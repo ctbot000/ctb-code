@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { WRAP_UP_LEFT } from '@shared/loop-limits'
 import type { OpenedPage, PermissionMode } from '@shared/types'
+import { Checks } from '../src/main/agent/checks'
 import { AgentLoop } from '../src/main/agent/loop'
 import { UnopenedPages } from '../src/main/agent/pages'
 import { PermissionGate } from '../src/main/agent/permissions'
@@ -131,6 +132,53 @@ describe('the pages that nobody has opened', () => {
     expect(pages.whatFailed(pages.failed)).toBe(`When you last opened a.html, ${why}`)
     await failed(1)
     expect(pages.faults).toEqual(['When the model last opened a.html, it had 1 error and its script failed, so it may not work.'])
+  })
+
+  it('knows when the model has seen a clock begin, and not its end', async () => {
+    const used = (clock?: 'runs' | 'passed', errors = 0) => pages.after({}, { kind: 'page', path: 'game.html', files: ['game.html', 'game.js'], errors, scriptFailed: false, clock, wantsMore: false }, 0)
+    await used()
+    expect(pages.unseenEnds).toEqual([])
+    await used('runs')
+    expect(pages.unseenEnds).toEqual(['game.html'])
+    // Looking at something else in the page does not show the end.
+    await used()
+    expect(pages.unseenEnds).toEqual(['game.html'])
+    // That it has errors, or has changed since, is worse, and is said instead.
+    await used(undefined, 1)
+    expect(pages.unseenEnds).toEqual([])
+    await used()
+    await wrote('game.js')
+    expect([pages.names, pages.unseenEnds]).toEqual([['game.html'], []])
+    await used('passed')
+    expect(pages.unseenEnds).toEqual([])
+    // Once seen, it may run again, until the page changes.
+    await used('runs')
+    expect(pages.unseenEnds).toEqual([])
+    await wrote('game.js')
+    await used('runs')
+    expect(pages.unseenEnds).toEqual(['game.html'])
+    // Nor does a change show it.
+    await wrote('game.js')
+    await used()
+    expect(pages.unseenEnds).toEqual(['game.html'])
+    pages.startTurn()
+    expect(pages.unseenEnds).toEqual([])
+  })
+
+  it('looks for the end of a clock in the page that has it, for as long as there is one', async () => {
+    write('home.html')
+    const then = [{ path: 'game.html', files: ['game.html'], errors: 0 }]
+    await pages.after({}, { kind: 'page', path: 'home.html', files: ['home.html'], errors: 0, scriptFailed: false, clock: 'runs', wantsMore: false, then }, 0)
+    expect(pages.unseenEnds).toEqual(['home.html'])
+    rmSync(join(cwd, 'home.html'))
+    await ran('rm home.html', 0)
+    expect(pages.unseenEnds).toEqual([])
+  })
+
+  it('has the user hear of it when the turn is over', async () => {
+    const checks = new Checks(cwd)
+    await checks.after({}, { content: '', display: { kind: 'page', path: 'game.html', files: ['game.html'], errors: 0, scriptFailed: false, clock: 'runs', wantsMore: false } }, 0)
+    expect(checks.warnings({ open: true, run: true })).toEqual(['A clock was still running in game.html when the model last used it. Nobody has seen what comes when the time is up.'])
   })
 
   it('has seen the page that a link led to, too, and keeps the two apart', async () => {
@@ -360,6 +408,10 @@ describe('what the model is told about a page', () => {
     const failed = "Uncaught SyntaxError: Cannot use import statement outside a module"
     expect(describePage('game.html', { ...fine, script: { failed } }, 5000)).toContain(`The script failed: ${failed}\nTake the import out: userEvent is there without one.\n`)
     expect(describePage('game.html', { ...fine, script: { returned: '2', late: true } }, 5000)).toContain('It returned before it was done: some of its steps were in timers, or had no await.')
+    const runs = 'A clock still runs in the page.'
+    expect(describePage('game.html', { ...fine, script: { returned: '90초', clock: 'runs' } }, 5000)).toContain(`The script returned: 90초\nWork out what each value should be, and compare.\n${runs}`)
+    expect(describePage('game.html', { ...fine, script: { returned: '90초', clock: 'runs' }, led: 'anew' }, 5000)).not.toContain(runs)
+    expect(describePage('game.html', { ...fine, script: { returned: '0초', clock: 'passed' } }, 5000)).not.toContain(runs)
     expect(describePage('game.html', { ...fine, script: { returned: '4314.78', late: false, added: true } }, 5000)).toContain('The script returned: 4314.78\nIt typed into a field that held text already')
   })
 
@@ -466,6 +518,14 @@ describe('OpenPage', () => {
     expect((await run('game.html')).display).toMatchObject({ scriptFailed: true, typedNothing: true })
     report = { ...fine, script: { returned: 'nothing', inVain: true } }
     expect((await run('game.html')).display).toEqual({ kind: 'page', path: 'game.html', files: ['game.html', 'game.js'], errors: 0, scriptFailed: false, wantsMore: false })
+    report = fine
+  })
+
+  it('passes on what became of a clock in the page', async () => {
+    for (const clock of ['runs', 'passed'] as const) {
+      report = { ...fine, script: { returned: '90', clock } }
+      expect((await run('game.html')).display).toMatchObject({ clock })
+    }
     report = fine
   })
 
