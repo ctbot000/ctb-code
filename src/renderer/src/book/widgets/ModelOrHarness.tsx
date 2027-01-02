@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ENTRIES, grouped, MEASURES, type Entry, type Harness, type Measure } from '../logic/compare'
+import { ENTRIES, grouped, MEASURES, pointsFor, type Entry, type Harness, type Measure } from '../logic/compare'
 import { ChartOrTable, Controls, DataTable, fmt, Legend, Note, Segmented, SERIES } from '../kit'
 
 // One task, three models and two harnesses. In a group of lanes with the same
@@ -10,7 +10,7 @@ const HARNESS: Record<Harness, { color: string; label: string }> = {
   claudeCode: { color: SERIES[2], label: 'Claude Code' }
 }
 const show = (measure: Measure, value: number) => (measure === 'time' ? fmt.minutes(value) : fmt.short(value))
-const scores = ({ score }: Entry) => `model ${score.model ?? 'not scored'}, harness ${score.harness}`
+const scores = (entry: Entry) => `model ${pointsFor(entry).model ?? 'not scored'}, harness ${pointsFor(entry).harness}`
 
 export default function ModelOrHarness() {
   const [same, setSame] = useState<'model' | 'harness'>('model')
@@ -66,12 +66,12 @@ export default function ModelOrHarness() {
         table={() => (
           <DataTable
             columns={['Lane', ...Object.values(MEASURES).map(({ label }) => label), 'Model', 'Harness']}
-            rows={ENTRIES.map((entry) => [entry.name, ...(Object.keys(MEASURES) as Measure[]).map((m) => show(m, MEASURES[m].of(entry.lane))), entry.score.model ?? '–', entry.score.harness])}
+            rows={ENTRIES.map((entry) => [entry.name, ...(Object.keys(MEASURES) as Measure[]).map((m) => show(m, MEASURES[m].of(entry.lane))), pointsFor(entry).model ?? '–', pointsFor(entry).harness])}
           />
         )}
       />
       <Note>
-        “Add a speed game for addition.”, on 28 December. The scores are out of 5, from the scorecard. Less is not always better: the lane with the fewest requests is the one whose server gave up.
+        “Add a speed game for addition.”, on 28 December. The points are out of 100, from the scorecard. Less is not always better: the lane with the fewest requests is the one whose server gave up.
       </Note>
     </div>
   )

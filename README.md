@@ -34,9 +34,9 @@ Anthropic.
   as CTB Code runs real tasks and learns from them, with figures and tools to
   try drawn from those runs ([book/](book/index.md); also on the web at
   <https://ctbot000.github.io/ctb-code/book/>). Its
-  [scorecard](book/scorecard.md) keeps the runs: each lane's model and harness
-  scored, with the specs of each model and each run's session published
-  read-only, as the app shows it.
+  [scorecard](book/scorecard.md) keeps the runs, and ranks the lanes by the
+  points of their model and harness, with the specs of each model and each run's
+  session published read-only, as the app shows it.
 
 ## Run it
 

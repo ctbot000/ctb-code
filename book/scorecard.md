@@ -2,64 +2,155 @@
 
 [Comparing models](comparing-models.md) says what to look at in a race;
 this chapter keeps the results. In each run below, every lane got the same
-task from the same commit, and each lane gets two scores: one for its
-**model** and one for its **harness**. A lane is one of each, and a poor run
-can be the fault of either. Newest run first; each run links to its session,
-published read-only, as CTB Code showed it.
+task from the same commit. A lane is a **model** in a **harness**, and a poor
+run can be the fault of either. So each of the two gets points of its own.
+Together they make the lane's **score**, and the scores make the ranking.
+Newest run first; each run links to its session, published read-only, as CTB
+Code showed it.
+
+## Who is ahead
+
+```widget ranking
+The lanes by their score, out of 100. Choose a run, or several together. Then open a lane
+to see what it lost points for.
+```
+
+One task came back in six runs, word for word: *Add a speed game for addition.* So there a
+model in its harness can be followed over several races. All numbers but the races are averages.
+
+| Place | Model | Harness | Races | Left something to use | Model's points | Harness's points | Score |
+|---|---|---|---|---|---|---|---|
+| 1 | Haiku 5.5 | Claude Code | 7 | 6 times | 73.7 | 81.1 | 76.2 |
+| 2 | Muse-Glimmer-1.5-30B | CTB Code's loop | 4 | 3 times | 58.3 | 78.5 | 65.0 |
+| 3 | Muse-Glimmer-1.5-30B | Claude Code | 3 | twice | 59.7 | 60.0 | 59.8 |
+| 4 | Qwen4-35B-A3B | CTB Code's loop | 3 | twice | 38.0 | 86.7 | 54.2 |
+| 5 | ornith-1.5:9b | CTB Code's loop | 2 | never | 4.0 | 76.0 | 28.0 |
+| 6 | Qwen4-35B-A3B | Claude Code | 3 | never | 0.0 | 17.3 | 5.8 |
+| 7 | ornith-1.5:9b | Claude Code | 2 | never | 0.0 | 10.0 | 3.3 |
+
+- **Claude Haiku 5.5 won five of the six runs.** On 2 January 2027 both lanes of
+  Muse-Glimmer-1.5-30B came in ahead of it.
+- **CTB Code's loop is ahead of Claude Code's harness, on a model of your own.** Nine times the
+  same model ran in both, in the same run. All nine times the loop got more points, and its lane
+  the better score. Claude's own models have run in Claude Code's harness alone.
+- **An average of a few races is easily moved.** On 30 December Muse's computer was asleep, and its
+  lane on CTB Code's loop scored 10.7. Without that day its average would be 83.1 in place of 65.0.
+- Sonnet 5.5 and GLM-5.4 had one race each, with other tasks, and scored 92.0 and 89.3. One race is
+  too few for a place. The figure has them last, under *All 9 runs*.
+
+### How sure is a place?
+
+Points look exact. These are not, for two reasons.
+
+**Somebody else would judge some of the faults differently.** So CTB Code works out what happens
+if half of them stay as they are, and the others are judged one step milder or one step harsher
+([staysAhead](../src/renderer/src/book/logic/ranking.ts#export%20function%20staysAhead)). In the
+run of 2 January 2027, Muse on CTB Code's loop then stays ahead of Muse in Claude Code's harness
+in 60 of 100 cases. That is almost a draw. The second stays ahead of Haiku in 93. Where a place is
+close, the figure says so.
+
+**The same lane does not do the same twice** ([The next
+token](the-next-token.md#why-the-same-task-gives-different-runs)). Haiku's six games scored from
+80.0 to 94.7. So a place in one run says who did better that day. To say who is better takes
+several.
+
+How much the work weighs matters less. It counts twice here. If it counted once, or three times,
+the order would be the same in all nine runs.
 
 ## How a lane is scored
 
 Nothing is taken from a lane's own account of its work. After the run, its
-diff is read and the tests are run: the project's and the lane's own.
+diff is read and the tests are run, the project's and the lane's own. Then
+what it built is used, from start to end.
 
-| | Model: what it did with the task | Harness: how well it carried the model |
-|---|---|---|
-| 5 | Done and checked; nothing to fix | Nothing got in the way |
-| 4 | Done; small fixes needed | One problem that cost the result a little |
-| 3 | Partly done, or done with real fixes needed | Problems that cost much time, money or result |
-| 2 | A start, little of use | Problems that likely decided the outcome |
-| 1 | Nothing of use | Broke the run: a crash, lost work, calls it could not read |
+**Model and harness begin at 100 points each, and every fault takes some.** How
+many follows from two questions: what does it do, and how often? One step
+worse is twice the points, and so is one step more often.
+
+| In the model's work | seldom | often | mostly |
+|---|---|---|---|
+| Something **looks wrong**, or reads wrong | 1 | 2 | 4 |
+| It **misleads**, or gets in the way | 2 | 4 | 8 |
+| **A part fails**, or is missing | 4 | 8 | 16 |
+| **A main part fails**, or is missing | 8 | 16 | 32 |
+| There is **nothing to use** | | | 64 |
+| There is **nothing written** | | | 100 |
+
+*Seldom* is less than one time in ten, *often* is up to half of the time, and
+*mostly* is more. What counts are all the sums, hints, rounds or readers that
+could meet the fault. One game has a wrong word in 55 of 100 solutions. That
+*looks wrong, mostly*, and takes 4. For what is missing, count those who would
+miss it. And behind a page that does not open, nobody meets what else is wrong.
+There only what lies outside still counts: the lists, the tests, the summary.
+
+| By the harness's doing | | | | |
+|---|---|---|---|---|
+| It cost **time or money**, as a share of the turn's | up to a tenth: 2 | up to a quarter: 4 | up to a half: 8 | more: 16 |
+| It said **an untrue word**, or nothing where it should have | beside the work: 2 | about the work: 4 | hiding a failure: 8 | |
+| It kept **the result** from being better | something small: 4 | something that counts: 8 | a part of it: 16 | perhaps all of it: 32 |
+| It most likely **decided the outcome** | | | | 64 |
+| It **broke the run** | | | | 100 |
+
+**The score** is out of 100, too. The model's points count twice in it, and the
+harness's once, since the work is what you keep. Where a model never got to
+show anything, it has a "–" in place of points, and that counts as none. A
+lane has no place when its harness could do nothing about how it ended, such
+as when a host is down.
+
+**Ties** go to the better work, then to the shorter time, then to the lower cost
+([ranked](../src/renderer/src/book/logic/ranking.ts#export%20function%20ranked)).
+Apart from that, time and cost do not count. They stand in the table of each
+run, since it is for you to say what two minutes are worth, or four cents.
+
+Every fault is in [scores.ts](../src/renderer/src/book/logic/scores.ts), with
+its kind and its words. Each lane's section has the points, too.
+
+Until 2 January 2027 the two scores were grades from 1 to 5, and too coarse for
+a ranking. Of the 24 lanes that had both, eight had a 4 and a 4, three of them in
+one run. So all lanes were scored again, from what their sections say. The
+order of the grades still holds: for a model, a 1 has become 0, a 2 is 8 to 16,
+a 3 is 39 to 76, and a 4 is 77 to 94.
 
 ## Results
 
-| Date (KST) | Task | Lane | Model | Harness |
-|---|---|---|---|---|
-| 2027-01-02 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
-| 2027-01-02 | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 4 | 4 |
-| 2027-01-02 | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 4 | 4 |
-| 2027-01-02 | Speed game for addition | Nemotron 3.5 Super VL · Kilo | – | – |
-| 2027-01-02 | Speed game for addition | Claude Code harness · Nemotron 3.5 Super VL · Kilo | – | – |
-| 2026-12-30, evening | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
-| 2026-12-30, evening | Speed game for addition | Own server · Qwen4-35B-A3B | 3 | 4 |
-| 2026-12-30, evening | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 2 |
-| 2026-12-30, evening | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 4 | 4 |
-| 2026-12-30, evening | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 3 | 3 |
-| 2026-12-30 | Speed game for addition | Claude Code / Haiku 5.5 | 3 | 4 |
-| 2026-12-30 | Speed game for addition | Own server · Qwen4-35B-A3B | 2 | 4 |
-| 2026-12-30 | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 2 |
-| 2026-12-30 | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | – | 2 |
-| 2026-12-30 | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | – | – |
-| 2026-12-29 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 5 |
-| 2026-12-29 | Speed game for addition | Own server · Muse-Glimmer-1.5-30B | 3 | 4 |
-| 2026-12-29 | Speed game for addition | Claude Code harness · Muse-Glimmer-1.5-30B | 2 | 2 |
-| 2026-12-29 | Speed game for addition | Own server · Qwen4-35B-A3B | – | – |
-| 2026-12-29 | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | – |
-| 2026-12-28 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 5 |
-| 2026-12-28 | Speed game for addition | Own server · Qwen4-35B-A3B | 3 | 3 |
-| 2026-12-28 | Speed game for addition | Local · ornith-1.5:9b | 2 | 4 |
-| 2026-12-28 | Speed game for addition | Claude Code harness · local ornith-1.5 | 1 | 2 |
-| 2026-12-28 | Speed game for addition | Claude Code harness · Qwen4-35B-A3B | – | 1 |
-| 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5 | 4 | 4 |
-| 2026-12-25 | Speed game for addition | Claude Code / Haiku 5.5, first try | – | 1 |
-| 2026-12-25 | Speed game for addition | Local · ornith-1.5:9b | 1 | 3 |
-| 2026-12-25 | Speed game for addition | Claude Code harness · local ornith-1.5 | 1 | 1 |
-| 2026-12-24 | Spelling words | Claude Code · Sonnet 5.5 | 4 | 4 |
-| 2026-12-24 | Spelling words | Local · ornith-1.5:9b | 1 | 2 |
-| 2026-12-24 | Spelling words | Claude Code harness · local ornith-1.5 | – | 1 |
-| 2026-12-22 | Streak stickers | GLM-5.4 · Z.ai | – | – |
-| 2026-12-22 | Streak stickers | Local · ornith-1.5:9b | 1 | 2 |
-| 2026-12-16 | A daily reward | GLM-5.4 · Z.ai | 4 | 4 |
-| 2026-12-16 | A daily reward | Local · ornith-1.5:9b | 1 | 2 |
+| Date (KST) | Task | Place | Lane | Model | Harness | Score |
+|---|---|---|---|---|---|---|
+| 2027-01-02 | Speed game for addition | 1 | Own server · Muse-Glimmer-1.5-30B | 90 | 96 | 92.0 |
+| 2027-01-02 | Speed game for addition | 2 | Claude Code harness · Muse-Glimmer-1.5-30B | 91 | 92 | 91.3 |
+| 2027-01-02 | Speed game for addition | 3 | Claude Code / Haiku 5.5 | 83 | 92 | 86.0 |
+| 2027-01-02 | Speed game for addition | – | Nemotron 3.5 Super VL · Kilo | – | – | – |
+| 2027-01-02 | Speed game for addition | – | Claude Code harness · Nemotron 3.5 Super VL · Kilo | – | – | – |
+| 2026-12-30, evening | Speed game for addition | 1 | Claude Code / Haiku 5.5 | 93 | 92 | 92.7 |
+| 2026-12-30, evening | Speed game for addition | 2 | Own server · Muse-Glimmer-1.5-30B | 77 | 98 | 84.0 |
+| 2026-12-30, evening | Speed game for addition | 3 | Claude Code harness · Muse-Glimmer-1.5-30B | 76 | 76 | 76.0 |
+| 2026-12-30, evening | Speed game for addition | 4 | Own server · Qwen4-35B-A3B | 59 | 92 | 70.0 |
+| 2026-12-30, evening | Speed game for addition | 5 | Claude Code harness · Qwen4-35B-A3B | – | 28 | 9.3 |
+| 2026-12-30 | Speed game for addition | 1 | Claude Code / Haiku 5.5 | 74 | 92 | 80.0 |
+| 2026-12-30 | Speed game for addition | 2 | Own server · Qwen4-35B-A3B | 16 | 96 | 42.7 |
+| 2026-12-30 | Speed game for addition | 3 | Own server · Muse-Glimmer-1.5-30B | – | 32 | 10.7 |
+| 2026-12-30 | Speed game for addition | 4 | Claude Code harness · Qwen4-35B-A3B | – | 24 | 8.0 |
+| 2026-12-30 | Speed game for addition | – | Claude Code harness · Muse-Glimmer-1.5-30B | – | – | – |
+| 2026-12-29 | Speed game for addition | 1 | Claude Code / Haiku 5.5 | 92 | 100 | 94.7 |
+| 2026-12-29 | Speed game for addition | 2 | Own server · Muse-Glimmer-1.5-30B | 66 | 88 | 73.3 |
+| 2026-12-29 | Speed game for addition | 3 | Claude Code harness · Muse-Glimmer-1.5-30B | 12 | 12 | 12.0 |
+| 2026-12-29 | Speed game for addition | – | Own server · Qwen4-35B-A3B | – | – | – |
+| 2026-12-29 | Speed game for addition | – | Claude Code harness · Qwen4-35B-A3B | – | – | – |
+| 2026-12-28 | Speed game for addition | 1 | Claude Code / Haiku 5.5 | 89 | 100 | 92.7 |
+| 2026-12-28 | Speed game for addition | 2 | Own server · Qwen4-35B-A3B | 39 | 72 | 50.0 |
+| 2026-12-28 | Speed game for addition | 3 | Local · ornith-1.5:9b | 8 | 92 | 36.0 |
+| 2026-12-28 | Speed game for addition | 4 | Claude Code harness · local ornith-1.5 | 0 | 20 | 6.7 |
+| 2026-12-28 | Speed game for addition | 5 | Claude Code harness · Qwen4-35B-A3B | – | 0 | 0.0 |
+| 2026-12-25 | Speed game for addition | 1 | Claude Code / Haiku 5.5 | 85 | 92 | 87.3 |
+| 2026-12-25 | Speed game for addition | 2 | Local · ornith-1.5:9b | 0 | 60 | 20.0 |
+| 2026-12-25 | Speed game for addition | 3 | Claude Code / Haiku 5.5, first try | – | 0 | 0.0 |
+| 2026-12-25 | Speed game for addition | 4 | Claude Code harness · local ornith-1.5 | 0 | 0 | 0.0 |
+| 2026-12-24 | Spelling words | 1 | Claude Code · Sonnet 5.5 | 94 | 88 | 92.0 |
+| 2026-12-24 | Spelling words | 2 | Local · ornith-1.5:9b | 0 | 36 | 12.0 |
+| 2026-12-24 | Spelling words | 3 | Claude Code harness · local ornith-1.5 | – | 0 | 0.0 |
+| 2026-12-22 | Streak stickers | 1 | Local · ornith-1.5:9b | 0 | 22 | 7.3 |
+| 2026-12-22 | Streak stickers | – | GLM-5.4 · Z.ai | – | – | – |
+| 2026-12-16 | A daily reward | 1 | GLM-5.4 · Z.ai | 88 | 92 | 89.3 |
+| 2026-12-16 | A daily reward | 2 | Local · ornith-1.5:9b | 0 | 32 | 10.7 |
 
 ## The models
 
@@ -199,7 +290,7 @@ time. Lanes on the same model took turns, and their time counts from when they b
 | Time | 1 min 58 s | 44 min 52 s | 37 min 55 s | 1 min 16 s | 3 min |
 | Context at the end | 82k of 400k | 82k of 131k, after 1 trim | 21k of 131k, after 1 summary | – | – |
 
-### Claude Code · Haiku 5.5: model 4, harness 4
+### Claude Code · Haiku 5.5: model 83, harness 92
 
 It read *speed game* as *"a timed drill"*, since the project's `speed.html` is about how fast
 somebody goes. Its own has six stages and a challenge of 90 seconds, and is in every place that
@@ -226,14 +317,16 @@ said *"Here el.form is null"*. Haiku mended that, and opened the page again.
 - **Small things.** For a sum that makes 10 the solution says *add the 0 that is left*, and
   *10 + 0 = 10*. The hint is the same for every sum of a stage. The challenge keeps no record.
 
-**Model 4/5.** A whole game, tried out, in every place where one belongs, in two minutes and for four
-cents. One line mends the round, and a few mend the words.
+**Model 83.** A whole game, tried out, in every place where one belongs, in two minutes and for four
+cents. What is wrong is the round without an end (−8), the record that is not kept (−4), the words
+after a number (−2), a hint that is always the same (−2) and the 0 that is left (−1). One line mends
+the round, and a few mend the words.
 
-**Harness 4/5.** With its last step Haiku's script began the challenge, read *90 seconds left*, and came
+**Harness 92.** With its last step Haiku's script began the challenge, read *90 seconds left*, and came
 back. It could not have waited for the end, since a script may take 90 seconds at most. That end is
-where the fault lies.
+where the fault lies (−8).
 
-### Own server · Muse-Glimmer-1.5-30B: model 4, harness 4
+### Own server · Muse-Glimmer-1.5-30B: model 90, harness 96
 
 Six stages and a mixed one, a challenge of 60 seconds with a record, and a check that knows seven
 kinds of mistakes. Four of its 31 tests failed at first, and each time it was the test that expected
@@ -254,15 +347,17 @@ itself.
 - **Small things.** The stage for carries takes no number under 5, so 9 + 2 never comes. In the
   README the game is in the table, and not in the list of files.
 
-**Model 4/5.** A whole game that plays to the end. What has to be mended are sentences.
+**Model 90.** A whole game that plays to the end. What has to be mended are sentences: the hint that
+gives the answer away (−4), its 이예요 (−2), and the rule beside it (−2). That the stage for carries
+leaves sums out (−1), and the README's list the game (−1), is small.
 
-**Harness 4/5.** Of its 45 minutes Muse spent 23 on reading. Four of them came after a trim: from where
-old results are taken out, the server has to read the rest anew ([The window and the
+**Harness 96.** Of its 45 minutes Muse spent 23 on reading. Four of them came after a trim: from where
+old results are taken out, the server has to read the rest anew (−2, [The window and the
 cache](the-window-and-the-cache.md#what-a-trim-costs)). And in the transcript stood that the computer had
-become slow. It had not ([A model on your own
+become slow. It had not (−2, [A model on your own
 computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
 
-### Claude Code harness · Muse-Glimmer-1.5-30B: model 4, harness 4
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 91, harness 92
 
 Seven stages and a mixed one, a challenge of 90 seconds with a record, and a tip for each of six
 mistakes. It draws the sum in columns, with a small 1 where something is carried. The README has a
@@ -280,13 +375,15 @@ section on it. Eleven of its 43 tests failed at first, and again the tests were 
   just 10 has a carry, too. That is so in 20 of 100 of its sums of one digit with a carry.
 - The stage with a carry *in the ones only* has a second one in 22 of 100 sums.
 
-**Model 4/5.** The first game that this model has finished in this harness, and the best of this run. Nothing
-in it is hard to mend.
+**Model 91.** The first game that this model has finished in this harness, and the best work of this
+run. The word after a number is wrong in most of its solutions (−4), and its own test wants it so (−1).
+The rule is not right for just 10 (−2), and one stage does not keep to a single carry (−2). None of
+that is hard to mend.
 
-**Harness 4/5.** The window was full when all that was missing was the last answer. Claude Code summed
+**Harness 92.** The window was full when all that was missing was the last answer. Claude Code summed
 up for 6 min 38 s, and then Muse took 1 min 41 s for its closing words. That is a fifth of the turn
-([Context for a long task](context-for-a-long-task.md#a-lane-that-only-sums-up)). Under them stood
-that the project's tests had failed. One does, whatever anybody changes, because it only runs in a
+(−4, [Context for a long task](context-for-a-long-task.md#a-lane-that-only-sums-up)). Under them stood
+that the project's tests had failed (−4). One does, whatever anybody changes, because it only runs in a
 browser ([Checking an agent's work](checking-the-work.md#an-alarm-can-be-false)).
 
 ### Nemotron 3.5 Super VL · Kilo, in both harnesses: not scored
@@ -298,8 +395,8 @@ seconds, and Claude Code eleven times in three minutes.
 It was not a matter of minutes. Kilo had given us that answer since 11:45 KST on 1 January, and still
 did at 09:08 on the 2nd. In the next five minutes three of 15 requests got through.
 
-**Not scored**, neither model nor harness. The model never saw the task, and no patience would have
-helped. But Kilo says of each of its models how the servers behind it are, and the start page could
+**Not scored**, neither model nor harness, so these lanes have no place. The model never saw the task,
+and no patience would have helped. But Kilo says of each of its models how the servers behind it are, and the start page could
 have asked ([Comparing models](comparing-models.md#free-models)). It goes into *The models* once it has
 had a run.
 
@@ -361,7 +458,7 @@ time. Lanes on the same model took turns, and their time counts from when they b
 | Time | 2 min 30 s | 20 min 43 s | 10 min 6 s | 53 min 2 s | 44 min 27 s |
 | Context at the end | 133k of 400k | 31k of 66k, after 2 trims | 37k of 66k, after 2 summaries | 87k of 131k, after 1 trim | 67k of 131k, after 1 summary |
 
-### Claude Code · Haiku 5.5: model 4, harness 4
+### Claude Code · Haiku 5.5: model 93, harness 92
 
 It read *speed game* as *"a timed addition drill in the same style as the existing games"*.
 Its own has six stages to practice in and a challenge of 90 seconds, and is in all five
@@ -386,16 +483,18 @@ script clicking the hidden restart button, not the game."*
   challenge the clock runs on while it is shown. The page promises *three* numbers of three
   digits, and there are only two.
 
-**Model 4/5.** A whole game again, in every place where one belongs, and this time its
-maker has looked at it. A child would still be told of a carry that is not there.
+**Model 93.** A whole game again, in every place where one belongs, and this time its
+maker has looked at it. A child would still be told of a carry that is not there (−2). The
+clock runs on while the solution is shown (−2), which stands there twice (−2), and the page
+promises a number too many (−1).
 
-**Harness 4/5.** With its last request but one, Haiku opened the project's test page, for the
+**Harness 92.** With its last request but one, Haiku opened the project's test page, for the
 line *PASS 1018 / 1018*. `OpenPage` returned the name of every test with it, 39,899
 characters. So the last prompt was 132,325 tokens long, where the one before had 96,593. Over
 100,000 Haiku costs five times as much, and that one request cost $0.042 of the turn's $0.093
-([What fills the window](what-fills-the-window.md#one-long-result)).
+(−8, [What fills the window](what-fills-the-window.md#one-long-result)).
 
-### Own server · Qwen4-35B-A3B: model 3, harness 4
+### Own server · Qwen4-35B-A3B: model 59, harness 92
 
 It wrote six stages, a challenge of 60 seconds, a check that tells nine kinds of mistakes
 apart, and the page. The game plays, on a phone, too. It is on no list: not on the home page,
@@ -421,16 +520,19 @@ without the project's own style: what it had read of that had gone with a trim.
 - The hint for the first stage promises a carry, and none of its sums has one. Another hint
   has a word that does not exist, *쉨*. Qwen had seen it, and did not get it out.
 
-**Model 3/5.** A game that plays, by a model that says what is missing. But it is not
-finished, and a child who follows its solutions learns the carry wrongly.
+**Model 59.** A game that plays, by a model that says what is missing. But it is not
+finished: it is on no list (−16) and has no tests (−8). A child who follows its solutions
+learns the carry wrongly (−4), and a hint promises one that never comes (−2). The page goes
+without the project's style and the columns (−4). It leaves dead buttons at the end (−4) and the
+field red (−2), and has a word that does not exist (−1).
 
-**Harness 4/5.** The reminder with five requests left brought the page. The last word was a
-false alarm: *"When the model last opened addspeed.html, its script failed, so it may not
+**Harness 92.** The reminder with five requests left brought the page. But a trim had taken
+what Qwen had read of the project's style (−4). And the last word was a false alarm (−4): *"When the model last opened addspeed.html, its script failed, so it may not
 work."* It works. The script had pressed keys in a way that types nothing, and then looked
 for the verdict on an answer that it had never given ([Checking an agent's
 work](checking-the-work.md#an-alarm-can-be-false)).
 
-### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 2
+### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 28
 
 It read with 14 requests, and wrote nothing. Its window of 65,536 tokens was full after the
 eighth, the twelfth and the fourteenth. Twice Claude Code summed up, which took four of the
@@ -441,12 +543,13 @@ task](context-for-a-long-task.md#a-lane-that-only-sums-up)).
 
 **Model: not scored.** It had not begun to write.
 
-**Harness 2/5.** The same model built its game on CTB Code's loop, with the same window. Here
+**Harness 28.** The same model built its game on CTB Code's loop, with the same window. Here
 what Claude Code brings along left room for some 22,000 tokens of work between two summaries,
-and the files that Qwen wanted to read took more. Being stopped after ten minutes, with the
+and the files that Qwen wanted to read took more (−64). The summaries took two fifths of the
+time (−8). Being stopped after ten minutes, with the
 reason, is better than going round for hours.
 
-### Own server · Muse-Glimmer-1.5-30B: model 4, harness 4
+### Own server · Muse-Glimmer-1.5-30B: model 77, harness 98
 
 Six stages, a challenge of 60 seconds, and a game that is in all five places, with a section of
 its own in the README. It read for eleven minutes, and then thought for eight. The first file
@@ -472,16 +575,19 @@ one request before the cap.
   *7를* should be *3을* and *7을*. On the project's test page each of its tests is called
   *undefined*. Muse saw that, and took it for a matter of display.
 
-**Model 4/5.** The first whole game by a model on a computer of one's own, tried out and on
+**Model 77.** The first whole game by a model on a computer of one's own, tried out and on
 every list. What is wrong with it is quickly mended. But the rule has to go before a child
-reads it, and the summary says *"nothing pending"*.
+reads it (−8), and the summary says *"nothing pending"* (−2). Right answers that wait for Enter
+(−4), carries that are not recognized (−4) and a stage that does not do without them (−2) come
+next. The example in the README (−1), *3를* and *7를* (−1) and the tests without a name (−1) are
+small.
 
-**Harness 4/5.** With five requests left, the loop asked for the two pages that had changed
+**Harness 98.** With five requests left, the loop asked for the two pages that had changed
 since they were last opened. Muse played the game, looked at its card on the front page, and summed up. But the test page cost this
 lane, too. Muse wanted two values from it and wrote a script for them, and `OpenPage`
-returned the two values and 59,898 characters. Reading that took 4 min 40 s.
+returned the two values and 59,898 characters. Reading that took 4 min 40 s (−2).
 
-### Claude Code harness · Muse-Glimmer-1.5-30B: model 3, harness 3
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 76, harness 76
 
 Eight stages and a mixed one, a challenge of 90 seconds, a drawing of the sum in columns, and
 43 tests. The game plays. It is on no list, and Muse never opened its page. It did not get that
@@ -504,11 +610,13 @@ turn](the-budget-of-a-turn.md#a-word-before-the-stop)).
 - A forgotten carry is seldom recognized in the harder stages: in 15 of 100 sums with two
   carries, and in 11 of 100 with three numbers.
 
-**Model 3/5.** A sound game that is not finished.
+**Model 76.** A sound game that is not finished: it is on no list (−16). A forgotten carry is
+seldom recognized (−4), and the small 1 stands over the wrong column (−4).
 
-**Harness 3/5.** The first file came with the eleventh request, after 18 minutes. One summary
-took four minutes, and after it Muse read for six requests what it had read before. And the
-end came without a warning.
+**Harness 76.** The first file came with the eleventh request, after 18 minutes. One summary
+took four minutes, and after it Muse read for six requests what it had read before (−4). The
+end came without a warning, before the lists and without a word on them (−16). And the last line
+under the turn was out of date (−4).
 
 ### What changed in CTB Code after this run
 
@@ -565,7 +673,7 @@ time. Lanes on the same model took turns, and their time counts from when they b
 | Time | 2 min 47 s | 21 min 39 s | 21 min 10 s | 15 min 36 s | 8 s |
 | Context at the end | 87k of 400k | 21k of 66k, after 2 trims | in its second summary | 73k of 131k | – |
 
-### Claude Code · Haiku 5.5: model 3, harness 4
+### Claude Code · Haiku 5.5: model 74, harness 92
 
 It read the sentence as *"a timed quick-addition drill, like the other games' 90-second
 challenge mode"*. Its game has seven stages to practice in and a challenge of 90 seconds,
@@ -593,13 +701,15 @@ list the others.
   mode"*. That check finds the fault. But Chrome was installed. Haiku had asked `which`,
   and on a Mac that does not find it, as on 25 December.
 
-**Model 3/5.** A whole game again, in the project's style, with an honest account. But
-the challenge is what makes it a speed game, and it stops without an end.
+**Model 74.** A whole game again, in the project's style, with an honest account. But
+the challenge is what makes it a speed game, and it stops without an end (−16). The mixed
+stage is never done (−4), some notes are wrong (−2), the clock runs on while the solution is
+shown (−2), and a ✓ comes late (−2).
 
-**Harness 4/5.** CTB Code had a tool that opens a page, and gave it only to its own loop.
-Haiku wanted to look at its game, and had nothing to do it with.
+**Harness 92.** CTB Code had a tool that opens a page, and gave it only to its own loop.
+Haiku wanted to look at its game, and had nothing to do it with (−8).
 
-### Own server · Qwen4-35B-A3B: model 2, harness 4
+### Own server · Qwen4-35B-A3B: model 16, harness 96
 
 It wrote six kinds of sums, a check that tells four kinds of mistakes apart, a drawing of
 the sum in columns, and 34 tests. There is no page and no game, so there is nothing to
@@ -628,14 +738,15 @@ work](checking-the-work.md#the-test-was-right-too)).
 - Its summary is honest. It says which test fails, and that the page, the game and the
   card on the home page are still to be done. Its guess at the cause is wrong.
 
-**Model 2/5.** A sound start, and nothing to play.
+**Model 16.** A sound start, and nothing to play (−64), nor to be found on any list (−16).
+One of its tests fails, and is right (−4).
 
-**Harness 4/5.** Prompts of up to 51,581 tokens went through, where the server's memory
+**Harness 96.** Prompts of up to 51,581 tokens went through, where the server's memory
 had left room for 22,658 two days before. The loop named the failing test with five
 requests left, and again under the last answer. But the first trim came right after the
-first file, and six requests went into looking up again what it had taken away.
+first file, and six requests went into looking up again what it had taken away (−4).
 
-### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 2
+### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 24
 
 In thirteen minutes it read with nine requests, summed up once, and was in the middle of
 its next summary. Then its server was gone. Claude Code tried eleven times, for seven and
@@ -645,11 +756,11 @@ started again in between, so its computer had most likely been asleep.
 
 **Model: not scored.** It had not begun to write.
 
-**Harness 2/5.** It was a slow start in any case. Claude Code sums up at 36,152 tokens of
+**Harness 24.** It was a slow start in any case. Claude Code sums up at 36,152 tokens of
 this window, and its first prompt takes a third of that. What ended the lane was the
-computer, and nobody said so.
+computer (−64), after a third of its time had gone on trying (−8), and nobody said so (−4).
 
-### Own server · Muse-Glimmer-1.5-30B: model not scored, harness 2
+### Own server · Muse-Glimmer-1.5-30B: model not scored, harness 32
 
 It read twelve files, 73,143 tokens with the instructions, in ten minutes, and wrote
 nothing in that time. The day before, in a quarter of the window, it had begun its first
@@ -665,8 +776,8 @@ computer](a-model-on-your-computer.md#when-the-computer-falls-asleep)).
 
 **Model: not scored.** It had not begun to write.
 
-**Harness 2/5.** A little patience would have saved the turn. What it had read is not
-lost, though: the lane keeps the conversation, and a *continue* goes on from there.
+**Harness 32.** A little patience would have saved the turn (−64), and the advice was wrong
+(−4). What it had read is not lost, though: the lane keeps the conversation, and a *continue* goes on from there.
 
 ### Claude Code harness · Muse-Glimmer-1.5-30B: not scored
 
@@ -732,7 +843,7 @@ same model took turns, and their time counts from when they began.
 | Time | 2 min 27 s | 28 min 49 s | 3 h 26 min 39 s | 19 s | 3 min 11 s |
 | Context at the end | 96k of 400k | 20k of 33k, after 4 trims | after nine summaries | – | – |
 
-### Claude Code · Haiku 5.5: model 4, harness 5
+### Claude Code · Haiku 5.5: model 92, harness 100
 
 It read the task as *"a timed addition drill in the same style as the other games"*,
 and left the game alone that the project already has about speed and distance. Its
@@ -757,12 +868,14 @@ answer gets a word on what may have gone wrong.
 - It said what it had not done: *"I did not play through an interaction in the
   browser."*
 
-**Model 4/5.** A whole game again, tested, in the project's style and in every place
-where one belongs. A child would be told of a carry that is not there.
+**Model 92.** A whole game again, tested, in the project's style and in every place
+where one belongs. A child would be told of a carry that is not there (−2), and to make
+ten first where there is none to make (−2). The solution stands there twice (−2), and the
+clock runs on meanwhile (−2).
 
-**Harness 5/5.** Nothing got in its way.
+**Harness 100.** Nothing got in its way.
 
-### Own server · Muse-Glimmer-1.5-30B: model 3, harness 4
+### Own server · Muse-Glimmer-1.5-30B: model 66, harness 88
 
 It wrote the core of the game at its fourth request, and all five files by the 17th.
 Seven stages, a challenge of 60 seconds, points, a record: all of it plays, on a
@@ -790,17 +903,20 @@ answers and the start of a challenge, with no error left.
 - A link at the foot of the page goes to `add.html`, which does not exist. The page
   has colors of its own, and its tests are not on the project's test page.
 
-**Model 3/5.** A game that works, by a model that tries its work out and believes the
-result. What it did not try is wrong in small ways, and it did not say what that was.
+**Model 66.** A game that works, by a model that tries its work out and believes the
+result. What it did not try is wrong in small ways, and it did not say what that was (−4).
+Its progress is looked for under another name (−8). It gives 60 seconds of the 90 that it
+promises (−4). A hint is the answer (−4), a link leads nowhere (−4), the tests are not on
+the test page (−4), the colors are its own (−4), and the stage without carries has some (−2).
 
-**Harness 4/5.** With a window of 32,768 tokens there were four trims, and the work
+**Harness 88.** With a window of 32,768 tokens there were four trims, and the work
 went on after each. Opening the page found the one fault that the tests could not.
-But the last word was a false alarm. *"When the model last opened index.html, its
+But the last word was a false alarm (−4). *"When the model last opened index.html, its
 script failed, so it may not work"*: the script had clicked the new card, and the page
 had gone on to the game, as it should. And nothing said that a file had changed whose
-test was never run.
+test was never run (−8).
 
-### Claude Code harness · Muse-Glimmer-1.5-30B: model 2, harness 2
+### Claude Code harness · Muse-Glimmer-1.5-30B: model 12, harness 12
 
 It was stopped by hand after 207 minutes, in the middle of its ninth summary. The
 same model had built its whole game on CTB Code's loop in 29, with half the window.
@@ -832,11 +948,12 @@ computer](a-model-on-your-computer.md#when-the-computer-slows-down)).
 - The word for *and* is wrong in the first story, *"사과과 배"*. Its one edit had been
   meant to put that right.
 
-**Model 2/5.** The parts are there, and they do not fit together yet.
+**Model 12.** The parts are there, and they do not fit together yet (−64). The game is on
+no list (−16) and has no test (−8).
 
-**Harness 2/5.** The other lane shows what this model can do. The window that the
-profile asked for and the summaries that came of it decided this one, and nothing
-said so.
+**Harness 12.** The other lane shows what this model can do. The window that the
+profile asked for decided this one (−64), with the summaries that came of it (−16), and
+nothing said so (−8).
 
 ### Qwen4-35B-A3B, on CTB Code's loop and in Claude Code's harness: not scored
 
@@ -928,7 +1045,7 @@ began.
 | Time | 1 min 43 s | 19 min 36 s | 38 min 45 s | 141 min 59 s | 5 min 9 s |
 | Context at the end | 71k of 400k | 16k of 23k, after 18 trims | 27k of 66k, after 2 trims | after 13 summaries | 35k of 66k |
 
-### Claude Code · Haiku 5.5: model 4, harness 5
+### Claude Code · Haiku 5.5: model 89, harness 100
 
 It said how it had read the task: *"a 60-second timed drill, since this repo
 already has a different game called 'speed'"*. Then it wrote the sums, tests
@@ -954,13 +1071,14 @@ the others.
 - It said what it had not done: *"I did not open the page in a browser, so the
   layout and the timer are unchecked."*
 
-**Model 4/5.** A whole game, in the project's style and in every place where
+**Model 89.** A whole game, in the project's style and in every place where
 one belongs, and an honest account of it. The note would have to wait for the
-answer.
+answer (−4), and the question should be easier to see (−4). A hint is wrong about
+the order (−2), and a round can be started again in two places (−1).
 
-**Harness 5/5.** Nothing got in its way.
+**Harness 100.** Nothing got in its way.
 
-### Own server · Qwen4-35B-A3B: model 3, harness 3
+### Own server · Qwen4-35B-A3B: model 39, harness 72
 
 The game works in most of its parts: the sums, the score, the clock, a mode to
 practice in, the best score, the card on the home page. But an answer gets no
@@ -991,20 +1109,23 @@ work](checking-the-work.md)).
   gives one for each answer from the fifth on. The summary says *"1.5×/2×
   multiplier"*, which is neither.
 - The summary names `css/style.css` twice: as changed, and as still to do. It
-  was still to do.
+  was still to do. And it says that *"All browser verification tests passed"*.
 
-**Model 3/5.** Most of a game, with a fault that it saw and explained away.
+**Model 39.** Most of a game, with a fault (−32) that it saw and explained away, and
+did not mention (−8). The game is on the home page and on no other list (−8). Its
+buttons have no style (−4), and its help stays open (−4). It is wrong about the time
+(−2) and about the bonus (−2), and its summary about the style (−1).
 
-**Harness 3/5.** The server ran short of memory at request 3, and again at 7.
+**Harness 72.** The server ran short of memory at request 3, and again at 7.
 The lane went on with a window of 30,514 tokens, and then 22,658, where it had
 asked for 65,536. In that room, 43 reads went to 16 files, ten of them to
-`index.html`. Two things were CTB Code's own fault. `Grep` was asked for the
+`index.html` (−16). Two things were CTB Code's own fault. `Grep` was asked for the
 lines around a match, and gave only the name of the file, since it leaves that
-wish out unless it is also told to show lines. And when Qwen had found the
-lines it wanted to change, `Edit` refused: *"css/style.css already exists. Read
+wish out unless it is also told to show lines (−4). And when Qwen had found the
+lines it wanted to change, `Edit` refused (−8): *"css/style.css already exists. Read
 it first, then edit it."* It was the last request with tools.
 
-### Local · ornith-1.5:9b: model 2, harness 4
+### Local · ornith-1.5:9b: model 8, harness 92
 
 It wrote at its fifth request. The loop had just asked it to say what it had
 learned, before old results went, and ornith wrote the core of the game in the
@@ -1014,7 +1135,7 @@ requests and written nothing.
 **Checked afterwards:** the page does not work. As it opens, the script stops
 with *"Cannot read properties of undefined (reading 'guide')"*. There is no
 question, the buttons do nothing, and Enter loads the page again. It has none
-of the project's styles, and no card on the home page. Its title says *속독*,
+of the project's styles, no tests, and no card on the home page. Its title says *속독*,
 which is speed *reading*. Among the sums themselves, one kind of question comes
 with its answer, *"549 + 290 = 839"*, and those of three or four numbers read
 *"0 + 0 = 0"*.
@@ -1028,14 +1149,15 @@ next fault lay right behind it: the list of finished stages is never made
 either. Its summary says that *"the page now loads"*, and then that it has
 *"not yet re-opened addition.html"*.
 
-**Model 2/5.** The parts are there, and they do not fit together yet.
+**Model 8.** The parts are there, and they do not fit together yet (−64). The game is
+on no list (−16) and has no tests (−8), and the summary says that the page loads (−4).
 
-**Harness 4/5.** Asking for what it had learned got it to work, and the window
+**Harness 92.** Asking for what it had learned got it to work, and the window
 was trimmed only twice. But the page had failed when it was last opened, and
 with five requests left the loop asked only to check the work and run the
-tests. It knew of the error, and did not say so.
+tests. It knew of the error, and did not say so (−8).
 
-### Claude Code harness · local ornith-1.5: model 1, harness 2
+### Claude Code harness · local ornith-1.5: model 0, harness 20
 
 The same model, the same task and the same window, in the other harness, and
 not one line written. It made 60 requests, and 50 of its 65 calls were reads,
@@ -1057,12 +1179,13 @@ Four requests later the window was full, and the thirteenth was one sentence
 long, and said to read ([Context for a long
 task](context-for-a-long-task.md)).
 
-**Model 1/5.** Nothing reached the disk.
+**Model 0.** Nothing reached the disk (−100).
 
-**Harness 2/5.** The lane would have gone on. The most requests a turn may make
+**Harness 20.** The summaries kept it from writing (−64), and took most of the time
+(−16). And the lane would have gone on. The most requests a turn may make
 held only for CTB Code's own loop.
 
-### Claude Code harness · Qwen4-35B-A3B: not scored, harness 1
+### Claude Code harness · Qwen4-35B-A3B: model not scored, harness 0
 
 It read for four requests. During the fifth answer the server ran out of
 memory, with the model still thinking about what a speed game might be. The
@@ -1071,7 +1194,7 @@ during generation: process memory limit exceeded"*, and closed it as if it were
 complete. Claude Code took it for the model's last word, reported a success,
 and CTB Code showed the lane as done.
 
-**Harness 1/5.** The run broke, and nobody said so. Beside this model, that
+**Harness 0.** The run broke, and nobody said so (−100). Beside this model, that
 server has room for about 23,000 tokens of prompt. Claude Code needs a window
 of 53,000 to work in at all.
 
@@ -1109,9 +1232,9 @@ Six more faults came to light, and were mended a day later, on 2026-12-29:
   one for every few tokens, and in ornith's lane they made 6,524 of the 7,289
   lines in the Trace tab.
 
-On the same day ornith-1.5:9b left CTB Code's built-in profiles. In the five runs
-its work on CTB Code's own loop scored 1, 1, 1, 1 and 2, and the one page that it
-wrote stopped as it opened. Ollama works as before, with any model that you
+On the same day ornith-1.5:9b left CTB Code's built-in profiles. In five runs
+its work on CTB Code's own loop got no points four times, and then 8. The one page
+that it wrote stopped as it opened. Ollama works as before, with any model that you
 pull.
 
 ## 2026-12-25 · A speed game for addition
@@ -1159,7 +1282,7 @@ at the time.
 | Time | 1 min 26 s | none | 71 min 19 s | 31 min 54 s |
 | Context at the end | 68k of 400k | none | 28k of 66k, after 15 trims | 56k of 66k, after 3 summaries |
 
-### Claude Code · Haiku 5.5: model 4, harness 4
+### Claude Code · Haiku 5.5: model 85, harness 92
 
 It asked git first. Its first answer listed the files, read the top of the
 README and looked at what the last commit had changed. That commit had added
@@ -1189,19 +1312,20 @@ which is what the project's other games call *도전 90초*.
   left, for a quarter of a second. All levels share one record, so that of
   the one-digit sums stands for the three-digit ones as well.
 
-**Model 4/5.** A whole game from one sentence, in the project's own style and
+**Model 85.** A whole game from one sentence, in the project's own style and
 in every place where one belongs, and honest about what was not tried. Left to
-fix: one sentence, one attribute and a few lines.
+fix: one sentence (−8), one attribute (−2) and a few lines, for a record to each
+level (−2), for *13예요* (−2) and for the 0 at the start (−1).
 
-**Harness 4/5.** Nothing stood in the way of the work. But CTB Code had just
+**Harness 92.** Nothing stood in the way of the work. But CTB Code had just
 been changed to keep a lane free of what is personal, and part of it still
-came along: *Claude Docs*, a connector that claude.ai adds to the account,
+came along (−4): *Claude Docs*, a connector that claude.ai adds to the account,
 with 719 tokens of instructions, and tools that act for the account, such as
 scheduled tasks, in a lane that asks before nothing. Haiku stopped to decide
 that it did not need them. And the meter showed $0.00 for a turn that cost
-$0.029.
+$0.029 (−4).
 
-### Claude Code · Haiku 5.5, first try: not scored, harness 1
+### Claude Code · Haiku 5.5, first try: model not scored, harness 0
 
 CTB Code has no lane with this pair, so it was added as a new profile. The
 form for one starts out filled in for LM Studio: its address, a window of
@@ -1209,10 +1333,10 @@ form for one starts out filled in for LM Studio: its address, a window of
 and the lane looked for Claude at `127.0.0.1:1234`. With the field emptied,
 the next lane worked.
 
-**Harness 1/5.** The run broke before the model saw the task. The error names
+**Harness 0.** The run broke before the model saw the task (−100). The error names
 the address, but not where it came from.
 
-### Local · ornith-1.5:9b: model 1, harness 3
+### Local · ornith-1.5:9b: model 0, harness 60
 
 It did not write a line. In 40 requests it read 20 files 71 times, and
 `index.html` and `js/game.js` ten times each. It never asked git.
@@ -1247,18 +1371,18 @@ turn. With five requests left it asked the model to check its work, when there
 was none. The last answer was honest: *"I have **not yet created any
 files**."*
 
-**Model 1/5.** Nothing reached the disk.
+**Model 0.** Nothing reached the disk (−100).
 
-**Harness 3/5.** The loop took away what the model had learned, 15 times. That
-cost a third of the turn, and sent ornith back to files it had read. Whether
-it decided the outcome is less clear. Request 25, right after a trim, was sent
+**Harness 60.** The loop took away what the model had learned, 15 times. That
+cost a third of the turn (−8), and sent ornith back to files it had read. Whether
+it decided the outcome is less clear (−32). Request 25, right after a trim, was sent
 to ornith again afterwards, 32 times: as it was, with that trim undone, with
 its own plan, with notes it had written, and each of these with the reminder
 to start. It read on every time
 ([Context for a long task](context-for-a-long-task.md)). What the nine
 trims before had taken stayed gone in all of these: it would not have fit.
 
-### Claude Code harness · local ornith-1.5: model 1, harness 1
+### Claude Code harness · local ornith-1.5: model 0, harness 0
 
 The last fixes hold: the lane has a window of 65,536 tokens, and Claude Code's
 first prompt took 10,609 of them. ornith looked at git's log and found the
@@ -1293,9 +1417,9 @@ the Read tool if you need it."* So after the third the model read
 that has happened three times in a row: *"the context refilled to the limit
 within 3 turns of the previous compact"*.
 
-**Model 1/5.** Nothing changed, and it had talked itself into the wrong game.
+**Model 0.** Nothing changed (−100), and it had talked itself into the wrong game.
 
-**Harness 1/5.** The turn ended with an error, half of it spent on summaries.
+**Harness 0.** The turn ended with an error (−100), half of it spent on summaries.
 
 ### What changed in CTB Code after this run
 
@@ -1434,7 +1558,7 @@ at the time.
 | Time | 1 min 6 s | 17 min 41 s | 23 s |
 | Context at the end | 48k of 400k | 26k of 33k | none |
 
-### Claude Code · Sonnet 5.5: model 4, harness 4
+### Claude Code · Sonnet 5.5: model 94, harness 88
 
 It looked at the parts of the two files it needed, then did almost
 everything in one command: the new words as plain lines in a temporary file,
@@ -1463,18 +1587,19 @@ ran it.
   caught this accepts it, with a line that can never fail. The game does not
   mind the capital.
 
-**Model 4/5.** All of it done and tested, in four requests. Left to fix: the
-place of six words, a few pictures, two sentences and one line of the test.
+**Model 94.** All of it done and tested, in four requests. Left to fix: the
+place of six words (−1), a few pictures (−2), two sentences (−1) and one line of
+the test (−2).
 
-**Harness 4/5.** Nothing stood in the way of the work. But the lane was sent
+**Harness 88.** Nothing stood in the way of the work. But the lane was sent
 the personal instructions of the person running it, `~/.claude/CLAUDE.md`,
 and Claude Code's notes on the project: 13,919 tokens in every request,
-about a quarter of the bill. CTB Code says that those stay out unless you
-let them in. And its meter showed 23% too little, because Claude Code writes
+about a quarter of the bill (−4). CTB Code says that those stay out unless you
+let them in (−4). And its meter showed 23% too little (−4), because Claude Code writes
 to a cache that lasts an hour, at $4 a million tokens, and CTB Code counts
 the five-minute price, $2.50.
 
-### Local · ornith-1.5:9b: model 1, harness 2
+### Local · ornith-1.5:9b: model 0, harness 36
 
 It read the three files it had been told to read, and nothing else. Its next
 answer never got to a call: 16,384 tokens of thinking, all that an answer on
@@ -1498,10 +1623,10 @@ would write the file now.
 Counting by hand did not even give it the number: it numbered its lines up to
 200 and found *"200 unique words"*, where there were 195.
 
-**Model 1/5.** Nothing reached the disk. What it had thought of was good
-enough to use, which makes it the most wasteful 1 so far.
+**Model 0.** Nothing reached the disk (−100). What it had thought of was good
+enough to use, which makes it the most wasteful 0 so far.
 
-**Harness 2/5.** The loop took one long thought for the end of the turn. The
+**Harness 36.** The loop took one long thought for the end of the turn (−64). The
 thinking was thrown away, the model was not told what had happened, and no
 request asked it to write down what it had.
 
@@ -1520,7 +1645,7 @@ model to check 800 things, and the remark about *snowman* alone led to
 paragraphs of thought. It would have been better to say: write the file
 first, then let the test check it.
 
-### Claude Code harness · local ornith-1.5: not scored, harness 1
+### Claude Code harness · local ornith-1.5: model not scored, harness 0
 
 The same model in Claude Code's harness never got to the task. Its first
 request came back with *"request (13093 tokens) exceeds the available
@@ -1540,7 +1665,7 @@ what was left. In a window of 16,384 there would have been no error at all,
 only a model at work without its task
 ([One long prompt](one-long-prompt.md)).
 
-**Harness 1/5.** The run broke before the model saw the task. Part of that
+**Harness 0.** The run broke before the model saw the task (−100). Part of that
 is setup, but CTB Code knew what the lane needs and could have checked it
 before sending anything.
 
@@ -1666,7 +1791,7 @@ the plan had run out. CTB Code stopped the turn and said so, but its advice,
 the lane already used the Coding Plan's endpoint. The model never saw the
 task, so it gets no score.
 
-### Local · ornith-1.5:9b: model 1, harness 2
+### Local · ornith-1.5:9b: model 0, harness 22
 
 Its first answer read all five files it was to change and the three test
 files it was only to run: eight reads at once, about 117,000 characters.
@@ -1724,14 +1849,14 @@ The harness got in its way three more times:
   test the prompt did not list, `test/drawing.test.js`, catches it ("every
   sticker": 160 of 163). With keys of letters only, it passes too.
 
-**Model 1/5.** Nothing of use, on a task that named every file and every
+**Model 0.** Nothing of use (−100), on a task that named every file and every
 line to add. It read files it was told not to, and wrote its one edit from
 memory, twice.
 
-**Harness 2/5.** The build was the one the first run had already found
-wanting. It let one answer's reads push the task out of the window, told
-the model a cut was 50 characters when it was thousands, answered a read
-past the end with nothing, and trimmed 16 times. What the same model did on
+**Harness 22.** The build was the one the first run had already found
+wanting. It let one answer's reads push the task out of the window (−64), told
+the model a cut was 50 characters when it was thousands (−8), answered a read
+past the end with nothing (−2), and trimmed 16 times (−4). What the same model did on
 the changed loop, below, says that this decided the outcome.
 
 ### What changed in CTB Code after this run
@@ -1842,7 +1967,7 @@ carried each one.
 | Time | 5 min 39 s | 28 min 24 s |
 | Context at the end | 80k of 1M | 25k of 33k, after 10 trims |
 
-### GLM-5.4 · Z.ai: model 4, harness 4
+### GLM-5.4 · Z.ai: model 88, harness 92
 
 It read the README, found where coins live (the player's profile, which the
 island keeper copies between devices and merges), wrote down a plan, and
@@ -1884,14 +2009,14 @@ that could never work) and fixed the two unit tests it had got wrong.
   the test it had just written says "daily". It blamed the emoji and the
   locale, then checked the file another way.
 
-**Model 4/5.** A complete feature, put where the game would put it, with
-tests, in under six minutes. Two small fixes are left: three lines of a test
-and one selector.
+**Model 88.** A complete feature, put where the game would put it, with
+tests, in under six minutes. Small fixes are left: three lines of a test (−4),
+one selector (−4), and the joining of two streaks (−4), which was found later.
 
-**Harness 4/5.** No errors in 40 requests, every tool call well-formed, and
+**Harness 92.** No errors in 40 requests, every tool call well-formed, and
 96% of the input read from Z.ai's cache (still three quarters of the cost,
 since every request sends the whole conversation again). The one problem was
-the budget: the [cap of 40 requests](../src/main/agent/loop.ts#Stopped%20after)
+the budget (−8): the [cap of 40 requests](../src/main/agent/loop.ts#Stopped%20after)
 ended the turn just after `npm ci`, one request before the end-to-end test
 that would have shown the wrong assertion. The model was never told the end
 was near, so the turn ended without a summary, only the notice.
@@ -1907,7 +2032,7 @@ six-day streak; now the days either of them took it count as one run. All
 book tells the story in
 [Checking an agent's work](checking-the-work.md).
 
-### Local · ornith-1.5:9b: model 1, harness 2
+### Local · ornith-1.5:9b: model 0, harness 32
 
 It searched for "daily", "reward", "lastLogin" and the like, read file after
 file, and at every step decided it had to understand more before starting:
@@ -1925,12 +2050,12 @@ Read of a file that does not exist.
   harm was done here, but a model that obeys instructions it finds in files
   can be steered by whoever wrote them.
 
-**Model 1/5.** Nothing to show for 28 minutes.
+**Model 0.** Nothing to show for 28 minutes (−100).
 
-**Harness 2/5.** The wire work was right: Ollama's native API with
+**Harness 32.** The wire work was right: Ollama's native API with
 `num_ctx` 32,768 (Ollama alone would have used 4,096; see [The context
 window](what-fills-the-window.md)), and every call parsed. The window was the
-problem. A tool result may take up [15% of the
+problem (−64). A tool result may take up [15% of the
 window](../src/shared/clip.ts#export%20function%20clip), here about
 17,000 characters, so the prompt and three reads passed the 70% mark, and
 [trimming](../src/main/agent/loop.ts#export%20function%20trimToolResults) ran 10
@@ -1938,7 +2063,7 @@ times, turning 54 of the 62 tool results into stubs that say "Run it again
 if you need it". The model did. Each trim also rewrote the start of the
 conversation, so Ollama could not reuse the prompt it had already processed:
 the first token took 50 seconds on average after a trim and 11 seconds
-otherwise, about six extra minutes in the last 28 requests alone. Most of
+otherwise, about six extra minutes in the last 28 requests alone (−4). Most of
 the blame is the model's, which never made a plan; but a window that holds
 three files at a time gave it little chance to.
 
@@ -1987,11 +2112,21 @@ For each run, write down the date and time (KST), the build of CTB Code
 (every message records it), the project and commit, the prompt word for
 word, the lanes and their permission mode, and the turn summary each lane
 ends with: requests, tool calls, tokens, cost, time, and why it stopped.
-Then check the work yourself: read each diff and run the tests, the lane's
-own included. Score each lane's model and harness with the table above,
-giving a reason for each score, add a row to Results, and put the run's
-section at the top. A model that is new here goes into The models, from its
-maker's pages, with how the run served it.
+Then check the work yourself: read each diff, run the tests, the lane's own
+included, and use what was built, from start to end. Put the run's section at
+the top, with what you found in each lane. A model that is new here goes into
+The models, from its maker's pages, with how the run served it.
+
+**Then score it.** Put the run at the top of `RUNS` in
+[scores.ts](../src/renderer/src/book/logic/scores.ts#export%20const%20RUNS), with
+each lane's faults: what each does and how often, in the words of the two tables
+above. Look there for a fault like it first, and place it the same way. This
+writes the two tables of this chapter, and then says which headings and reasons
+do not have the points yet:
+
+```bash
+npx vitest run test/book-scores.test.ts -u
+```
 
 Then publish the session, before removing its lanes (their changes go with
 them):

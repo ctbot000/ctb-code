@@ -77,31 +77,32 @@ prompt and tools are larger ([What fills the window](what-fills-the-window.md)).
 On a task this small that is overhead; on large tasks its extra tools and
 skills earn their keep. One run proves little, since models are not
 deterministic: run a task a few times before drawing conclusions. The
-[Scorecard](scorecard.md) keeps the runs since, with each lane's model
-and harness scored.
+[Scorecard](scorecard.md#who-is-ahead) keeps the runs since. It gives each lane's
+model and harness their points, and ranks the lanes by them.
 
-## One model, five runs
+## One model, six runs
 
-Claude Haiku 5.5 has had the same sentence five times, *Add a speed game for addition*, in
+Claude Haiku 5.5 has had the same sentence six times, *Add a speed game for addition*, in
 the same harness and at the same level of thinking:
 
-| | 25 December | 28 December | 29 December | 30 December | 30 December, evening |
-|---|---|---|---|---|---|
-| Time | 1 min 26 s | 1 min 43 s | 2 min 27 s | 2 min 47 s | 2 min 30 s |
-| Cost | $0.03 | $0.03 | $0.05 | $0.05 | $0.09 |
-| Lines added | 637 | 588 | 1,057 | 916 | 1,016 |
-| Its own tests, all passed | 19 | 24 | 24 | 37 | 18 |
-| The worst fault | the help teaches carrying the wrong way round | a note gives the answer away | a note speaks of a carry where there is none | nobody sees the result of a round | a note speaks of a carry where there is none |
-| Score of the model | 4 | 4 | 4 | 3 | 4 |
+| | 25 December | 28 December | 29 December | 30 December | 30 December, evening | 2 January |
+|---|---|---|---|---|---|---|
+| Time | 1 min 26 s | 1 min 43 s | 2 min 27 s | 2 min 47 s | 2 min 30 s | 1 min 58 s |
+| Cost | $0.03 | $0.03 | $0.05 | $0.05 | $0.09 | $0.04 |
+| Lines added | 637 | 588 | 1,057 | 916 | 1,016 | 748 |
+| Its own tests, all passed | 19 | 24 | 24 | 37 | 18 | 12 |
+| The worst fault | the help teaches carrying the wrong way round | a note gives the answer away | a note speaks of a carry where there is none | nobody sees the result of a round | a note speaks of a carry where there is none | a round that never ends |
+| Points of the model, of 100 | 85 | 89 | 92 | 74 | 93 | 83 |
 
-These are five whole games, and no two are alike. Each passes its own tests, and each has a
-fault that they do not see. The project had hardly changed in between, by three small commits
-after the first day. What differs is the draw ([The next
+These are six whole games, and no two are alike. Each passes its own tests, and each has a
+fault that they do not see. The project changed little in between: five commits, and two of them
+added a game. What differs is the draw ([The next
 token](the-next-token.md#why-the-same-task-gives-different-runs)). The cost can jump, too: almost
-half of the last one is a single request, after a page with a long text ([What fills the
-window](what-fills-the-window.md#one-long-result)). So one point more, in one run, does not make a
-lane the better one. Qwen4-35B-A3B on CTB Code's loop got a 3 for this sentence, two days later,
-with three times the window, a 2, and twenty hours after that a 3 again.
+half of the fifth one is a single request, after a page with a long text ([What fills the
+window](what-fills-the-window.md#one-long-result)). So ten points more, in one run, do not make a
+lane the better one. Qwen4-35B-A3B on CTB Code's loop got 39 points for this sentence. Two days
+later, with three times the window, it got 16, and twenty hours after that 59. How sure a place is,
+the [Scorecard](scorecard.md#how-sure-is-a-place) works out.
 
 ## A fair race
 

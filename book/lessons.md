@@ -19,8 +19,15 @@ answered.
   agent's work](checking-the-work.md#play-it-to-the-end).
 - **Reading is not using.** In 22 files the project has a helper that picks the right Korean word after a
   number. Muse had read it in both harnesses, and wrote a fixed word that is wrong after four to six
-  digits of ten. What all three did follow is the order of a list, because a test checks it. *Explained
-  in* [Checking an agent's work](checking-the-work.md#reading-is-not-using).
+  digits of ten. What all three did follow is the order of a list, because a test checks it. *Changed:*
+  the project has a test for the word, too. It plays every game and reads what it shows, and it found
+  the same slip in eight of the 33 games that were there before. *Explained in* [Checking an agent's
+  work](checking-the-work.md#reading-is-not-using).
+- **Five grades make no ranking.** Three lanes of this run had the same two, a 4 and a 4, though one game
+  has a round without an end, and the others do not. *Changed:* every fault takes points, by what it does
+  and how often, and the lanes are ranked by what is left. All runs were scored again. Fine points look
+  more exact than they are, so a close place is called close. *Explained in* the
+  [scorecard](scorecard.md#how-a-lane-is-scored).
 - **A page can be dead while every test passes.** Haiku's script looked for a form by a name that the page
   does not have. It opened the page, read which element was missing, and mended it. *Explained in*
   [Checking an agent's work](checking-the-work.md#have-the-agent-open-it-too).
@@ -124,8 +131,8 @@ went away.
   the day before, and had written nothing after ten minutes. *Explained in* [Context for a
   long task](context-for-a-long-task.md#room-to-work).
 - **One run is one draw.** Haiku has built four games from this sentence, with four
-  different faults, and got 4, 4, 4 and 3. *Explained in* [Comparing
-  models](comparing-models.md#one-model-five-runs).
+  different faults, and got 85, 89, 92 and 74 points. *Explained in* [Comparing
+  models](comparing-models.md#one-model-six-runs).
 
 ## 2026-12-29 · The addition game, five lanes again
 
@@ -751,8 +758,8 @@ kids-world as [`150f8fe`](https://github.com/ctbot000/kids-world/commit/150f8fe)
 
 The first scored run: *"Provide a daily reward."* to
 [kids-world](https://github.com/ctbot000/kids-world), a browser game of
-238,000 lines, with GLM-5.4 on Z.ai (model 4, harness 4) and ornith-1.5:9b
-on a 16 GB laptop (model 1, harness 2).
+238,000 lines, with GLM-5.4 on Z.ai (model 88, harness 92) and ornith-1.5:9b
+on a 16 GB laptop (model 0, harness 32).
 
 - **One line of task was enough for one model and not the other.** GLM-5.4
   found its way in and built the feature in under six minutes.

@@ -40,6 +40,10 @@ After each scored run (`book/scorecard.md`, *Adding a run*):
   the charts' rules in `kit.tsx`: one axis, a legend, a table view, and both
   themes.
 
+The scorecard's points are in `book/logic/scores.ts`, each fault with its kind.
+`test/book-scores.test.ts` writes the chapter's two tables from there with `-u`,
+and names every heading, reason and sentence that says something else.
+
 `test/book.test.ts` checks that the contents match the pages, that every
 link in the book still resolves, to its page, heading, file or line, that
 every figure the book names exists, and that its data still matches the

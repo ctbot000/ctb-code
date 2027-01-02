@@ -83,9 +83,9 @@ Because every token is drawn, two runs of the same prompt part ways at the
 first token where the draw goes differently. In an agent, one different
 token early on can mean another file read, and everything after it
 changes. One run is one sample. The [scorecard](scorecard.md)
-scores each lane on one run, so a 4 or a 1 there says what happened, not
-what always happens. [Five runs of one
-model](comparing-models.md#one-model-five-runs) show how far apart they can be.
+scores each lane on one run, so its points say what happened, not what
+always happens. [Six runs of one
+model](comparing-models.md#one-model-six-runs) show how far apart they can be.
 
 On a hosted service, even a temperature of 0 does not make a run
 repeatable. Your request is computed together with other people's, and the

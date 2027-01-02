@@ -50,6 +50,7 @@ const REGISTRY: Record<WidgetName, LazyExoticComponent<ComponentType>> = {
   'claude-code-protocol': lazy(() => import('./widgets/ClaudeCodeProtocol')),
   'token-path': lazy(() => import('./widgets/TokenPath')),
   'model-or-harness': lazy(() => import('./widgets/ModelOrHarness')),
+  ranking: lazy(() => import('./widgets/Ranking')),
   'two-harnesses': lazy(() => import('./widgets/TwoHarnesses')),
   'streak-merge': lazy(() => import('./widgets/StreakMerge')),
   'hedge-finder': lazy(() => import('./widgets/HedgeFinder')),

@@ -51,6 +51,7 @@ export const WIDGET_NAMES = [
   'claude-code-protocol',
   'token-path',
   'model-or-harness',
+  'ranking',
   'two-harnesses',
   'streak-merge',
   'hedge-finder',

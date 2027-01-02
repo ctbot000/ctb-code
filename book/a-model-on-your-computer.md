@@ -27,7 +27,7 @@ weight, and the file is 6.6 GB.
 Rounding costs some quality, and how much depends on the model and the
 task. The maker's benchmark scores come from its own runs, not this one:
 ornith's card reports 70.6 on SWE-bench Verified, a set of real GitHub
-issues to fix, and the run here scored 1 out of 5. A 4-bit file in an eighth
+issues to fix, and in the run here it got no points. A 4-bit file in an eighth
 of its window, on a laptop, is a different model to work with from the one
 on the card. A chapter still to come, *Benchmarks and your own tasks*, will
 look at the gap.

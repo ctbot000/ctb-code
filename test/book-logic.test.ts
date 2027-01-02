@@ -43,7 +43,7 @@ import { ABSENCES, ASKED, inWords, outcome, spanOf } from '../src/renderer/src/b
 import { FLUSH_MS, messagesOf, writingSpeed } from '../src/renderer/src/book/logic/batches'
 import { CALLS, checkCall, trialOf, type Trial } from '../src/renderer/src/book/logic/calls'
 import { byHand, STANDS, TESTED, testLines } from '../src/renderer/src/book/logic/carry'
-import { ENTRIES, grouped } from '../src/renderer/src/book/logic/compare'
+import { ENTRIES, grouped, pointsFor } from '../src/renderer/src/book/logic/compare'
 import { clipThen, CUT_TO, CUTS, noteSays } from '../src/renderer/src/book/logic/cuts'
 import { judge, QUESTIONS } from '../src/renderer/src/book/logic/gate'
 import { findHedges } from '../src/renderer/src/book/logic/hedges'
@@ -61,6 +61,7 @@ import { answerRightly, begin, left, otherStage, pass, SET_STAGE, TICK } from '.
 import { calibrate, firstChanges, fourthRules, nowRules, runRules, secondChanges, simulateRun } from '../src/renderer/src/book/logic/run'
 import { byRule, HINT_TEST, RULE } from '../src/renderer/src/book/logic/rule'
 import { draw, shape } from '../src/renderer/src/book/logic/sampling'
+import { RUNS as RUNS_SCORED } from '../src/renderer/src/book/logic/scores'
 import { judgeAnswers, middleOne, readSlowly } from '../src/renderer/src/book/logic/speed'
 import { dailyOf, joinRuns, keepNewer } from '../src/renderer/src/book/logic/streak'
 import { read, RUNS } from '../src/renderer/src/book/logic/test-runs'
@@ -972,10 +973,15 @@ describe('tokens on their way to the page', () => {
 })
 
 describe('the lanes of the fifth run', () => {
-  it('have the scores that the scorecard gives them', () => {
-    const rows = readFileSync(join(__dirname, '../book/scorecard.md'), 'utf8').matchAll(/^\| 2026-12-28 \| [^|]+ \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)
-    const drawn = ENTRIES.map(({ name, score }) => [name, String(score.model ?? '–'), String(score.harness)])
-    expect(drawn.sort()).toEqual([...rows].map((row) => row.slice(1)).sort())
+  it('are the ones that the scorecard has for it, with their points', () => {
+    expect(ENTRIES.map((entry) => entry.name).sort()).toEqual(RUNS_SCORED.find(({ date }) => date === '2026-12-28')!.lanes.map(({ name }) => name).sort())
+    expect(ENTRIES.map((entry) => Object.values(pointsFor(entry)))).toEqual([
+      [89, 100],
+      [39, 72],
+      [null, 0],
+      [8, 92],
+      [0, 20]
+    ])
   })
   it('group by model and by harness', () => {
     expect(grouped('model').map(({ entries }) => entries.length)).toEqual([1, 2, 2])

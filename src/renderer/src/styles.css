@@ -239,6 +239,8 @@ body {
 }
 .prose-ctb th {
   background: var(--c-subtle);
+  /* No column is narrower than a word of its heading. */
+  overflow-wrap: break-word;
 }
 .prose-ctb hr {
   border: none;

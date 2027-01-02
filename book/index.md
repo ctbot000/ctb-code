@@ -102,7 +102,7 @@ dashed.
 
 ### The runs
 
-20. [Scorecard](scorecard.md): every scored run, with the scores of each lane's
-    model and harness and the reasons for them
+20. [Scorecard](scorecard.md): who is ahead, and every scored run, with the points
+    of each lane's model and harness and the reasons for them
 21. [Lessons from the runs](lessons.md): every lesson so far, newest first,
     with the run it came from and the chapter that explains it

@@ -507,7 +507,7 @@ right and *1* was wrong.
 
 **What a project wants followed, a test should ask for.** In the same project the list of games has to be
 in the order of the home page, and `js/progress.test.js` compares the two. Muse put its game in the
-wrong place, that test failed, and Muse put it right. For the word after a number there is a helper in 22
+wrong place, that test failed, and Muse put it right. For the word after a number there was a helper in 22
 files and a line in the README, and no test that reads the sentences of a new game.
 
 Would it help to tell the model? We put the rule into the project's `CLAUDE.md`, with the name of the
@@ -515,6 +515,16 @@ helper and its file. Three of the six new lanes from above had that line, and th
 six used the helper. With the line, one of three had a fixed word after a number, and without it two of
 three. The others had left the small word out, as in *5 쓰고*, "write 5", and that is fine, too. Six lanes
 are too few to say whether the line helps. But a model can pass over a line, and a test that fails it cannot.
+
+**So now there is a test.** [`js/josa.test.js`](https://github.com/ctbot000/math-game/commit/33c5827) opens
+every game that the home page lists. It plays each stage, with right and wrong answers, and reads what the
+page shows: the questions, hints, tips and solutions. It fails on all three games of the ninth run. And it
+failed on eight of the 33 games that the project had before. In one of them it also found a hint button that
+had never worked. To see what it misses, we put the wrong word into the games in 54 places, one at a time. It
+caught 49. Of the other five, one is in a tip that seldom comes up. The other four never showed, not even in
+ten times as many questions.
+
+A new game is in that test as soon as it is on the home page. Nobody has to remember it.
 
 ## Name what is not checked
 

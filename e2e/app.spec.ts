@@ -809,6 +809,25 @@ test("the book's figures work, and keep their state while the page changes aroun
   await cutOff.getByRole('button', { name: /^Told what to send first, request 4: changed the file/ }).hover()
   await expect(cutOff.getByText('Request 4 of 13')).toBeVisible()
   await page.screenshot({ path: 'test-results/09-book-cut-off.png' })
+
+  // The ranking: from a model over many runs to one of its races, and to what that lane lost points for.
+  await nav.getByRole('button', { name: /^\d+\s*Scorecard$/ }).click()
+  const ranking = page.locator('[data-widget="ranking"]')
+  await ranking.getByRole('button', { name: 'Muse-Glimmer-1.5-30B in CTB Code’s loop' }).click()
+  await ranking.getByRole('button', { name: '2027-01-02' }).click()
+  await expect(ranking.getByRole('combobox')).toHaveValue('2027-01-02')
+  await expect(ranking.getByText('The hint for a carry gives the answer away')).toBeVisible()
+  // The two accounts stand side by side, and one below the other where there is no room for that.
+  const below = async () => {
+    const [model, harness] = await Promise.all(['Model: 90 of 100', 'Harness: 96 of 100'].map((text) => ranking.getByText(text).boundingBox()))
+    return harness!.y > model!.y
+  }
+  await ranking.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/09-book-ranking.png' })
+  expect(await below()).toBe(false)
+  await page.setViewportSize({ width: 760, height: 950 })
+  await expect.poll(below).toBe(true)
+  await page.setViewportSize({ width: 1500, height: 950 })
 })
 
 test("the book's figures run the app's own code, within the page's content policy", async () => {
